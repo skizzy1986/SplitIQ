@@ -762,6 +762,11 @@ msgstr "predeterminado"
 msgid "Derived here: {derivedText}."
 msgstr "Calculado aquí: {derivedText}."
 
+#. Group label on the control that switches how much detail the live screen shows
+#: src/views/ErgLiveView.jsx
+msgid "Detail"
+msgstr "Detalle"
+
 #: src/components/session/SessionSummary.jsx
 msgid "Device"
 msgstr "Dispositivo"
@@ -836,6 +841,11 @@ msgstr "LISTO"
 #: src/components/session/MoreDetail.jsx
 msgid "Drift"
 msgstr "Deriva"
+
+#. Live metric label: the drive is the propulsive phase of the rowing stroke; this is its length in metres; all capitals
+#: src/views/ErgLiveView.jsx
+msgid "DRIVE"
+msgstr "PASADA"
 
 #: src/views/mobile/VoiceCuesLabs.jsx
 msgid "Dry"
@@ -938,6 +948,11 @@ msgstr "Nombre del ejercicio"
 #: src/components/LogSessionForm.jsx
 msgid "EXERCISES"
 msgstr "EJERCICIOS"
+
+#. The more-detailed depth, which adds figures
+#: src/views/ErgLiveView.jsx
+msgid "Expert"
+msgstr "Avanzado"
 
 #: src/views/mobile/MobileSessionLog.jsx
 msgid "Failed to load sessions"
@@ -1784,6 +1799,11 @@ msgstr "Progreso"
 msgid "provisional"
 msgstr "provisional"
 
+#. Live metric label: the stroke ratio, drive time to recovery time, shown as 1 : x.x; all capitals
+#: src/views/ErgLiveView.jsx
+msgid "RATIO"
+msgstr "RELACIÓN"
+
 #: src/views/OverviewView.jsx
 msgid "Readiness"
 msgstr "Disposición"
@@ -2088,6 +2108,11 @@ msgstr "Inicia sesión de nuevo e inténtalo otra vez."
 #: src/views/mobile/MobileSettings.jsx
 msgid "Sign out"
 msgstr "Cerrar sesión"
+
+#. The default, less-detailed depth
+#: src/views/ErgLiveView.jsx
+msgid "Simple"
+msgstr "Simple"
 
 #: src/live-erg/LiveErgSession.jsx
 msgid "Simulate (no PM5)"

@@ -233,15 +233,12 @@ As of 25 November 2026, 23:34 Perth (UTC+8), queried with `gh`. An item marked
   [#759](https://github.com/skizzy1986/SplitIQ/issues/759), and what it left
   for later slices is a comment on each of #758, #760 and #761. #758 is the
   bots' to build (D35); no spec, branch or PR exists for it yet.
-- Two open PRs edit this file and will need a rebase:
-  - Draft [#848](https://github.com/skizzy1986/SplitIQ/pull/848) (seat-sensor
-    firmware) edits the Claude Code row of "Who owns what" and labels its
-    decision D34. This file has used D34 for the rowing hold since
-    [#852](https://github.com/skizzy1986/SplitIQ/pull/852), and D35 and D36
-    are now taken too. Whoever rebases #848 keeps both edits to the row and
-    takes the number the ops log gives that decision.
-  - [#783](https://github.com/skizzy1986/SplitIQ/pull/783) carries a
-    25 November copy of the hold line. D34 and D36 are later decisions.
+- Draft [#848](https://github.com/skizzy1986/SplitIQ/pull/848) (seat-sensor
+  firmware) edits this file and will need a rebase. It edits the Claude Code row
+  of "Who owns what" and labels its decision D34. This file has used D34 for the
+  rowing hold since [#852](https://github.com/skizzy1986/SplitIQ/pull/852), and
+  D35 and D36 are now taken too. Whoever rebases #848 keeps both edits to the row
+  and takes the number the ops log gives that decision.
 - Gate 2 for the #819 package (hidden CP, base block, CP tests, adaptive
   calibration) cleared on 27 November 2026, Perth. The lane call is recorded in
   "#819 lane call (decision 14)" above. The first slices are this note and S0

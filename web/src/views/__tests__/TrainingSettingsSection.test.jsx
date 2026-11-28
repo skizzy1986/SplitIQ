@@ -278,5 +278,9 @@ describe('Settings > Training heart-rate zones (#819 S5)', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('table').textContent).toContain('menos de 134');
     expect(screen.getByText('185 lpm')).toBeInTheDocument();
+    // The estimate is labelled as one in Spanish too.
+    expect(
+      screen.getByText('Estimada con tu año de nacimiento')
+    ).toBeInTheDocument();
   });
 });

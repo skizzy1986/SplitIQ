@@ -37,6 +37,11 @@ describe('HR zone constants (#819 S5, H 10)', () => {
     expect([RESTING_HR_MIN, RESTING_HR_MAX]).toEqual([30, 100]);
   });
 
+  it('says "estimated" wherever the estimate shows, in both languages', () => {
+    expect(HR_ZONE_COPY.en.basis.estimate).toMatch(/^Estimated\b/);
+    expect(HR_ZONE_COPY.es.basis.estimate).toMatch(/^Estimada\b/);
+  });
+
   it('has the same words in English and Spanish, and picks by locale', () => {
     const shape = (o) =>
       Object.keys(o)

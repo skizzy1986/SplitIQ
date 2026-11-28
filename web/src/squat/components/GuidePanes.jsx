@@ -2,7 +2,6 @@ import { THEME } from '../../constants/theme.js';
 import { FONT } from '../../constants/type.js';
 import { RADIUS, SPACE } from '../../constants/tokens.js';
 import { alpha } from '../../utils/themeCss.js';
-import { PHASES } from '../constants/phases.js';
 import {
   MEASURED_PANE,
   METRICS_INTRO,
@@ -12,6 +11,7 @@ import {
 import { METRICS_TABLE } from '../constants/metricsTable.js';
 import { METHOD } from '../constants/method.js';
 import { REFERENCES } from '../constants/references.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 import RichText from './RichText.jsx';
 import { bodyText, chip, microLabel, mono, srOnly, touchLink } from './ui.js';
 
@@ -44,11 +44,11 @@ function Para({ segments, kv }) {
   );
 }
 
-export function PhasesPane({ kv, wide }) {
+export function PhasesPane({ kv, wide, phases = SQUAT_MOVEMENT.phases }) {
   return (
     <div style={stack}>
       <p style={bodyText}>{PHASES_INTRO}</p>
-      {PHASES.map((ph) => {
+      {phases.map((ph) => {
         const g = PHASE_GUIDE[ph.id];
         return (
           <article

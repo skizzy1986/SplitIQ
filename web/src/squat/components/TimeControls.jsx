@@ -1,7 +1,7 @@
 import { THEME } from '../../constants/theme.js';
 import { FONT } from '../../constants/type.js';
 import { RADIUS, SPACE } from '../../constants/tokens.js';
-import { PHASES } from '../constants/phases.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 import { microLabel, mono, secondaryButton } from './ui.js';
 
 const PAGE = 5;
@@ -194,21 +194,26 @@ export function timeSlider({ view, compact = false }) {
   return { slider, readout };
 }
 
-export function PhasePills({ view }) {
+export function PhasePills({ view, phases = SQUAT_MOVEMENT.phases }) {
   const disabled = !view.ready;
+  // Up to three chips share one row. From four, two rows that always balance
+  // at any width the rail or bar has: the first half (rounded down) on top,
+  // the rest below, over as many columns as lets each row's chips span it
+  // evenly. Five phases are 6 columns: 3 + 3 over 2 + 2 + 2.
+  const count = phases.length;
+  const top = count > 3 ? Math.floor(count / 2) : count;
+  const bottom = count > 3 ? count - top : 1;
   return (
     <div
       role="group"
       aria-label="Jump to phase"
-      // Two rows that always balance: the two long names share the first,
-      // the three short ones the second, at any width the rail or bar has.
       style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+        gridTemplateColumns: `repeat(${top * bottom}, minmax(0, 1fr))`,
         gap: SPACE.xs,
       }}
     >
-      {PHASES.map((p) => {
+      {phases.map((p, i) => {
         const on = view.ready && view.phaseCode === p.index;
         return (
           <button
@@ -223,7 +228,7 @@ export function PhasePills({ view }) {
               fontSize: 12,
               paddingLeft: SPACE.xs,
               paddingRight: SPACE.xs,
-              gridColumn: p.index < 2 ? 'span 3' : 'span 2',
+              gridColumn: `span ${i < top ? bottom : top}`,
             }}
           >
             {p.name}

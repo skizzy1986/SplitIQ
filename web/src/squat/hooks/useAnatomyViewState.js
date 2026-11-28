@@ -5,7 +5,7 @@ import {
   repInfo,
   timeAt,
 } from '../../anatomy/utils/rep.js';
-import { PHASES } from '../constants/phases.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 // What the 3D view is showing: a frame of the reference rep, whether it is
 // playing, which layers are on, and whether the activation heatmap is
@@ -100,14 +100,24 @@ const NO_LINK = { arrival: 0, t: null, hide: null, heat: false };
  * view keys plus its `arrival` count (useSquatHashState): the view starts as
  * the link, and becomes the link again each time a new one arrives. Its own
  * hash writes are not arrivals, so they are never fed back.
+ *
+ * `movement` is the config whose phases and halves name what the rep's codes
+ * mean. `series` is the half the frame is in (0 before the turn, 1 from it)
+ * and `direction` is that half's name.
  */
-export function useAnatomyViewState(rep, link = NO_LINK) {
+export function useAnatomyViewState(
+  rep,
+  link = NO_LINK,
+  movement = SQUAT_MOVEMENT
+) {
   const [state, dispatch] = useReducer(viewReducer, link, (l) => ({
     ...INITIAL,
     layers: layersOf(l.hide),
     heatmap: !!l.heat,
   }));
-  const info = useMemo(() => repInfo(rep, PHASES.length), [rep]);
+  const { phases } = movement;
+  const { directions } = movement.timeline;
+  const info = useMemo(() => repInfo(rep, phases.length), [rep, phases]);
 
   // Read in the effect below, which keys on the arrival alone.
   const latest = useRef(link);
@@ -207,12 +217,14 @@ export function useAnatomyViewState(rep, link = NO_LINK) {
         pct: 0,
         phaseCode: null,
         phase: null,
-        direction: 'lowering',
+        series: 0,
+        direction: directions[0],
       };
     }
     const frame = Math.min(state.frame, info.last);
     const s = info.s[frame];
     const phaseCode = info.ph[frame];
+    const series = directionAt(info, frame);
     return {
       ...actions,
       ready: true,
@@ -223,11 +235,14 @@ export function useAnatomyViewState(rep, link = NO_LINK) {
       s,
       pct: Math.round(s * 100),
       phaseCode,
-      phase: PHASES[phaseCode].name,
-      direction: directionAt(info, frame),
+      phase: phases[phaseCode].name,
+      series,
+      direction: directions[series],
     };
   }, [
     info,
+    phases,
+    directions,
     state,
     setFrame,
     setTime,

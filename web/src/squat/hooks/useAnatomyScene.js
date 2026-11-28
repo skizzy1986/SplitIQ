@@ -197,9 +197,9 @@ export function useAnatomyScene({
   const activation = useMemo(
     () =>
       view.heatmap && manifest
-        ? activationAt(manifest.meta.muscles, view.s, view.direction)
+        ? activationAt(manifest.meta.muscles, view.s, view.series)
         : null,
-    [view.heatmap, view.s, view.direction, manifest]
+    [view.heatmap, view.s, view.series, manifest]
   );
 
   useEffect(() => {

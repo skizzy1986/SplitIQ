@@ -36,7 +36,7 @@ describe('topActivated (criterion 8)', () => {
   it('ranks regions, not muscles, each named by its leading muscle', () => {
     // Region 5 holds the two hardest muscles; it still counts once.
     const m = toy([100, 250, 240, 10, 50, 60, 0, 0, 0, 200]);
-    const top = topActivated(m, 0.5, 'lowering');
+    const top = topActivated(m, 0.5, 0);
     expect(top.map((r) => r.region)).toEqual([5, 1, 0]);
     expect(top.map((r) => r.i)).toEqual([1, 9, 0]);
     expect(top[0]).toMatchObject({ region: 5, i: 1, name: 'm1' });
@@ -46,18 +46,18 @@ describe('topActivated (criterion 8)', () => {
   it(`returns N = ${TOP_N} by default, and honours n`, () => {
     expect(TOP_N).toBe(3);
     const m = toy([100, 250, 240, 10, 50, 60, 0, 0, 0, 200]);
-    expect(topActivated(m, 0.5, 'drive')).toHaveLength(3);
-    expect(topActivated(m, 0.5, 'drive', 1)).toHaveLength(1);
-    expect(topActivated(m, 0.5, 'drive', 10)).toHaveLength(4);
-    expect(topActivated(m, 0.5, 'drive', 0)).toEqual([]);
-    expect(topActivated([], 0.5, 'drive')).toEqual([]);
-    expect(topActivated(undefined, 0.5, 'drive')).toEqual([]);
+    expect(topActivated(m, 0.5, 1)).toHaveLength(3);
+    expect(topActivated(m, 0.5, 1, 1)).toHaveLength(1);
+    expect(topActivated(m, 0.5, 1, 10)).toHaveLength(4);
+    expect(topActivated(m, 0.5, 1, 0)).toEqual([]);
+    expect(topActivated([], 0.5, 1)).toEqual([]);
+    expect(topActivated(undefined, 0.5, 1)).toEqual([]);
   });
 
   it('breaks a tie inside a region to the lower manifest index', () => {
     const m = toy([0, 0, 0, 0, 0, 90, 0, 0, 90, 0]);
     // 5 and 8 are both hip flexors at 90: 5 leads, whatever order they tie in.
-    expect(topActivated(m, 0.5, 'lowering', 1)[0]).toMatchObject({
+    expect(topActivated(m, 0.5, 0, 1)[0]).toMatchObject({
       region: 4,
       i: 5,
     });
@@ -67,7 +67,7 @@ describe('topActivated (criterion 8)', () => {
     // Knee extensors (1), hip flexors (4), abductors (5) and hip extensors
     // (0) all at 120: the regions come back in REGION_NAMES order.
     const m = toy([120, 120, 0, 0, 120, 0, 0, 0, 0, 120]);
-    expect(topActivated(m, 0.5, 'lowering', 4).map((r) => r.region)).toEqual([
+    expect(topActivated(m, 0.5, 0, 4).map((r) => r.region)).toEqual([
       0, 1, 4, 5,
     ]);
   });
@@ -76,7 +76,7 @@ describe('topActivated (criterion 8)', () => {
     const m = toy([null, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     m[9] = { ...flat(255), name: 'tendon', tendon: true };
     m[1] = { ...flat(30), name: 'm1' };
-    const top = topActivated(m, 0.5, 'lowering', 11);
+    const top = topActivated(m, 0.5, 0, 11);
     // Hip extensors (only a null muscle) and the knee (only a tendon) are out.
     expect(top.map((r) => r.region)).not.toContain(0);
     expect(top.map((r) => r.region)).not.toContain(1);
@@ -85,12 +85,12 @@ describe('topActivated (criterion 8)', () => {
 
   it('carries the band as data the readout prints as text', () => {
     const m = toy([0, 250, 0, 0, 120, 0, 0, 0, 0, 30]);
-    const bands = topActivated(m, 0.5, 'lowering').map((r) => r.band.name);
+    const bands = topActivated(m, 0.5, 0).map((r) => r.band.name);
     expect(bands).toEqual(['High', 'Moderate', 'Low']);
   });
 
   it('on the real rep: three different regions, each with a real leader', () => {
-    const top = topActivated(MUSCLES, 1, 'drive');
+    const top = topActivated(MUSCLES, 1, 1);
     expect(top).toHaveLength(3);
     expect(new Set(top.map((r) => r.region)).size).toBe(3);
     for (const r of top) {
@@ -99,7 +99,7 @@ describe('topActivated (criterion 8)', () => {
       expect(MUSCLES[r.i].tendon).toBeFalsy();
     }
     // Deterministic: the same frame gives the same answer, every time.
-    expect(focusKey(topActivated(MUSCLES, 1, 'drive'))).toBe(focusKey(top));
+    expect(focusKey(topActivated(MUSCLES, 1, 1))).toBe(focusKey(top));
   });
 });
 
@@ -112,22 +112,22 @@ describe('the bottom straddles the turn (criterion 14)', () => {
       true
     );
     const dirs = new Set(frames.map((f) => directionAt(info, f)));
-    expect([...dirs].sort()).toEqual(['drive', 'lowering']);
+    expect([...dirs].sort()).toEqual([0, 1]);
   });
 
   it('reads each frame on its own side of the turn, with no flicker', () => {
     const keys = frames.map((f) =>
       focusKey(topActivated(MUSCLES, info.s[f], directionAt(info, f)))
     );
-    // Each frame reads its own direction, not the phase's: on this rep the
+    // Each frame reads its own half of the rep, not the phase's: on this rep the
     // lowering and drive sides at the same depth rank differently.
-    const drive = frames.find((f) => directionAt(info, f) === 'drive');
-    const last = frames.findLast((f) => directionAt(info, f) === 'lowering');
-    expect(focusKey(topActivated(MUSCLES, info.s[drive], 'lowering'))).not.toBe(
+    const drive = frames.find((f) => directionAt(info, f) === 1);
+    const last = frames.findLast((f) => directionAt(info, f) === 0);
+    expect(focusKey(topActivated(MUSCLES, info.s[drive], 0))).not.toBe(
       keys[frames.indexOf(drive)]
     );
     expect(keys[frames.indexOf(last)]).toBe(
-      focusKey(topActivated(MUSCLES, info.s[last], 'lowering'))
+      focusKey(topActivated(MUSCLES, info.s[last], 0))
     );
     // No oscillation: once the readout changes it never changes back, so
     // every run of equal keys is a key not seen before.

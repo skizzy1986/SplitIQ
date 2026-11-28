@@ -98,7 +98,11 @@ export default function HeartRateSettings({ birthYear, cardStyle }) {
       <div style={cardStyle}>
         <RestingHrCard
           copy={copy}
-          live={{ bpm: resting, basis: basisOf(restRow) }}
+          live={{
+            bpm: resting,
+            basis: basisOf(restRow),
+            hasRow: restRow != null,
+          }}
           readings={readings}
           onLogReading={async (raw) => afterReading(await logRestingHr(raw))}
           onSaveMedian={async (bpm) =>

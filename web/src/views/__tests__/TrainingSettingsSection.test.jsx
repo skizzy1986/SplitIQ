@@ -54,6 +54,9 @@ const anchor = (key, value, source = 'manual', id = `id-${key}`) => ({
   valid_from: '2026-11-20',
 });
 
+const threeReadings = () =>
+  [0, 1, 2].map((b) => ({ date: day(b), rhr_bpm: 50 + b }));
+
 function renderSection() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -266,6 +269,66 @@ describe('Settings > Training heart-rate zones (#819 S5)', () => {
     );
     expect(controls.length).toBeGreaterThan(5);
     for (const el of controls) expect(el.style.minHeight).toBe('44px');
+  });
+
+  it('does not offer the median when a live resting anchor already exists', async () => {
+    db.anchors = [anchor('resting_hr', 48)];
+    db.vitals = threeReadings();
+    renderSection();
+    await screen.findByText('Resting heart rate');
+    expect(screen.getByText('48 bpm')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+  });
+
+  it('does not offer the median when the live anchor came from an earlier median', async () => {
+    db.anchors = [anchor('resting_hr', 52, 'onboarding')];
+    db.vitals = threeReadings().map((r) => ({ ...r, rhr_bpm: r.rhr_bpm + 5 }));
+    renderSection();
+    await screen.findByText('Resting heart rate');
+    expect(screen.getByText('From your three morning readings')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+  });
+
+  it("hides the median after a stale answer, once the other device's row is refetched", async () => {
+    db.vitals = threeReadings();
+    db.rpc = vi.fn().mockImplementation(async () => {
+      db.anchors = [anchor('resting_hr', 47, 'manual', 'other-device')];
+      return { data: { status: 'stale' }, error: null };
+    });
+    const { invalidate } = renderSection();
+    const use = await screen.findByRole('button', { name: /^Use 51 bpm/ });
+    fireEvent.click(use);
+    expect(
+      await screen.findByText(
+        'This changed on another device. Check the value and save again.'
+      )
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['anchors'] })
+    );
+    await waitFor(() => expect(screen.getByText('47 bpm')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+  });
+
+  it('hides the median after a successful save once the new row is refetched', async () => {
+    db.vitals = threeReadings();
+    db.rpc = vi.fn().mockImplementation(async () => {
+      db.anchors = [anchor('resting_hr', 51, 'onboarding', 'new-id')];
+      return { data: { status: 'saved' }, error: null };
+    });
+    renderSection();
+    fireEvent.click(await screen.findByRole('button', { name: /^Use 51 bpm/ }));
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('51 bpm')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+  });
+
+  it('does not offer the median when the live row is not a whole number', async () => {
+    db.anchors = [anchor('resting_hr', '52.5')];
+    db.vitals = threeReadings();
+    renderSection();
+    await screen.findByText('Resting heart rate');
+    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
   });
 
   it('reads in Spanish for es-CO', async () => {

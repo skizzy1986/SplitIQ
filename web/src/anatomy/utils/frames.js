@@ -4,9 +4,12 @@ import { composeColumnMajor, slerpR128 } from './quat.js';
 // laid out [S][frame][px, py, pz, qx, qy, qz, qw]. Positions lerp, rotations
 // slerp (r128's), and each frame lands in `out` as a column-major 4×4 at
 // j·16 — so frame j is `out.subarray(j * 16, j * 16 + 16)`.
+//
+// `pq`, when given (nf·7), also receives each frame's interpolated position
+// and quaternion: what dual-quaternion skinning blends (dq.js).
 const _q = [0, 0, 0, 0];
 
-export function frameAt(out, fr, nf, i0, i1, t) {
+export function frameAt(out, fr, nf, i0, i1, t, pq) {
   for (let j = 0; j < nf; j++) {
     const a = (i0 * nf + j) * 7;
     const b = (i1 * nf + j) * 7;
@@ -22,17 +25,20 @@ export function frameAt(out, fr, nf, i0, i1, t) {
       fr[b + 6],
       t
     );
-    composeColumnMajor(
-      out,
-      j * 16,
-      fr[a] + (fr[b] - fr[a]) * t,
-      fr[a + 1] + (fr[b + 1] - fr[a + 1]) * t,
-      fr[a + 2] + (fr[b + 2] - fr[a + 2]) * t,
-      _q[0],
-      _q[1],
-      _q[2],
-      _q[3]
-    );
+    const px = fr[a] + (fr[b] - fr[a]) * t;
+    const py = fr[a + 1] + (fr[b + 1] - fr[a + 1]) * t;
+    const pz = fr[a + 2] + (fr[b + 2] - fr[a + 2]) * t;
+    composeColumnMajor(out, j * 16, px, py, pz, _q[0], _q[1], _q[2], _q[3]);
+    if (pq) {
+      const o = j * 7;
+      pq[o] = px;
+      pq[o + 1] = py;
+      pq[o + 2] = pz;
+      pq[o + 3] = _q[0];
+      pq[o + 4] = _q[1];
+      pq[o + 5] = _q[2];
+      pq[o + 6] = _q[3];
+    }
   }
   return out;
 }

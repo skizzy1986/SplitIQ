@@ -4,6 +4,7 @@ import { THEME } from '../constants/theme.js';
 import { RADIUS, SPACE, TYPE } from '../constants/tokens.js';
 import BirthYearForm from '../components/BirthYearForm.jsx';
 import TrainingPathChoice from '../components/TrainingPathChoice.jsx';
+import HeartRateSettings from './HeartRateSettings.jsx';
 import {
   useTrainingSettings,
   useUpdateTrainingSettings,
@@ -118,6 +119,10 @@ export default function TrainingSettingsSection() {
           onRemove={() => update.mutateAsync({ birth_year: null })}
         />
       </div>
+      {/* Heart-rate zones, strap path only (#819 S5): its reads run only here. */}
+      {hrPath === HR_PATH_STRAP && (
+        <HeartRateSettings birthYear={birthYear} cardStyle={cardStyle} />
+      )}
     </section>
   );
 }

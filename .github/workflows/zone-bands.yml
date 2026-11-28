@@ -50,6 +50,8 @@ jobs:
               - '**/*.md'
               - 'web/src/constants/trainingConfig.js'
               - 'web/src/utils/pace.js'
+              - 'web/src/constants/hrZones.js'
+              - 'web/scripts/zone-band-text.mjs'
               - 'web/scripts/check-zone-bands.mjs'
               - '.github/workflows/zone-bands.yml'
 

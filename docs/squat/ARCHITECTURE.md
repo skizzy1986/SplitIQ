@@ -14,15 +14,18 @@ not in this repository (see `PROVENANCE.md`).
 An array entry is `{ o, n, t, shape? }`: byte offset into the **decompressed**
 buffer, element count, dtype code and optional shape. Dtypes: `<i2` Int16,
 `|u1` Uint8, `<u2` Uint16, `<u4` Uint32, `<f4` Float32, `|i1` Int8
-(`web/src/anatomy/utils/arrays.js`). Positions are int16 quantised:
-`value * s + c` per group centre `c` and scale `s`
-(`web/src/anatomy/utils/dequantise.js`).
+(`web/src/anatomy/utils/entries.js`; `arrays.js` beside it is the typed-array
+reader, `viewArray`). Positions are int16 quantised: `value * s + c` per group
+centre `c` and scale `s` (`web/src/anatomy/utils/dequantise.js`).
 
-Those two modules are **movement-neutral** and so live under `anatomy/`, not
-`squat/`: any movement's manifest is read the same way. What stays in
-`web/src/squat/utils/manifest.js` is `validateManifest`, which asserts
-`meta.S` and `meta.readout` — the squat tool's own contract, not a generic
-array reader. That is the split line.
+Those modules are **movement-neutral** and so live under `anatomy/`, not
+`squat/`: any movement's manifest is read the same way. So does the manifest
+check (`web/src/anatomy/utils/manifest.js`). What stays in
+`web/src/squat/utils/manifest.js` is `validateManifest`, the squat's binding of
+that check: a `rep` timeline, in one bin. That is the split line. The checks a
+one-bin rep can never fail (a bins lock, a cyclic timeline, declared mesh sets)
+are separate modules, so the squat's first paint does not carry them
+(`docs/onboarding/NEW_MOVEMENT.md`).
 
 ## Coordinates and sampling
 
@@ -40,6 +43,14 @@ array reader. That is the split line.
 | LBS trunk | `lb_pos`, `lb_i0`, `lb_w`, `lb_mid`, `lb_idx` | Linear blend of two fully transformed positions: `lb_w/255` on frame `lb_i0` of `meta.lbs.frames`, the rest on the next one. |
 | Static upper body (`st_*`, mirrored) and intercostals (`sa_*`, axial) | `*_pos`, `*_idx`, `*_mid`, `*_tw` | Posed once in the thorax frame. |
 
+The four muscle sets are not named in the manifest. A manifest with no
+`meta.sets` gets them from the runtime's default table
+(`web/src/anatomy/utils/sets.js`): `cm` curve-skinned, `lb` a two-frame blend
+on `meta.lbs.frames`, `st` and `sa` rigid on `thorax`, in that build order. A
+manifest that declares `meta.sets` is posed from its own list instead, which
+may also hold dual-quaternion sets (`SKINNING.md` §12); the contract is in
+`docs/onboarding/NEW_MOVEMENT.md`.
+
 Per-vertex `*_mid` indexes `meta.muscles`. `*_tw` (0–255) blends towards tendon colour. `meta.muscles[k].group` names the geometry set the muscle lives in (`curve` → `cm_*`, `lbs` → `lb_*`, `st`, `sa`).
 
 Byte sizes: the manifest committed here is 99,904 bytes, against 100,785 embedded in the source page — a re-serialisation (e.g. trailing `.0` dropped from floats), with no value changed; compare parsed objects, never bytes. The blob is identical (3,450,003 bytes decompressed).
@@ -50,11 +61,14 @@ The posing maths — the depth rule, frame interpolation, curve skinning, the
 trunk blend, mirroring and colour — is specified line by line in
 [`SKINNING.md`](SKINNING.md), with a browser-generated fixture
 (`web/src/anatomy/utils/__tests__/fixtures/squat-skinning-fixture.json`) that
-the port is tested against to 1e-5 m.
+the port is tested against to 1e-5 m. A second fixture, written by the
+pipeline (`fixtures/cycle/`, `SKINNING.md` §12), holds the dual-quaternion
+skinning and the posing of declared sets to the same tolerance.
 
 The code is movement-neutral and lives in `web/src/anatomy/`: `utils/` holds
-the pure posing and colour maths (`createPoser` in `poseModel.js` is the seam
-a rigged body mesh would read frames from), and `scene/` is the only place
+the pure posing and colour maths (`createPoser` in `poseModel.js` poses every
+mesh set the manifest has, from the list `sets.js` resolves, and returns each
+set with the buffer it writes), and `scene/` is the only place
 that imports three.js, loaded lazily through `scene/loadScene.js`. The squat
 tool's React UI stays in `web/src/squat/`.
 
@@ -63,7 +77,7 @@ tool's React UI stays in `web/src/squat/`.
 - `muscles[k]`: `name`, `role`, `tendon`, `act = [lowering[41], drive[41]]` uint8 (÷255 → 0–1, **estimated**, not EMG), `len[41]` (musculotendon path length, % of standing), `mode`.
 - `readout[41]`: `knee`, `hip`, `ankle`, `lumbar`, `lean`, `shin`, `thigh`, `depth` (cm), `bar` (mm), `bx`, `cop` (% foot from heel), `lord`, `klat` (cm), `Mhip`, `Mknee`, `Mank` (static, per leg, N·m), `Mlum` (static L5/S1).
 - `rep`: timeline at `dt = 0.02 s` with `s[]`, `ph[]` (0 brace, 1 lowering, 2 bottom, 3 drive, 4 lockout), `v[]`, `f[]`; summary `t_bottom`, `ecc`, `con`, `trans`, `mcv`, `vpk`, `vecc`, `fpk`, `fmin`.
-  The page's time control scrubs this timeline (`anatomy/utils/rep.js`): depth, phase and direction (lowering before the first maximum of `s`, drive from it) all come from `rep.s[frame]`/`rep.ph[frame]`.
+  The page's time control scrubs this timeline (`anatomy/utils/rep.js`): depth, phase and the half of the rep (before the first maximum of `s`, or from it) all come from `rep.s[frame]`/`rep.ph[frame]`. The runtime gives the half as an index; its names, lowering and drive, come from the movement config (`MOVEMENT_CONFIG.md`).
 - `arm`: `er`, `elev`, `plane`, `elbow`, `wrist`, `grip` (cm), `retraction`.
 - `bw` 85, `mbar` 100.
 

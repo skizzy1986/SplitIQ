@@ -65,3 +65,109 @@ describe('manifest array readers', () => {
     }
   });
 });
+
+describe('an entry, by the Python predicate', () => {
+  const buf = new ArrayBuffer(16);
+
+  it('counts {o, t} as an entry and reports its missing n', () => {
+    const m = { x: { o: 0, t: '<f4' } };
+    expect(isArrayEntry(m.x)).toBe(true);
+    expect(isArrayEntry({ o: 0, n: 1 })).toBe(false);
+    expect(arrayEntries(m).map(([k]) => k)).toEqual(['x']);
+    expect(() => viewArray(m, buf, 'x')).toThrow('Array "x" has no n.');
+  });
+
+  it('keeps its exact messages', () => {
+    expect(() => viewArray({ meta: {} }, buf, 'meta')).toThrow(
+      'No array "meta" in the manifest.'
+    );
+    expect(() => viewArray({}, buf, 'x')).toThrow(
+      'No array "x" in the manifest.'
+    );
+    expect(() => viewArray({ x: { o: 0, n: 1, t: '<f8' } }, buf, 'x')).toThrow(
+      'Array "x" has unknown dtype <f8.'
+    );
+    expect(() => viewArray({ x: { o: 2, n: 1, t: '<f4' } }, buf, 'x')).toThrow(
+      'Array "x" is misaligned for <f4.'
+    );
+    expect(() => viewArray({ x: { o: 8, n: 4, t: '<f4' } }, buf, 'x')).toThrow(
+      'Array "x" runs past the end of the data.'
+    );
+  });
+
+  it('refuses an inherited name as a dtype', () => {
+    expect(() =>
+      viewArray({ x: { o: 0, n: 1, t: 'constructor' } }, buf, 'x')
+    ).toThrow('Array "x" has unknown dtype constructor.');
+  });
+});
+
+describe('viewArray over several bins', () => {
+  const lock = [
+    { id: 'body', rawBytes: 16, rawSha256: 'a'.repeat(64) },
+    { id: 'motion', rawBytes: 24, rawSha256: 'b'.repeat(64) },
+  ];
+  const twoBins = () => ({
+    pos: { o: 8, n: 2, t: '<f4', b: 'body' },
+    curve: { o: 4, n: 5, t: '<f4', b: 'motion' },
+    meta: { S: [0, 1], readout: [{}, {}] },
+    bins: lock,
+  });
+  const buffers = () => ({
+    body: new ArrayBuffer(16),
+    motion: new ArrayBuffer(24),
+  });
+
+  it('views each array in its own bin, at its offset, without copying', () => {
+    const data = buffers();
+    new Float32Array(data.body)[2] = 1.5;
+    new Float32Array(data.motion)[1] = -2.5;
+    const pos = viewArray(twoBins(), data, 'pos');
+    expect(pos).toBeInstanceOf(Float32Array);
+    expect(pos.buffer).toBe(data.body);
+    expect(pos.byteOffset).toBe(8);
+    expect(pos).toHaveLength(2);
+    expect(pos[0]).toBe(1.5);
+    const curve = viewArray(twoBins(), data, 'curve');
+    expect(curve.buffer).toBe(data.motion);
+    expect(curve.byteOffset).toBe(4);
+    expect(curve).toHaveLength(5);
+    expect(curve[0]).toBe(-2.5);
+  });
+
+  it('fails an entry with no bin', () => {
+    const m = twoBins();
+    delete m.pos.b;
+    expect(() => viewArray(m, buffers(), 'pos')).toThrow(
+      'Array "pos" has no bin.'
+    );
+  });
+
+  it('fails a bin that was not given', () => {
+    expect(() =>
+      viewArray(twoBins(), { body: new ArrayBuffer(16) }, 'curve')
+    ).toThrow('Bin "motion" was not given for array "curve".');
+  });
+
+  it('fails an entry that runs past the end of its bin', () => {
+    const m = twoBins();
+    m.curve.n = 6;
+    expect(() => viewArray(m, buffers(), 'curve')).toThrow(
+      'Array "curve" runs past the end of bin "motion".'
+    );
+    // It would fit the other bin: the bounds are the entry's own bin's.
+    m.pos.n = 3;
+    expect(() => viewArray(m, buffers(), 'pos')).toThrow(
+      'Array "pos" runs past the end of bin "body".'
+    );
+  });
+
+  it('reads the one buffer when a one-bin manifest entry carries b', () => {
+    const m = twoBins();
+    delete m.bins;
+    const one = new ArrayBuffer(16);
+    const pos = viewArray(m, one, 'pos');
+    expect(pos.buffer).toBe(one);
+    expect(pos.byteOffset).toBe(8);
+  });
+});

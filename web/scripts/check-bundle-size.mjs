@@ -168,8 +168,17 @@ import { parsePo } from './i18n-review-sheet.mjs';
 // growth is the lazy LiveErgSession chunk (7.0 KB) plus a small ErgLiveView
 // seam, none of it on first paint. Measured + ~2 rounds to 433, leaving
 // 1.8 KB of headroom.
+//
+// TOTAL raised 433 -> 435 on 2026-11-29 (Scott, "Approve all" at 5:54 AM
+// Australia/Perth, #819 slice S5: heart-rate zones; 435 KB approved by Scott
+// 29 Nov 2026 for S5 HR zones (#819); was 433). Measured 433.3 KB (443,688 B)
+// with ENTRY unchanged at 185,555 B and the Spanish dashboard unchanged at
+// 14,382 B. The growth is the Settings chunk (8,561 -> 12,995 B gzipped): the
+// heart-rate cards, their two writers, the readings hook and their English and
+// Spanish words, none of it on first paint. Trimmed copy still came out over
+// the old limit. Measured + ~2 rounds to 435, leaving 1.7 KB of headroom.
 const MAX_ENTRY_GZIP_KB = 208;
-const MAX_TOTAL_GZIP_KB = 433;
+const MAX_TOTAL_GZIP_KB = 435;
 
 // The dashboard's Spanish catalog. Measured 2026-11-13 (i18n PR-1) at 2.8 KB;
 // +~2 KB, to the nearest whole KB. It grows with every translated view (Phase 2+), each

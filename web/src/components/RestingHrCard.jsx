@@ -60,9 +60,9 @@ export default function RestingHrCard({
     status
   ];
   // The median sets the first resting anchor only (Gate 2 decision 5).
-  // Once a live value exists, typed or from an earlier median, this button
-  // is not shown, even if the current median differs.
-  const offer = readings?.median != null && live.bpm == null;
+  // Keyed on the live row, not the parsed bpm, so a non-integer stored
+  // value cannot bring the button back.
+  const offer = readings?.median != null && !live.hasRow;
 
   return (
     <>

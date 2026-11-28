@@ -44,7 +44,7 @@ describe('heart-rate zone cards (#819 S5)', () => {
     render(
       <RestingHrCard
         copy={copy}
-        live={{ bpm: null, basis: 'typed' }}
+        live={{ bpm: null, basis: 'typed', hasRow: false }}
         readings={{ count: 3, median: null }}
         onLogReading={noop}
         onSaveMedian={noop}
@@ -59,7 +59,7 @@ describe('heart-rate zone cards (#819 S5)', () => {
     render(
       <RestingHrCard
         copy={copy}
-        live={{ bpm: null, basis: 'missing' }}
+        live={{ bpm: null, basis: 'missing', hasRow: false }}
         readings={{ count: 3, median: 52 }}
         onLogReading={noop}
         onSaveMedian={noop}
@@ -77,7 +77,7 @@ describe('heart-rate zone cards (#819 S5)', () => {
     render(
       <RestingHrCard
         copy={copy}
-        live={{ bpm: 52, basis: 'onboarding' }}
+        live={{ bpm: 52, basis: 'onboarding', hasRow: true }}
         readings={{ count: 3, median: 52 }}
         onLogReading={noop}
         onSaveMedian={noop}
@@ -92,7 +92,7 @@ describe('heart-rate zone cards (#819 S5)', () => {
     render(
       <RestingHrCard
         copy={copy}
-        live={{ bpm: 48, basis: 'typed' }}
+        live={{ bpm: 48, basis: 'typed', hasRow: true }}
         readings={{ count: 3, median: 52 }}
         onLogReading={noop}
         onSaveMedian={noop}
@@ -164,6 +164,56 @@ describe('heart-rate zone cards (#819 S5)', () => {
       />
     );
     const max = screen.getByLabelText('Max');
+    expect(max).toHaveAttribute('min', '120');
+    expect(max).toHaveAttribute('max', '220');
+  });
+
+  it('does not offer the median when a live row exists without a whole-number value', () => {
+    render(
+      <RestingHrCard
+        copy={copy}
+        live={{ bpm: null, basis: 'typed', hasRow: true }}
+        readings={{ count: 3, median: 52 }}
+        onLogReading={noop}
+        onSaveMedian={noop}
+        onSaveTyped={noop}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+  });
+
+  it('the resting and maximum cards set the accepted range on their fields', () => {
+    render(
+      <RestingHrCard
+        copy={copy}
+        live={{ bpm: null, basis: 'missing', hasRow: false }}
+        readings={{ count: 0, median: null }}
+        onLogReading={noop}
+        onSaveMedian={noop}
+        onSaveTyped={noop}
+      />
+    );
+    const reading = screen.getByLabelText(
+      "This morning's resting heart rate (bpm)"
+    );
+    const typed = screen.getByLabelText(
+      'Or type a resting heart rate you know (bpm)'
+    );
+    for (const field of [reading, typed]) {
+      expect(field).toHaveAttribute('type', 'number');
+      expect(field).toHaveAttribute('min', '30');
+      expect(field).toHaveAttribute('max', '100');
+    }
+
+    render(
+      <MaxHrCard
+        copy={copy}
+        max={{ bpm: null, basis: 'missing' }}
+        onSave={noop}
+      />
+    );
+    const max = screen.getByLabelText('A maximum heart rate you know (bpm)');
+    expect(max).toHaveAttribute('type', 'number');
     expect(max).toHaveAttribute('min', '120');
     expect(max).toHaveAttribute('max', '220');
   });

@@ -1,0 +1,85 @@
+{
+  "description": "sha256 of the bytes of the squat poser's frames, cmPos and lbPos buffers (Float32, little-endian) after poseAt(S), posed in the order listed on one poser.",
+  "capture": "CAPTURE_POSER_PIN=1 npx vitest run src/anatomy/utils/__tests__/poseModel.characterisation.test.js",
+  "data": {
+    "raw_sha256": "eb15d943be022632eb6a799d53c41b27d857ece4cc21f842d7a9c7b6bc93b6be",
+    "manifest_sha256": "2ce630ff9973ae3a73d2bfe3e00e1ad313903f0f3aedc0a6134bfedca144f98e"
+  },
+  "poses": [
+    {
+      "S": 0,
+      "frames": {
+        "length": 176,
+        "sha256": "a99cfe664200cd95363174c7f3a80e63df69fc9e0f5ad6cfcb0f64461213290f"
+      },
+      "cmPos": {
+        "length": 64182,
+        "sha256": "1738482d9b1b570b707f0171e74e05bdf25a06d87151103b04730aa429f758db"
+      },
+      "lbPos": {
+        "length": 23277,
+        "sha256": "da84707ef6ef11c4434e4ba52856a4f91df56103ae39ab5b2d999018a4b3d649"
+      }
+    },
+    {
+      "S": 0.3125,
+      "frames": {
+        "length": 176,
+        "sha256": "ba54413d61a4eca442eb79e02b615e6eb3c9f76186410390c0adf4d7cf493a52"
+      },
+      "cmPos": {
+        "length": 64182,
+        "sha256": "0564591b317cf43fc98cd9c7d259af7ef1103c0f2247f7d1cee20c7d479233e9"
+      },
+      "lbPos": {
+        "length": 23277,
+        "sha256": "b3bb4f62da6575a0ed15d07cdabf7666786fd8e3a6f55945151209c0f94fd203"
+      }
+    },
+    {
+      "S": 0.5,
+      "frames": {
+        "length": 176,
+        "sha256": "b036052ad09af526c96c2b4d07ea17651c0eacc6c5d7ff397929862fc5c5849b"
+      },
+      "cmPos": {
+        "length": 64182,
+        "sha256": "25a4c23b7d02a664d0c15798fd29a5fce5e20654dca569d0a3fdede8a025ddcc"
+      },
+      "lbPos": {
+        "length": 23277,
+        "sha256": "9f9494f7830b9b0a0fa69806927f3393c729c982a016fcd2643a1ecf211cd0db"
+      }
+    },
+    {
+      "S": 0.7,
+      "frames": {
+        "length": 176,
+        "sha256": "1b87a8aa68ab13817ae6eebce3f2c79b18060efd690a0a47a07e51b109fc6a61"
+      },
+      "cmPos": {
+        "length": 64182,
+        "sha256": "9e5c5f1b12e4cfbc3d588268f0052b502ad4210d858751a5e15dc77d809caed0"
+      },
+      "lbPos": {
+        "length": 23277,
+        "sha256": "495674138ba8d75b7c24f8996170eeb40c6f29e85999b6fb829b34ad7cfcafb8"
+      }
+    },
+    {
+      "S": 1,
+      "frames": {
+        "length": 176,
+        "sha256": "c40978b47617cb57f4dc1022415f7d7903ad74395e4e29871a0a8f527a3e9f56"
+      },
+      "cmPos": {
+        "length": 64182,
+        "sha256": "79ea4a87d8a2a8f20c497adf3faa0c7392fb6b964edf4e8967f3de2dd63608c0"
+      },
+      "lbPos": {
+        "length": 23277,
+        "sha256": "4fabc938fc6b50c59d899cfb3ad870bbb0bd1cfe83f52f93e5f03c97816d613e"
+      }
+    }
+  ]
+}

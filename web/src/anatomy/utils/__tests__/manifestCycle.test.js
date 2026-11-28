@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { checkCycle, checkCycleManifest } from '../manifestCycle.js';
 
 // A five-sample cycle that starts at the catch: the finish is 40% of the way
@@ -256,5 +258,24 @@ describe('checkCycleManifest', () => {
     expect(() => checkCycleManifest(m)).toThrow(
       'The manifest has no stroke timeline (meta.stroke).'
     );
+  });
+
+  // JS reads what Python writes: the fixture's manifest is core.datafile's
+  // own output (pipeline row/skinfixture.py), committed byte for byte.
+  it('passes the manifest the pipeline writes', () => {
+    const manifest = JSON.parse(
+      readFileSync(
+        join(
+          process.cwd(),
+          'src/anatomy/utils/__tests__/fixtures/cycle/cycle-manifest.json'
+        ),
+        'utf8'
+      )
+    );
+    expect(Object.keys(manifest).at(-1)).toBe('bins');
+    expect(manifest.bins.map((bin) => bin.id)).toEqual(['body', 'motion']);
+    const names = checkCycleManifest(manifest);
+    expect(names).toHaveLength(Object.keys(manifest).length - 2);
+    expect(names).toContain('frames');
   });
 });

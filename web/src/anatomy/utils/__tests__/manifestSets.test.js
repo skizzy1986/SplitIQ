@@ -296,4 +296,25 @@ describe('checkSets', () => {
     spoil(m);
     expect(() => checkSets(m)).not.toThrow();
   });
+
+  it('passes the sets the pipeline declares, one of each deform kind', () => {
+    const manifest = JSON.parse(
+      readFileSync(
+        join(
+          process.cwd(),
+          'src/anatomy/utils/__tests__/fixtures/cycle/cycle-manifest.json'
+        ),
+        'utf8'
+      )
+    );
+    const { sets } = manifest.meta;
+    expect(Object.keys(sets)).toEqual(['sk', 'sh', 'mu', 'tr', 'cu']);
+    expect(new Set(Object.values(sets).map((set) => set.deform))).toEqual(
+      new Set(['rigid', 'blend2', 'curve', 'dqs'])
+    );
+    expect(new Set(Object.values(sets).map((set) => set.layer))).toEqual(
+      new Set(['muscles', 'skin', 'clothes'])
+    );
+    expect(() => checkSets(manifest)).not.toThrow();
+  });
 });

@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cycleInfo, frameAt, frameNear, timeAt, wrapFrame } from '../cycle.js';
 
 // A stroke that starts at the catch. The finish is 40% of the way round the
@@ -368,5 +370,35 @@ describe('frameNear: what a rate change keeps', () => {
       );
       expect(fast.ph[frameNear(fast, slow.u[mid])]).toBe(code);
     }
+  });
+});
+
+describe('the stroke the pipeline writes', () => {
+  const { stroke: written } = JSON.parse(
+    readFileSync(
+      join(
+        process.cwd(),
+        'src/anatomy/utils/__tests__/fixtures/cycle/cycle-manifest.json'
+      ),
+      'utf8'
+    )
+  ).meta;
+
+  it.each([
+    [20, 150, 53],
+    [28, 107, 45],
+  ])('plays at %i spm', (spm, frames, finish) => {
+    const info = cycleInfo(written, TWO, spm);
+    expect(info.frames).toBe(frames);
+    expect(info.frames * info.dt).toBeCloseTo(60 / spm, 12);
+    // The first frame at or after the finish's time, which is where the
+    // recovery starts.
+    expect(info.starts).toEqual([0, finish]);
+    expect(info.u[finish]).toBeGreaterThanOrEqual(written.events.finish);
+    expect(info.u[finish - 1]).toBeLessThan(written.events.finish);
+  });
+
+  it('is null at a rate the data does not list', () => {
+    expect(cycleInfo(written, TWO, 24)).toBeNull();
   });
 });

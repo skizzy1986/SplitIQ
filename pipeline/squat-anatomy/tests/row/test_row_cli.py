@@ -14,7 +14,7 @@ def _row(paths, *args, cwd=None):
                           text=True)
 
 
-@pytest.mark.parametrize('args', [['--help'], ['spike', '--help'], ['fetch', '--help']])
+@pytest.mark.parametrize('args', [['--help'], ['spike', '--help'], ['fetch', '--help'], ['fixture', '--help']])
 def test_help(paths, args):
     r = _row(paths, *args)
     assert r.returncode == 0 and 'usage' in r.stdout

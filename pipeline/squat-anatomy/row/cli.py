@@ -1,4 +1,4 @@
-"""python -m row spike {all|fk|rig|upper|poses|skin|render|report} | fetch {rowing|skin}
+"""python -m row spike {all|fk|rig|upper|poses|skin|render|report} | fetch {rowing|skin} | fixture [--out DIR]
 
 Exit codes: 0 ok (a NO-GO verdict included: the report is the product); 2 usage; 3 a missing fixed input or
 cache, or a shipped squat bin that is not the golden data; 4 a missing STL; 5 missing or bad rowing data or skin.
@@ -10,11 +10,12 @@ from pathlib import Path
 from row.fetch import RowDataError
 from row.spike.engstrom import EngstromDataError
 from row.spike.squatdata import ShippedDataError
-from core.paths import MissingInputError
+from core.paths import MissingInputError, display
 from squat.paths import Paths
 
 EXIT_MISSING, EXIT_STL, EXIT_DATA = 3, 4, 5
 STEPS = ('all', 'fk', 'rig', 'upper', 'poses', 'skin', 'render', 'report')
+FIXTURE_DIR = 'web/src/anatomy/utils/__tests__/fixtures/cycle'
 
 
 def _parser():
@@ -29,6 +30,8 @@ def _parser():
     f = sub.add_parser('fetch', help='download and pin-check the external data')
     f.add_argument('what', choices=('rowing', 'skin'))
     f.add_argument('--from-dir', type=Path, help='copy from a local mirror instead of the network (same sha checks)')
+    x = sub.add_parser('fixture', help='write the skinning fixture the web runtime is tested against (#757)')
+    x.add_argument('--out', type=Path, help=f'default: {FIXTURE_DIR}')
     return p
 
 
@@ -36,6 +39,11 @@ def main(argv=None):
     args = _parser().parse_args(argv)
     paths = Paths.from_env()
     try:
+        if args.cmd == 'fixture':
+            from row.skinfixture import write_fixture
+            for f in write_fixture(args.out or paths.repo / FIXTURE_DIR):
+                print(f'{display(f)}  {f.stat().st_size} bytes')
+            return 0
         if args.cmd == 'fetch':
             from row.fetch import fetch_rowing, fetch_skin
             (fetch_rowing if args.what == 'rowing' else fetch_skin)(paths, from_dir=args.from_dir)

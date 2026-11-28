@@ -36,6 +36,9 @@ const GRADING = [
   /\b(un)?healthy\b/i,
   /\bdanger/i,
   /\btoo (high|low|fast|slow)\b/i,
+  /\bhigh\b/i,
+  /\brisky\b/i,
+  /\boptimal\b/i,
   /\b(slow down|speed up|push harder)\b/i,
   /\bbuen[oa]s?\b/i,
   /\bmal[oa]s?\b/i,
@@ -44,6 +47,9 @@ const GRADING = [
   /\bpeligr/i,
   /\bdemasiado\b/i,
   /\b(más despacio|baja el ritmo)\b/i,
+  /\bmuy alta\b/i,
+  /\bmejor\b/i,
+  /\briesgo\b/i,
 ];
 
 const grades = (s) => GRADING.filter((re) => re.test(s)).map(String);
@@ -99,12 +105,37 @@ describe('heart-rate words never grade (#819 S5)', () => {
   });
 
   it('catches a planted grading word in each language', () => {
-    const planted = `export const X = { en: 'That is a good resting rate.', es: 'Tu frecuencia es buena.', t: \`too high\` };`;
+    const planted = `export const X = {
+      en: 'That is a good resting rate.',
+      es: 'Tu frecuencia es buena.',
+      t: \`too high\`,
+      high: 'A high reading.',
+      risky: 'That is risky.',
+      optimal: 'The optimal zone.',
+      alta: 'Una zona muy alta.',
+      mejor: 'El mejor valor.',
+      riesgo: 'Hay riesgo.',
+    };`;
     const hits = texts(planted).filter((s) => grades(s).length);
     expect(hits).toEqual([
       'That is a good resting rate.',
       'Tu frecuencia es buena.',
       'too high',
+      'A high reading.',
+      'That is risky.',
+      'The optimal zone.',
+      'Una zona muy alta.',
+      'El mejor valor.',
+      'Hay riesgo.',
     ]);
   });
+
+  // Mutation checks: if a pattern is dropped from GRADING, this fails even
+  // if the planted paragraph above is also edited.
+  it.each(['high', 'risky', 'optimal', 'muy alta', 'mejor', 'riesgo'])(
+    'the list itself matches the planted word %s',
+    (word) => {
+      expect(grades(word).length).toBeGreaterThan(0);
+    }
+  );
 });

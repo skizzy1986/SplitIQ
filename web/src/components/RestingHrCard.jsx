@@ -59,7 +59,10 @@ export default function RestingHrCard({
   const message = { stale: copy.stale, locked: copy.locked, error: copy.error }[
     status
   ];
-  const offer = readings?.median != null && readings.median !== live.bpm;
+  // The median sets the first resting anchor only (Gate 2 decision 5).
+  // Once a live value exists, typed or from an earlier median, this button
+  // is not shown, even if the current median differs.
+  const offer = readings?.median != null && live.bpm == null;
 
   return (
     <>

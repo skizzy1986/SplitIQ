@@ -55,6 +55,24 @@ describe('heart-rate zone cards (#819 S5)', () => {
     expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
   });
 
+  it('offers the median only when no resting value is set', () => {
+    render(
+      <RestingHrCard
+        copy={copy}
+        live={{ bpm: null, basis: 'missing' }}
+        readings={{ count: 3, median: 52 }}
+        onLogReading={noop}
+        onSaveMedian={noop}
+        onSaveTyped={noop}
+      />
+    );
+    expect(
+      screen.getByRole('button', {
+        name: 'Use 52 bpm, the middle of your last three readings',
+      })
+    ).toBeInTheDocument();
+  });
+
   it('does not offer the median it already holds', () => {
     render(
       <RestingHrCard
@@ -68,6 +86,21 @@ describe('heart-rate zone cards (#819 S5)', () => {
     );
     expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
     expect(screen.getByText('52 bpm')).toBeInTheDocument();
+  });
+
+  it('does not offer the median once a resting value exists', () => {
+    render(
+      <RestingHrCard
+        copy={copy}
+        live={{ bpm: 48, basis: 'typed' }}
+        readings={{ count: 3, median: 52 }}
+        onLogReading={noop}
+        onSaveMedian={noop}
+        onSaveTyped={noop}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+    expect(screen.getByText('48 bpm')).toBeInTheDocument();
   });
 
   it('says a locked value was not changed, and keeps what was typed', async () => {
@@ -100,5 +133,38 @@ describe('heart-rate zone cards (#819 S5)', () => {
     const field = screen.getByLabelText('Resting');
     field.focus();
     expect(document.activeElement).toBe(field);
+  });
+
+  it('puts the accepted range on the number field', () => {
+    const { rerender } = render(
+      <BpmForm
+        id="rest"
+        copy={copy}
+        label="Resting"
+        min={30}
+        max={100}
+        invalid="x"
+        onSave={noop}
+      />
+    );
+    const resting = screen.getByLabelText('Resting');
+    expect(resting).toHaveAttribute('type', 'number');
+    expect(resting).toHaveAttribute('min', '30');
+    expect(resting).toHaveAttribute('max', '100');
+
+    rerender(
+      <BpmForm
+        id="max"
+        copy={copy}
+        label="Max"
+        min={120}
+        max={220}
+        invalid="x"
+        onSave={noop}
+      />
+    );
+    const max = screen.getByLabelText('Max');
+    expect(max).toHaveAttribute('min', '120');
+    expect(max).toHaveAttribute('max', '220');
   });
 });

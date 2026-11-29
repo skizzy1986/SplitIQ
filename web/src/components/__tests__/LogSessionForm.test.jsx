@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { COMPLETED_STATUSES } from '../../constants/sessionStatus.js';
+import { RPE_COPY } from '../../constants/rpeCopy.js';
 
 // Mock the supabase client before importing the component under test.
 const insertMock = vi.fn();
@@ -136,5 +137,79 @@ describe('LogSessionForm', () => {
 
     await screen.findByText(/Save failed: db down/i);
     expect(invalidateSpy).not.toHaveBeenCalled();
+  });
+  // #819 S6 (H 18 and 19): the shared scale, nothing preselected, and an
+  // unrated save stores no rating instead of a made-up 5.
+  describe('session RPE (#819 S6)', () => {
+    const open = () => {
+      fireEvent.click(screen.getByText(/LOG A STRENGTH SESSION/i));
+    };
+    const fill = () => {
+      fireEvent.change(screen.getByPlaceholderText('Lower 2'), {
+        target: { value: 'Lower 2' },
+      });
+      fireEvent.change(screen.getByPlaceholderText('Exercise name'), {
+        target: { value: 'Squat' },
+      });
+    };
+
+    it('uses the shared 1 to 10 scale with nothing picked, and no slider', () => {
+      renderWithClient(<LogSessionForm />, makeClient());
+      open();
+      const radios = screen.getAllByRole('radio');
+      expect(radios).toHaveLength(10);
+      expect(radios.some((r) => r.checked)).toBe(false);
+      expect(screen.queryByRole('slider')).toBeNull();
+      expect(document.querySelector('input[type="range"]')).toBeNull();
+      expect(screen.getByText(RPE_COPY.en.noLoad)).toBeInTheDocument();
+    });
+
+    it('shows no anchor list in the form (guide off); the prompt shows it', () => {
+      renderWithClient(<LogSessionForm />, makeClient());
+      open();
+      expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+      fireEvent.click(screen.getByRole('radio', { name: 'Effort 4' }));
+      expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+      expect(
+        screen.getByText(/^4 · easy · talk in sentences \(UT2\)$/)
+      ).toBeInTheDocument();
+    });
+
+    it('saves an unrated session with srpe null, never 5', async () => {
+      renderWithClient(<LogSessionForm />, makeClient());
+      open();
+      fill();
+      fireEvent.click(screen.getByText('SUBMIT SESSION'));
+      await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
+      const row = insertMock.mock.calls[0][0];
+      expect(row).toHaveProperty('srpe', null);
+    });
+
+    it('saves the picked value as that integer and shows its anchor', async () => {
+      renderWithClient(<LogSessionForm />, makeClient());
+      open();
+      fill();
+      fireEvent.click(screen.getByRole('radio', { name: 'Effort 8' }));
+      expect(screen.queryByText(RPE_COPY.en.noLoad)).toBeNull();
+      expect(
+        screen.getByText(/^8 · hard · few words \(threshold\)$/)
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByText('SUBMIT SESSION'));
+      await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
+      expect(insertMock.mock.calls[0][0].srpe).toBe(8);
+    });
+
+    it('returns to unset after a save', async () => {
+      renderWithClient(<LogSessionForm />, makeClient());
+      open();
+      fill();
+      fireEvent.click(screen.getByRole('radio', { name: 'Effort 3' }));
+      fireEvent.click(screen.getByText('SUBMIT SESSION'));
+      await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(screen.getAllByRole('radio').some((r) => r.checked)).toBe(false)
+      );
+      expect(screen.getByText(RPE_COPY.en.noLoad)).toBeInTheDocument();
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // LogSessionForm (rendered by LogView) imports the supabase client and uses a
@@ -11,7 +11,14 @@ vi.mock('../../supabaseClient.js', () => ({
   },
 }));
 
+// The rate-later flag comes from the same availability signal as S3 to S5.
+const settings = { available: false };
+vi.mock('../../hooks/useTrainingSettings.js', () => ({
+  useTrainingSettings: () => settings,
+}));
+
 import LogView from '../LogView.jsx';
+import { RPE_COPY } from '../../constants/rpeCopy.js';
 
 function renderWithClient(ui) {
   const client = new QueryClient({
@@ -60,5 +67,50 @@ describe('LogView', () => {
     expect(screen.getByText('Upper A')).toBeInTheDocument();
     expect(screen.getByText(/CP RETEST/)).toBeInTheDocument();
     expect(screen.getByText('CANCELLED')).toBeInTheDocument();
+  });
+
+  describe('rate later (#819 S6)', () => {
+    const rows = [
+      {
+        type: 'strength',
+        label: 'Upper A',
+        date: '6/9',
+        status: 'completed',
+        _id: 1,
+      },
+      {
+        type: 'strength',
+        label: 'Lower B',
+        date: '6/10',
+        status: 'planned',
+        _id: 2,
+      },
+    ];
+    const addRpe = () =>
+      screen.queryByRole('button', { name: RPE_COPY.en.addRpe });
+    const show = () =>
+      renderWithClient(
+        <LogView logDisplaySessions={rows} isWide={false} onSaved={vi.fn()} />
+      );
+
+    it('passes availability down: an unrated completed row offers "Add RPE"', () => {
+      settings.available = true;
+      show();
+      expect(addRpe()).toBeNull();
+      fireEvent.click(screen.getByText('Upper A'));
+      expect(addRpe()).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Lower B'));
+      expect(
+        screen.getAllByRole('button', { name: RPE_COPY.en.addRpe })
+      ).toHaveLength(1);
+    });
+
+    it('shows nothing on load, and nothing at all without 027', () => {
+      settings.available = false;
+      show();
+      fireEvent.click(screen.getByText('Upper A'));
+      expect(addRpe()).toBeNull();
+      expect(screen.queryByRole('radio', { name: /Effort/ })).toBeNull();
+    });
   });
 });

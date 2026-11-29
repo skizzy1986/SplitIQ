@@ -2,7 +2,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   ColorManagement,
-  CylinderGeometry,
   DirectionalLight,
   DynamicDrawUsage,
   Group,
@@ -20,6 +19,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildEquipment } from './equipment/index.js';
 import { viewArray } from '../utils/arrays.js';
 import { dequantise } from '../utils/dequantise.js';
 import { createPoser } from '../utils/poseModel.js';
@@ -88,12 +88,10 @@ const debugEnabled = () => {
  * user makes (a gesture, Reset, a preset, orbit, zoom), never on setPose.
  *
  * `equipment` is what the movement lifts, from its config (R12):
- * `{ bar?: { frame, radius, length, plateRadius, plateWidth, plateOffset,
- * sleeveRadius, sleeveLength, segments, metalness, roughness } } | null`.
- * Lengths in metres; `frame` is the pose frame the bar rides on. Its offset
- * from that frame (meta.bar.c) and its extracted shaft radius (meta.bar.r)
- * come from the manifest, which must then carry meta.bar. Without a bar the
- * equipment group is still added, empty, so the scene graph keeps its order.
+ * `{ [kind]: spec } | null`, each kind built by its builder in equipment/
+ * (today `bar`: barbell.js, which needs manifest meta.bar). An unregistered
+ * kind is refused. With no equipment the equipment group is still added,
+ * empty, so the scene graph keeps its order.
  */
 export function createAnatomyScene({
   container,
@@ -202,18 +200,8 @@ export function createAnatomyScene({
       ...style.material,
     });
     const boneMat = new MeshStandardMaterial({ ...style.material });
-    const B = equipment?.bar ?? null;
-    if (B && !meta.bar)
-      throw new Error('equipment.bar needs manifest meta.bar');
-    const barMat = B
-      ? new MeshStandardMaterial({
-          metalness: B.metalness,
-          roughness: B.roughness,
-        })
-      : null;
     const groundMat = new ShadowMaterial({ transparent: true });
     materials.push(muscleMat, boneMat, groundMat);
-    if (barMat) materials.push(barMat);
 
     // ── groups: right, mirrored left (z = 0 plane), axial ────────────
     const sideR = new Group();
@@ -307,39 +295,16 @@ export function createAnatomyScene({
       makeSet(geo, A(`${nm}_mid`), A(`${nm}_tw`), mirrored, 'thorax');
     }
 
-    // ── barbell, on its frame (meta.bar.c in that frame's rest space) ──
-    if (B) {
-      const bar = new Group();
-      bar.matrixAutoUpdate = false;
-      movers.push({ mesh: bar, m: poser.matrixFor(B.frame) });
-      const barInner = new Group();
-      barInner.position.set(...meta.bar.c);
-      bar.add(barInner);
-      const cylinder = (r, len) => {
-        const g = new CylinderGeometry(r, r, len, B.segments);
-        g.rotateX(Math.PI / 2);
-        geometries.push(g);
-        return g;
-      };
-      const shaft = new Mesh(
-        cylinder(meta.bar.r ?? B.radius, B.length),
-        barMat
-      );
-      barInner.add(shaft);
-      const plateGeo = cylinder(B.plateRadius, B.plateWidth);
-      const sleeveGeo = cylinder(B.sleeveRadius, B.sleeveLength);
-      for (const side of [-1, 1]) {
-        const plate = new Mesh(plateGeo, barMat);
-        plate.position.z = side * B.plateOffset;
-        const sleeve = new Mesh(sleeveGeo, barMat);
-        sleeve.position.z = side * (B.length / 2 - B.sleeveLength / 2);
-        barInner.add(plate, sleeve);
-      }
-      barInner.traverse((o) => {
-        o.castShadow = shadows;
-      });
-      equipmentGroup.add(bar);
-    }
+    // ── equipment (equipment/, one builder per kind) ─────────────
+    const parts = buildEquipment(equipment, {
+      meta,
+      matrixFor: poser.matrixFor,
+      movers,
+      geometries,
+      materials,
+      group: equipmentGroup,
+      shadows,
+    });
 
     // ── ground ─────────────────────────────────────────────────────
     const groundGeo = new PlaneGeometry(style.groundSize, style.groundSize);
@@ -375,7 +340,7 @@ export function createAnatomyScene({
       fill.color.setRGB(...lt.fill.color);
       fill.intensity = lt.fill.intensity * LIGHT_UNIT;
       boneMat.color.setRGB(...p.bone);
-      barMat?.color.setRGB(...p.bar);
+      for (const part of parts) part.paint(p);
       groundMat.color.setRGB(...p.shadow);
       groundMat.opacity = style0.shadowOpacity;
     }

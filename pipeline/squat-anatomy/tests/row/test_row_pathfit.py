@@ -3,7 +3,7 @@ three curves. The whole stage takes most of an hour, so the slow test does one c
 import numpy as np
 import pytest
 
-from row.model import osim, pathfit, register
+from row.model import osim, pathfit, pathmodel, register
 from row.stages._io import quiet
 from row.thresholds import GATE, PLACE_EDGE_MM, PLACE_MIN_WINDOW_MM
 
@@ -61,8 +61,14 @@ def _same(a, b):
             and a.length == b.length and (a.axis, a.sign, a.lo, a.hi, a.adjust) == (b.axis, b.sign, b.lo, b.hi, b.adjust))
 
 
+def _generated(model, sh, ci):
+    sq = pathmodel.squat(sh)
+    return np.array([pathmodel.points(model, ci, pathmodel.frames_for(model, pathmodel.pose(sq.T, i)))[0]
+                     for i in range(sh.ns)])
+
+
 @pytest.mark.slow
-def test_three_curves_fit_and_place_the_same_way_twice(setup):
+def test_three_curves_fit_and_place_the_same_way_twice(setup, committed_model):
     sh, om, reg, kn = setup
     rows = []
     serial = pathfit.cylinders(sh, om, reg, kn, curves=CURVES, log=quiet, report=rows)
@@ -70,8 +76,8 @@ def test_three_curves_fit_and_place_the_same_way_twice(setup):
     assert [ci for ci, c in enumerate(serial) if c is not None] == list(CURVES)
     for ci in CURVES:
         assert len(serial[ci]) == len(pooled[ci]) == 1 and _same(serial[ci][0], pooled[ci][0]), ci
-        c = serial[ci][0]
-        print('curve %2d %-18s o %s  axis %s  r %.6f' % (ci, c.name, np.round(c.o, 6), np.round(c.R[:, 2], 6), c.r))
+        for what, c in (('refitted ', serial[ci][0]), ('committed', committed_model.curves[ci].cylinders[0])):
+            print('curve %2d %-18s %s o %s  axis %s  r %.6f' % (ci, c.name, what, np.round(c.o, 6), np.round(c.R[:, 2], 6), c.r))
     rep = {r['curve']: r for r in rows}
     # the fit alone leaves the medial gastrocnemius switching a sample late; placing it is what brings it in
     assert rep[32]['fit']['max_after'] > 20 and rep[16]['fit']['max_after'] < 1 and all(rep[ci]['fit']['kept'] for ci in CURVES)
@@ -81,6 +87,10 @@ def test_three_curves_fit_and_place_the_same_way_twice(setup):
         assert row['max_err_mm'] < 2.5 and row['margin_mm'] > 0.4, row
         curve = pathfit.problem(sh, kn, ci)
         assert curve.error(serial[ci]).max() == row['max_err_mm']
+        # the committed bytes rule: a refit must generate the committed model's points, to 0.05 mm on every sample.
+        # Its cylinder is printed above and not compared: a centre can move along a direction the samples cannot see
+        apart = np.linalg.norm(curve.points(serial[ci]) - _generated(committed_model, sh, ci), axis=-1).max() * 1e3
+        assert apart <= 0.05, (ci, apart)
         closed = 0
         for w in row['windows']:
             if not (w['open_lo'] or w['open_hi']):                         # in the middle of a window 0.2 mm or wider

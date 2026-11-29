@@ -1,4 +1,4 @@
-"""python -m row stage <name> | list | fetch {rowing|skin|model} | fixture [--out DIR] | spike <step>
+"""python -m row stage <name> | gate [--out DIR] | list | fetch {rowing|skin|model} | fixture [--out DIR] | spike <step>
 
 Exit codes: 0 ok (a spike NO-GO verdict included: the report is the product); 2 usage; 3 a missing fixed input or
 cache, or a shipped squat bin that is not the golden data; 4 a missing STL; 5 missing or bad rowing data, skin
@@ -10,6 +10,7 @@ from pathlib import Path
 
 from row.fetch import RowDataError
 from row.model.engstrom import EngstromDataError
+from row.model.gate import GateError
 from row.model.pathfit import PlacementError
 from row.model.pathmodel import PathModelError
 from row.model.squatdata import ShippedDataError
@@ -30,6 +31,8 @@ def _parser():
     g.add_argument('--out-dir', type=Path, help='where to write outputs (default: pipeline/row)')
     g.add_argument('--workers', type=int, default=1, help='processes for a stage that can run curves side by side '
                    '(default 1; the output is the same)')
+    q = sub.add_parser('gate', help='regenerate the squat from the committed path model and judge it')
+    q.add_argument('--out', type=Path, help='where to write gate.json (default: out/row)')
     sub.add_parser('list', help='list stages, caches and pinned inputs')
     s = sub.add_parser('spike', help='run one step of the #754 feasibility spike (or all of it)')
     s.add_argument('step', choices=STEPS)
@@ -59,10 +62,25 @@ def _stage(args, paths, parser):
     return 0
 
 
+def _gate(args, paths):
+    from row import paths as rowpaths
+    from row.model import gate, pathmodel
+    from row.model.squatdata import load_shipped
+    from row.stages._io import cache, out_path, write_json
+    path = cache(paths, rowpaths.caches(paths), 'pathmodel.json')
+    sh = load_shipped(paths)
+    report = gate.run(pathmodel.load(path, sh.cv), sh)
+    write_json(out_path(args.out or rowpaths.out(paths), 'gate.json'), report)
+    print('\n'.join(gate.lines(report)))
+    if not report['ok']:
+        raise gate.GateError(report)
+    return 0
+
+
 def _list(paths):
     from row import inputs
     from row import paths as rowpaths
-    from row.stages import STAGES
+    from row.stages import PINS, STAGES
     rows = [('stage', 'inputs', 'outputs', 'needs', 'runtime_s', 'ci')]
     for s in STAGES.values():
         rows.append((s.name, ', '.join(s.inputs), ', '.join(s.outputs), s.needs, s.runtime_s, 'yes' if s.ci else 'no'))
@@ -72,7 +90,7 @@ def _list(paths):
     print('\ncaches (committed under', display(rowpaths.caches(paths)) + '):')
     for s in STAGES.values():
         for name in s.outputs:
-            print(f'  {name:22} written by stage {s.name}')
+            print(f'  {name:22} sha256 {PINS[name][:12]}…  written by stage {s.name}')
     print('\nfetched inputs (pinned in row/inputs.py, never committed):')
     print(f'  model file   {inputs.OSIM_REPO}@{inputs.OSIM_COMMIT[:12]} {inputs.OSIM_PATH}  '
           f'{inputs.OSIM_BYTES} bytes  sha256 {inputs.OSIM_SHA256[:12]}…  (python -m row fetch model)')
@@ -86,6 +104,8 @@ def _list(paths):
 def _run(args, paths, parser):
     if args.cmd == 'stage':
         return _stage(args, paths, parser)
+    if args.cmd == 'gate':
+        return _gate(args, paths)
     if args.cmd == 'list':
         return _list(paths)
     if args.cmd == 'fixture':
@@ -119,6 +139,6 @@ def main(argv=None):
     except (ShippedDataError, PathModelError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_MISSING
-    except PlacementError as e:
+    except (PlacementError, GateError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_REFUSED

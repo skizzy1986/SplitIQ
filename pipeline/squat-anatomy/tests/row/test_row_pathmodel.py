@@ -1,5 +1,7 @@
 """row/model/pathmodel.py: the path model's file form, what it generates at a pose, and the squat it is fitted to.
-The first part needs only the shipped squat (a model with knots and no cylinders)."""
+The first part needs only the shipped squat (a model with knots and no cylinders); the last reads the committed
+cache, pipeline/row/pathmodel.json."""
+import hashlib
 import json
 
 import numpy as np
@@ -7,9 +9,13 @@ import pytest
 from scipy.spatial.transform import Rotation as Rot
 
 from core import wrap
+from row import inputs
+from row import paths as rowpaths
 from row.model import pathfit, pathmodel
 from row.model.pathmodel import PathModelError
 from row.model.squatdata import TRUNK
+from row.stages import PINS
+from squat.cli import GOLDEN_RAW_SHA256
 
 
 @pytest.fixture(scope='module')
@@ -243,3 +249,67 @@ def test_a_file_that_is_not_this_squats_model_is_refused(sh, draft, edit, reason
     assert reason in str(e.value) and '\n' not in str(e.value)
     with pytest.raises(PathModelError, match='not a path model'):
         pathmodel.parse('{not json', sh.cv)
+
+
+# ---------------------------------------------------------------- the committed cache
+
+DROPPED = {'AL_at_femshaft_r', 'GasMed_at_condyles_r', 'GasLat_at_condyles_r'}      # engage at no squat sample
+SWITCHING = {0, 15, 16, 17, 18, 31, 32, 34, 35, 37}                                 # seven muscles, ten curves
+QUADRICEPS, KEPT, TWO_WRAPS = {15, 16, 17, 18}, {0, 31, 32, 34, 35, 37}, {31, 32, 34, 35, 37}
+
+
+def test_the_committed_cache_is_the_pinned_bytes(paths, committed_model):
+    raw = (rowpaths.caches(paths) / 'pathmodel.json').read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == PINS['pathmodel.json'] == pathmodel.sha256(committed_model)
+    assert pathmodel.dump(committed_model) == raw.decode('utf-8') and raw.endswith(b'}\n') and raw.count(b'\n') == 1
+
+
+def test_the_committed_model_names_the_squat_and_the_model_file_it_was_fitted_from(committed_model):
+    assert committed_model.data['version'] == 1
+    assert committed_model.data['squat'] == {'rawSha256': GOLDEN_RAW_SHA256}
+    assert committed_model.data['model'] == dict(repo=inputs.OSIM_REPO, commit=inputs.OSIM_COMMIT, path=inputs.OSIM_PATH,
+                                                 sha256=inputs.OSIM_SHA256)
+
+
+def test_the_committed_knots_pelvis_frame_and_bind_lengths_are_the_squats(committed_model, draft, sh):
+    """These parts need no model file, so CI recomputes them from the shipped squat. Another CPU may differ in
+    the last bits, hence a tolerance: metres and radians."""
+    assert len(committed_model.curves) == 54
+    for ci, (c, d) in enumerate(zip(committed_model.curves, draft.curves)):
+        assert len(c.knots) == sh.cv[ci]['K'] + 1 and c.nseg == sh.cv[ci]['nseg']
+        assert [b for b, _ in c.knots] == [b for b, _ in d.knots] and all(b in pathmodel.FRAMES for b, _ in c.knots)
+        assert np.allclose([X for _, X in c.knots], [X for _, X in d.knots], rtol=0, atol=1e-9)
+        assert c.Lb == pytest.approx(d.Lb, rel=1e-9)
+    assert (committed_model.lo, committed_model.hi) == pytest.approx((draft.lo, draft.hi), abs=1e-9)
+    # the cubics by what they give over the squat's range, not by their coefficients (the cubic terms are 1e-9)
+    flexion = np.linspace(draft.lo, draft.hi, 60)
+    motion = [np.array([np.polynomial.polynomial.polyval(flexion, c) for c in m.coef]) for m in (committed_model, draft)]
+    assert motion[0].shape == (3, 60) and np.abs(motion[0]).max() > 0.005 and np.abs(motion[0] - motion[1]).max() < 1e-9
+
+
+def test_the_committed_cylinders_flags_and_switches(committed_model):
+    cyls = [(ci, w) for ci, c in enumerate(committed_model.curves) for w in c.cylinders]
+    assert len(cyls) == 24 and len({ci for ci, _ in cyls}) == 24
+    assert not DROPPED & {w.name for _, w in cyls}
+    for ci, w in cyls:
+        c = committed_model.curves[ci]
+        assert w.bone in ('pelvis_rest', 'femur_r', 'tibia_r') and 0 <= w.lo < w.hi <= len(c.knots) - 1
+        assert w.r > 0.01 and w.length > 0.05 and (w.axis, w.sign) in ((None, 0), (0, -1), (1, -1), (1, 1))
+        assert np.allclose(w.R.T @ w.R, np.eye(3), atol=1e-12)
+    records = [r for c in committed_model.data['curves'] for r in c['cylinders']]
+    assert all(set(r) == {'name', 'bone', 'o', 'rotvec', 'r', 'length', 'axis', 'sign', 'lo', 'hi', 'fixed', 'adjust',
+                          'keep'} for r in records)
+    assert all(type(r['adjust']) is bool and type(r['keep']) is bool and r['fixed'] in (-1, 0, 1) for r in records)
+    # the holds: a direction on the four quadriceps cylinders, keep on the six that OpenSim's routine drops
+    assert {ci for ci, w in cyls if w.fixed} == QUADRICEPS and {ci for ci, w in cyls if w.keep} == KEPT
+    assert {ci for ci, w in cyls if w.adjust} == TWO_WRAPS
+    # ten curves carry a switch record, and each says which shapes lie on which side
+    assert {ci for ci, c in enumerate(committed_model.curves) if c.switch} == SWITCHING
+    for ci in SWITCHING:
+        sw = committed_model.curves[ci].switch
+        assert set(sw) == {'after', 'before', 'behind'} and 0 <= sw['after'] < 40
+        assert sw['before'] and sw['behind'] and not set(sw['before']) & set(sw['behind']) - {'straight'}
+        if ci in KEPT:
+            assert sw['behind'] == ['straight'] and any(s.startswith('wrapped') for s in sw['before'])
+        else:
+            assert all(s.startswith('wrapped') for s in sw['behind'])        # a side flip: still wrapped, the other way

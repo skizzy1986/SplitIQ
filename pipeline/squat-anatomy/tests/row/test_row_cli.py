@@ -7,6 +7,7 @@ import pytest
 
 from row import inputs
 from row.cli import main
+from row.stages import PINS
 
 
 def _row(paths, *args, cwd=None, env=None):
@@ -16,7 +17,7 @@ def _row(paths, *args, cwd=None, env=None):
 
 
 @pytest.mark.parametrize('args', [['--help'], ['spike', '--help'], ['fetch', '--help'], ['fixture', '--help'],
-                                  ['stage', '--help'], ['list', '--help']])
+                                  ['stage', '--help'], ['gate', '--help'], ['list', '--help']])
 def test_help(paths, args):
     r = _row(paths, *args)
     assert r.returncode == 0 and 'usage' in r.stdout
@@ -42,6 +43,7 @@ def test_list_names_each_stage_its_cache_and_the_pinned_inputs(paths, tmp_path):
     assert lines[0].split() == ['stage', 'inputs', 'outputs', 'needs', 'runtime_s', 'ci']
     assert lines[1].startswith('paths ') and 'pathmodel.json' in lines[1] and lines[1].endswith('no')
     assert 'caches (committed under pipeline/row):' in lines
+    assert any(ln.split()[:3] == ['pathmodel.json', 'sha256', PINS['pathmodel.json'][:12] + '…'] for ln in lines)
     assert any(inputs.OSIM_COMMIT[:12] in ln and inputs.OSIM_SHA256[:12] in ln and 'fetch model' in ln for ln in lines)
     assert any(inputs.ENGSTROM_COMMIT[:12] in ln for ln in lines) and any(inputs.SKIN_ZIP in ln for ln in lines)
 
@@ -129,7 +131,8 @@ def test_report_writes_only_under_out(paths, tmp_path):
     assert after == before and all(p.stat().st_mtime_ns == stamps[p] for p in after)
 
 
-def test_tampered_shipped_bin_exits_3(paths, tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize('cmd', [['spike', 'fk'], ['gate']])
+def test_tampered_shipped_bin_exits_3(paths, tmp_path, monkeypatch, capsys, cmd):
     import functools
     import gzip
 
@@ -140,6 +143,7 @@ def test_tampered_shipped_bin_exits_3(paths, tmp_path, monkeypatch, capsys):
     bad = tmp_path / 'squat-anatomy.bin'
     bad.write_bytes(gzip.compress(bytes(raw), mtime=0))
     monkeypatch.setattr(squatdata, 'load_shipped', functools.partial(squatdata.load_shipped, bin_path=bad))
-    assert main(['spike', 'fk', '--out', str(tmp_path / 'out')]) == 3
+    assert main([*cmd, '--out', str(tmp_path / 'out')]) == 3
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1 and 'not the golden squat data' in err and 'Traceback' not in err
+    assert not (tmp_path / 'out' / 'gate.json').exists()

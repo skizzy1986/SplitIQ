@@ -11,10 +11,11 @@
 //   scan, so no timeout is passed; the caller stops the scan itself.
 // - The plugin holds one scan callback, so a scan is stopped before starting.
 //
-// The plugin is imported statically: main.jsx already imports it for the Web
-// Bluetooth shim, so it is in the entry chunk either way. The connect route
-// reads navigator.bluetooth.getDevices(), which exists only because main.jsx
-// installs that shim at boot (utils/nativeBluetooth.js, #766).
+// The plugin is imported statically: utils/nativeBluetooth.js already imports
+// it for the Web Bluetooth shim, so it is in the dashboard's boot chunk either
+// way. The connect route reads navigator.bluetooth.getDevices(), which exists
+// only because dashboardNativeBoot.js installs that shim, ahead of everything
+// else AuthGate loads (#766, #467).
 import { BluetoothLowEnergy } from '@capgo/capacitor-bluetooth-low-energy';
 import { PM5_DEVICE, openPM5, disconnectPM5 } from './pm5Bluetooth.js';
 import { captureError } from '../utils/sentry.js';

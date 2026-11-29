@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { SQUAT_MOVEMENT } from '../movement.js';
+import { LAYER_IDS } from '../../../squat/utils/squatHash.js';
 import {
   PAGE_DESCRIPTION,
   PAGE_TITLE,
@@ -36,6 +37,7 @@ import { MV_TABLE } from '../../../squat/constants/velocityTable.js';
 import { ATTRIBUTION } from '../../../squat/constants/attribution.js';
 import { BARBELL } from '../../../squat/constants/barbell.js';
 import { SQUAT_STAGE } from '../../../squat/constants/stage.js';
+import { SQUAT_LAYERS } from '../../../squat/constants/layers.js';
 import { SCENE_STYLE } from '../../../anatomy/constants/sceneStyle.js';
 import {
   canonicalMovementUrl,
@@ -83,16 +85,40 @@ describe('SQUAT_MOVEMENT', () => {
       'guide',
       'formCheck',
       'equipment',
+      'layers',
     ]) {
       expect(Object.isFrozen(SQUAT_MOVEMENT[key]), key).toBe(true);
     }
   });
 
+  // Every static load: `import … from`, a bare `import '…'` and
+  // `export … from`, in either quote style (movementShape.test.js holds the
+  // same check for every movement, with broken samples).
   it('imports nothing but the squat constants (no React, no logic)', () => {
-    const from = [...SOURCE.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    expect(from.length).toBeGreaterThan(0);
-    for (const f of from) expect(f).toMatch(/^\.\.\/\.\.\/squat\/constants\//);
-    expect(SOURCE).not.toMatch(/\bimport\(/);
+    const specs = [
+      ...SOURCE.matchAll(
+        /\bimport\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"\n]+)\1/g
+      ),
+      ...SOURCE.matchAll(
+        /\bexport\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"\n]+)\1/g
+      ),
+    ].map((m) => m[2]);
+    expect(specs.length).toBeGreaterThan(0);
+    for (const f of specs) expect(f).toMatch(/^\.\.\/\.\.\/squat\/constants\//);
+    expect(SOURCE).not.toMatch(/\bimport\s*\(/);
+  });
+
+  // Until 5b and 5d the squat names its layers in three places: this config,
+  // the share link's ids and the page's switches. They stay in step.
+  it('lists the same layers as the share link and the switches', () => {
+    expect(SQUAT_LAYERS.available).toEqual(LAYER_IDS);
+    const switches = readFileSync(
+      join(process.cwd(), 'src/squat/components/ViewOptions.jsx'),
+      'utf8'
+    ).match(/const LAYERS = \[([\s\S]*?)\];/)[1];
+    expect([...switches.matchAll(/\['([a-z]+)',/g)].map((m) => m[1])).toEqual(
+      SQUAT_LAYERS.available
+    );
   });
 
   // Identity, not equality: the config re-exports the constants modules; it
@@ -103,7 +129,7 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.route.path).toBe(ROUTE_PATH);
     expect(M.page.title).toBe(PAGE_TITLE);
     expect(M.page.description).toBe(PAGE_DESCRIPTION);
-    expect(M.dataAsset).toBe(DATA_ASSET);
+    expect(M.data).toBe(DATA_ASSET);
     expect(M.phases).toBe(PHASES);
     expect(M.timeline.directions).toBe(DIRECTION_NAMES);
     expect(M.muscles.regionNames).toBe(REGION_NAMES);
@@ -126,6 +152,10 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.attribution).toBe(ATTRIBUTION);
     expect(M.equipment.bar).toBe(BARBELL);
     expect(M.stage).toBe(SQUAT_STAGE);
+    expect(M.layers).toBe(SQUAT_LAYERS);
+    expect(M.body).toBeNull();
+    expect(M.brand).toBeNull();
+    expect(M.referencesDoc).toBe('docs/squat/REFERENCES.md');
   });
 
   // The squat's stage repeats the scene style's numbers, which stay the
@@ -165,7 +195,11 @@ describe('SQUAT_MOVEMENT', () => {
 
   it('names the two halves of the rep, in the order of the activation series', () => {
     expect(Object.isFrozen(SQUAT_MOVEMENT.timeline)).toBe(true);
-    expect(Object.keys(SQUAT_MOVEMENT.timeline)).toEqual(['directions']);
+    expect(Object.keys(SQUAT_MOVEMENT.timeline)).toEqual([
+      'kind',
+      'directions',
+    ]);
+    expect(SQUAT_MOVEMENT.timeline.kind).toBe('rep');
     expect(SQUAT_MOVEMENT.timeline.directions).toEqual(['lowering', 'drive']);
   });
 
@@ -223,9 +257,26 @@ describe('SQUAT_MOVEMENT', () => {
     ).toBe(`${path}?a=1#t=1`);
   });
 
+  // Two layers, both on, and a link lists the ones that are off: the layer
+  // state and hash every shared /squat link was written with (#758).
+  it('draws muscles and the skeleton, both on, and hides them through the link', () => {
+    expect(SQUAT_MOVEMENT.layers).toEqual({
+      available: ['muscles', 'skeleton'],
+      defaults: { muscles: true, skeleton: true },
+      hashKey: 'hide',
+    });
+    for (const o of [
+      SQUAT_LAYERS,
+      SQUAT_LAYERS.available,
+      SQUAT_LAYERS.defaults,
+    ]) {
+      expect(Object.isFrozen(o)).toBe(true);
+    }
+  });
+
   it('is documented field by field', () => {
     const doc = readFileSync(
-      join(ROOT, '../docs/squat/MOVEMENT_CONFIG.md'),
+      join(ROOT, '../docs/movements/MOVEMENT_CONFIG.md'),
       'utf8'
     );
     const missing = Object.keys(SQUAT_MOVEMENT).filter(

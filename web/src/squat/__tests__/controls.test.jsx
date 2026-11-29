@@ -31,6 +31,7 @@ import {
   viewReducer,
 } from '../hooks/useAnatomyViewState.js';
 import { PHASES } from '../constants/phases.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 const REP = JSON.parse(
   readFileSync(
@@ -483,6 +484,7 @@ describe('viewReducer', () => {
     const movement = {
       phases: [{ name: 'Pull' }, { name: 'Return' }],
       timeline: { directions: ['pulling', 'returning'] },
+      layers: SQUAT_MOVEMENT.layers,
     };
     const rep = { dt: 0.1, s: [0, 0.5, 1, 0.4, 0], ph: [0, 0, 0, 1, 1] };
     const { result } = renderHook(() =>
@@ -505,6 +507,41 @@ describe('viewReducer', () => {
     // The squat's five codes would not fit this rep, and the other way round.
     const { result: squat } = renderHook(() => useAnatomyViewState(rep));
     expect(squat.current.ready).toBe(false);
+  });
+
+  // #758: which layers a movement has, and what each starts as, come from
+  // its config; a link's hide list still turns any of them off.
+  it("starts each of the config's layers at its default, less any the link hides", () => {
+    const movement = {
+      ...SQUAT_MOVEMENT,
+      layers: {
+        available: ['muscles', 'skeleton', 'skin', 'clothes'],
+        defaults: { muscles: true, skeleton: true, skin: false, clothes: true },
+        hashKey: 'hide',
+      },
+    };
+    const { result } = renderHook(() =>
+      useAnatomyViewState(null, undefined, movement)
+    );
+    expect(result.current.layers).toEqual({
+      muscles: true,
+      skeleton: true,
+      skin: false,
+      clothes: true,
+    });
+    const { result: hidden } = renderHook(() =>
+      useAnatomyViewState(
+        null,
+        { arrival: 0, t: null, hide: ['clothes', 'muscles'], heat: false },
+        movement
+      )
+    );
+    expect(hidden.current.layers).toEqual({
+      muscles: false,
+      skeleton: true,
+      skin: false,
+      clothes: false,
+    });
   });
 });
 

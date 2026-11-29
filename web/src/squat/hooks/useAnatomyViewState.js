@@ -14,13 +14,13 @@ import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 // link applied on arrival, from writing it back.
 //
 // `heatmap` is a sibling of `layers`, not a member: layers are meshes and
-// setLayers' contract is {muscles, skeleton, body}, while the heatmap is a
-// colouring mode over whichever meshes are showing.
+// setLayers' contract is {muscles, skeleton, skin, clothes, body}, while the
+// heatmap is a colouring mode over whichever meshes are showing. Which layers
+// a movement has, and what each starts as, come from its config (`layers`).
 const INITIAL = {
   frame: 0,
   playing: false,
   moved: false,
-  layers: { muscles: true, skeleton: true },
   heatmap: false,
 };
 
@@ -88,10 +88,11 @@ export function viewReducer(state, action) {
   }
 }
 
-const layersOf = (hide) => ({
-  muscles: !hide?.includes('muscles'),
-  skeleton: !hide?.includes('skeleton'),
-});
+// The config's layers at their defaults, less any the link hides.
+const layersOf = ({ available, defaults }, hide) =>
+  Object.fromEntries(
+    available.map((id) => [id, defaults[id] && !hide?.includes(id)])
+  );
 
 const NO_LINK = { arrival: 0, t: null, hide: null, heat: false };
 
@@ -112,10 +113,10 @@ export function useAnatomyViewState(
 ) {
   const [state, dispatch] = useReducer(viewReducer, link, (l) => ({
     ...INITIAL,
-    layers: layersOf(l.hide),
+    layers: layersOf(movement.layers, l.hide),
     heatmap: !!l.heat,
   }));
-  const { phases } = movement;
+  const { phases, layers } = movement;
   const { directions } = movement.timeline;
   const info = useMemo(() => repInfo(rep, phases.length), [rep, phases]);
 
@@ -138,10 +139,13 @@ export function useAnatomyViewState(
     if (seekDue) a.seek = l.arrival;
     dispatch({
       type: 'link',
-      ...(layersDue && { layers: layersOf(l.hide), heatmap: !!l.heat }),
+      ...(layersDue && {
+        layers: layersOf(layers, l.hide),
+        heatmap: !!l.heat,
+      }),
       ...(seekDue && { frame: frameAt(info, l.t ?? 0), last: info.last }),
     });
-  }, [info, link.arrival]);
+  }, [info, layers, link.arrival]);
 
   // setInterval, not rAF, and nothing runs while paused. Each tick advances by
   // the frames of elapsed time, not by one: a device that cannot render at

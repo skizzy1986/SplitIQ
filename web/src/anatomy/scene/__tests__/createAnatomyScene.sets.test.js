@@ -4,14 +4,15 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { BufferGeometry } from 'three';
 import { createAnatomyScene } from '../createAnatomyScene.js';
-import { scenePalette } from '../../utils/sceneColours.js';
+import { bodyPalette, scenePalette } from '../../utils/sceneColours.js';
+import { createPoser } from '../../utils/poseModel.js';
 import { sceneStyle } from '../../constants/sceneStyle.js';
 import { DATA_ASSET } from '../../../squat/constants/dataAsset.js';
 import { SQUAT_MOVEMENT } from '../../../movements/squat/movement.js';
 
 // The scene built from data and config (#757): mesh sets from the
 // manifest's declarations (or the squat's default table), a manifest that
-// locks its bins, and equipment through its registry. The same seam as createAnatomyScene.test.js: jsdom has no
+// locks its bins, four layers, and equipment through its registry. The same seam as createAnatomyScene.test.js: jsdom has no
 // WebGL, so only the renderer is a recorder and the rest of three is real.
 const fake = vi.hoisted(() => ({ renderers: [] }));
 vi.mock('three', async (importOriginal) => {
@@ -57,9 +58,8 @@ const cycleBuffers = () =>
       return [id, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)];
     })
   );
-// Raw channels, as scenePalette gives them: what a cycle movement's palette
-// adds for its skin and clothes layers.
-const BODY = { skin: [0.8, 0.6, 0.45], clothes: [0.2, 0.5, 0.6] };
+// What a cycle movement's palette adds for its skin and clothes layers.
+const BODY = bodyPalette('dark');
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 let container;
@@ -397,5 +397,119 @@ describe('mesh sets', () => {
       { manifest, buffer: undefined, buffers: cycleBuffers() },
       'Set "tr" frame nowhere is not in meta.frames.'
     );
+  });
+});
+
+describe('layers', () => {
+  const bytes = (a) => [...new Uint8Array(a.buffer.slice(0))];
+  const setOf = (ctl, name) => ctl.poser.sets.find((s) => s.name === name);
+
+  it('hides and shows each of the four, and the body seam', () => {
+    const ctl = buildCycle();
+    drive();
+    const [sideR, sideL, axial, , body] = groupsOf(drawnScene());
+    // skeleton, muscles, skin, clothes in each side group.
+    const visible = () =>
+      [0, 1, 2, 3].map((k) =>
+        [sideR, sideL, axial].every((g) => g.children[k].visible)
+      );
+    expect(visible()).toEqual([true, true, true, true]);
+    for (const [key, k] of [
+      ['skeleton', 0],
+      ['muscles', 1],
+      ['skin', 2],
+      ['clothes', 3],
+    ]) {
+      ctl.setLayers({ [key]: false });
+      const want = [true, true, true, true];
+      want[k] = false;
+      expect(visible(), key).toEqual(want);
+      for (const g of [sideR, sideL, axial]) {
+        expect(g.children[k].visible, key).toBe(false);
+      }
+    }
+    expect(body.visible).toBe(false);
+    ctl.setLayers({ body: true });
+    expect(visible()).toEqual([true, true, true, true]);
+    expect(body.visible).toBe(true);
+    ctl.dispose();
+  });
+
+  it("does not pose a hidden layer's sets, and poses them before the first frame that shows them", () => {
+    const data = cycleBuffers();
+    const ctl = buildCycle({ buffers: data });
+    drive();
+    const sk = setOf(ctl, 'sk');
+    const tr = setOf(ctl, 'tr');
+    const skin = meshes(groupsOf(drawnScene())[0].children[2])[0];
+    const before = bytes(sk.pos);
+    const version = skin.geometry.attributes.position.version;
+
+    ctl.setLayers({ skin: false });
+    ctl.setDepth(0.5);
+    drive();
+    expect(bytes(sk.pos)).toEqual(before);
+    expect(skin.geometry.attributes.position.version).toBe(version);
+    // A shown layer still moves.
+    const fresh = createPoser(cycle, data);
+    fresh.poseAt(0.5);
+    const want = (name) => bytes(fresh.sets.find((s) => s.name === name).pos);
+    expect(bytes(tr.pos)).toEqual(want('tr'));
+
+    // What the renderer saw, at draw time.
+    const renderer = fake.renderers[0];
+    const drawn = [];
+    renderer.render.mockImplementation(() => drawn.push(bytes(sk.pos)));
+    ctl.setLayers({ skin: true });
+    drive();
+    expect(drawn).toEqual([want('sk')]);
+    expect(skin.geometry.attributes.position.version).toBeGreaterThan(version);
+    ctl.dispose();
+  });
+
+  it('poses nothing for the same position twice with nothing shown in between', () => {
+    const ctl = buildCycle();
+    drive();
+    const poseAt = vi.spyOn(ctl.poser, 'poseAt');
+    ctl.setDepth(0.25);
+    drive();
+    ctl.setDepth(0.25);
+    ctl.setLayers({ skin: false });
+    drive();
+    ctl.setLayers({ skin: false });
+    drive();
+    expect(poseAt).toHaveBeenCalledTimes(1);
+    expect(poseAt).toHaveBeenLastCalledWith(
+      0.25,
+      expect.objectContaining({ muscles: true, skin: true, clothes: true })
+    );
+    ctl.setLayers({ skin: true });
+    drive();
+    expect(poseAt).toHaveBeenCalledTimes(2);
+    expect(poseAt).toHaveBeenLastCalledWith(
+      0.25,
+      expect.objectContaining({ skin: true })
+    );
+    ctl.dispose();
+  });
+
+  it("the squat's muscles, hidden, are not posed; shown again, they are drawn posed", () => {
+    const ctl = build({ equipment: SQUAT_MOVEMENT.equipment });
+    drive();
+    const before = bytes(ctl.poser.cmPos);
+    ctl.setLayers({ muscles: false, skeleton: true });
+    ctl.setDepth(0.5);
+    drive();
+    expect(bytes(ctl.poser.cmPos)).toEqual(before);
+    const fresh = createPoser(squat, squatBuffer);
+    fresh.poseAt(0.5);
+    const drawn = [];
+    fake.renderers[0].render.mockImplementation(() =>
+      drawn.push(bytes(ctl.poser.cmPos))
+    );
+    ctl.setLayers({ muscles: true, skeleton: true });
+    drive();
+    expect(drawn).toEqual([bytes(fresh.cmPos)]);
+    ctl.dispose();
   });
 });

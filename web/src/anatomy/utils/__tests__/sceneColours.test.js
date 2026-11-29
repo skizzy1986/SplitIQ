@@ -1,6 +1,7 @@
 import { DARK, LIGHT } from '../../../constants/themeValues.js';
 import { SCENE_STYLE, sceneStyle } from '../../constants/sceneStyle.js';
 import {
+  bodyPalette,
   emphasise,
   heatColours,
   HEAT_POSITIONS,
@@ -99,6 +100,24 @@ describe('scenePalette and sceneStyle', () => {
   it('falls back to light for an unknown theme', () => {
     expect(sceneStyle('dark')).toBe(SCENE_STYLE.dark);
     expect(sceneStyle('nope')).toBe(SCENE_STYLE.light);
+  });
+});
+
+describe('bodyPalette', () => {
+  it.each([
+    ['dark', DARK],
+    ['light', LIGHT],
+  ])('reads the four scene tokens for %s as raw channels', (theme, p) => {
+    expect(bodyPalette(theme)).toEqual({
+      skin: hexToRaw01(p.sceneSkin),
+      clothes: hexToRaw01(p.sceneClothes),
+      clothesAlt: hexToRaw01(p.sceneClothesAlt),
+      erg: hexToRaw01(p.sceneErg),
+    });
+  });
+  it('differs between the themes, and falls back to light', () => {
+    expect(bodyPalette('dark').skin).not.toEqual(bodyPalette('light').skin);
+    expect(bodyPalette('nope')).toEqual(bodyPalette('light'));
   });
 });
 

@@ -87,6 +87,8 @@ const debugEnabled = () => {
  * Each is drawn in its layer (muscles, skin or clothes): a muscle set is
  * coloured per vertex from meta.muscles, a skin or clothes set plainly from
  * the palette key of the same name, which the palette must then have.
+ * setLayers switches muscles, skeleton, skin and clothes (each on unless
+ * passed false) and the empty body seam; a hidden layer's sets are not posed.
  * `buffer` is the data of a one-bin manifest; a manifest that locks its bins
  * is read from `buffers`, `{ [binId]: ArrayBuffer }`.
  *
@@ -402,13 +404,17 @@ export function createAnatomyScene({
     let posedS = null;
     let pendingS = 0;
     let pendingHeat = false;
+    // The layers on show. A hidden layer's sets are not posed: their
+    // buffers keep the last pose they were given, and nothing is uploaded.
+    let shown = { muscles: true, skin: true, clothes: true };
     function applyPose(s) {
-      poser.poseAt(s);
+      poser.poseAt(s, shown);
       for (const { mesh, m } of movers) {
         mesh.matrix.fromArray(m);
         mesh.matrixWorldNeedsUpdate = true;
       }
-      for (const { geo } of posed) {
+      for (const { geo, layer } of posed) {
+        if (!shown[layer]) continue;
         geo.attributes.position.needsUpdate = true;
         geo.computeVertexNormals();
       }
@@ -651,10 +657,23 @@ export function createAnatomyScene({
         pendingS = s;
         invalidate();
       },
-      setLayers({ muscles = true, skeleton = true, body = false } = {}) {
-        for (const g of layers.muscles) g.visible = muscles;
-        for (const g of layers.skeleton) g.visible = skeleton;
-        for (const g of layers.body) g.visible = body;
+      // A layer no set is drawn in has no groups, and its switch does
+      // nothing. A layer shown again was not posed while hidden, so the
+      // next frame poses at the current position before it draws.
+      setLayers({
+        muscles = true,
+        skeleton = true,
+        skin = true,
+        clothes = true,
+        body = false,
+      } = {}) {
+        const next = { muscles, skeleton, skin, clothes, body };
+        for (const k in layers) for (const g of layers[k]) g.visible = next[k];
+        if (posed.some(({ layer }) => next[layer] && !shown[layer])) {
+          if (pendingS === null) pendingS = posedS;
+          posedS = null;
+        }
+        shown = next;
         invalidate();
       },
       setPalette(p, style0) {

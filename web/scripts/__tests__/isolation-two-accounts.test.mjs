@@ -52,4 +52,8 @@ describe('source guard', () => {
     expect(SOURCE).toContain('clear_my_sample_data');
     expect(SOURCE).toMatch(/no foreign key from sessions or strength_workouts/i);
   });
+
+  it('does not insert into the generated date_iso column', () => {
+    expect(SOURCE).not.toMatch(/date_iso:\s*date/);
+  });
 });

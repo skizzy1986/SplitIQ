@@ -222,8 +222,8 @@ export async function runIsolation({
         method: 'POST',
         prefer: 'return=minimal',
         body: {
+          // date_iso is a generated column on live dev and cannot be inserted.
           date,
-          date_iso: date,
           type: 'erg',
           label,
           status: 'completed',
@@ -256,11 +256,12 @@ export async function runIsolation({
         anonKey,
         jwt: a.token,
         method: 'PATCH',
-        prefer: 'return=minimal',
+        // return=representation: return=minimal is 204 even when zero rows changed.
+        prefer: 'return=representation',
         body: { depth: 'full' },
       },
     );
-    // RLS should make this a no-op (200 with zero rows) or a 401/403.
+    // RLS should make this a no-op (200 with zero rows, or 204) or a 401/403.
     const stole =
       steal.status === 200 && steal.data && Array.isArray(steal.data) && steal.data.length > 0;
     check('A cannot update B user_training_settings', !stole && steal.status < 500, `status=${steal.status}`);

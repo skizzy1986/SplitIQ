@@ -49,11 +49,11 @@ Per-vertex `*_mid` indexes `META.muscles`. `*_tw` (0–255) blends towards tendo
 
 ## 2. The pipeline (`squat/`, data in `pipeline/v3`)
 
-Movement-neutral code (`geom`, `dqs`, `skin`, `stl`, `base`, the `Arm` model, `paths`, `repack`, `datafile`) lives in `core/`, which never imports `squat/` or `row/`. The package `squat/` runs as `python -m squat build|stage <name>|list|verify`. `Paths.from_env()` resolves every path from the package location, never cwd: the data dir is `pipeline/`, overridden by `SQUAT_ROOT`. One `Context` builds each piece of model state once, lazily (`base`, `girdle`, `skin`, `arm`, `readouts`, `curves`, `kin`); STLs come in through `ctx.stl`, which `ctx.arm` (and so `ctx.kin`) uses for 6 files, and which `upper3` (8 more) and `regcur` (the 32 `BONE_FID` bones) read directly. `base`, `girdle`, `skin`, `readouts` and `curves` read none, which is why `lengths3` runs without STLs. Each stage is `squat/stages/<name>.py` with `compute()` (arrays in, a result dataclass out) and `run(ctx, in_dir, out_dir)`. The fixed inputs nothing here regenerates are pinned in `squat/inputs.py`. The data source of truth for meshes, curves and the v2 kinematics is `pipeline/v3/base.html`, the v2 page. Every v3 stage reads it and the build writes a new page from it.
+Movement-neutral code (`geom`, `dqs`, `skin`, `stl`, `base`, the `Arm` model, `paths`, `repack`, `datafile`, `wrap`) lives in `core/`, which never imports `squat/` or `row/`. The package `squat/` runs as `python -m squat build|stage <name>|list|verify`. `Paths.from_env()` resolves every path from the package location, never cwd: the data dir is `pipeline/`, overridden by `SQUAT_ROOT`. One `Context` builds each piece of model state once, lazily (`base`, `girdle`, `skin`, `arm`, `readouts`, `curves`, `kin`); STLs come in through `ctx.stl`, which `ctx.arm` (and so `ctx.kin`) uses for 6 files, and which `upper3` (8 more) and `regcur` (the 32 `BONE_FID` bones) read directly. `base`, `girdle`, `skin`, `readouts` and `curves` read none, which is why `lengths3` runs without STLs. Each stage is `squat/stages/<name>.py` with `compute()` (arrays in, a result dataclass out) and `run(ctx, in_dir, out_dir)`. The fixed inputs nothing here regenerates are pinned in `squat/inputs.py`. The data source of truth for meshes, curves and the v2 kinematics is `pipeline/v3/base.html`, the v2 page. Every v3 stage reads it and the build writes a new page from it.
 
 **Data files.** `core/datafile.py` writes a manifest and its arrays as a compact JSON manifest plus one gzip `.bin` per bin (level 9, `mtime=0`), on the packing core `core/repack.py:save()` uses. Array entries are `{o, n, t, shape?, b?}`: `o` is the byte offset within the entry's bin, and an entry without `b` belongs to the single bin, which is the squat's form. With two or more bins every entry carries `b`, and the manifest ends with `bins`, a lock of each bin's raw (decompressed) bytes and sha256; gzip bytes depend on the zlib build, so they are never locked. File names are chosen by the caller and are not in the manifest; `read()` checks the locks, then the same entry, dtype, alignment and bounds checks as the web's manifest check (`web/src/anatomy/utils/manifest.js`, and `manifestBins.js` for a locked manifest).
 
-**The skinning fixture.** `row/skinfixture.py` (`python -m row fixture`) writes the small seeded cycle dataset the web runtime is tested against, into `web/src/anatomy/utils/__tests__/fixtures/cycle/`: a two-bin manifest through `core/datafile.py`, and the positions the runtime must pose from it, from the runtime port (`row/spike/curveskin.py`) and `core/dqs.py`. `pack_slots` there is how dense skin weights become the four stored influence slots per vertex. It is in `row/` because the runtime port is, and `core/` never imports `row/`. `tests/row/test_row_skinfixture.py` regenerates it and compares with the committed files (manifest and raw bins byte for byte, expected values to 1e-9); `tests/test_dqs.py` tests `core/dqs.py` directly. Neither needs the STLs. The conventions are in `docs/squat/SKINNING.md` §12.
+**The skinning fixture.** `row/skinfixture.py` (`python -m row fixture`) writes the small seeded cycle dataset the web runtime is tested against, into `web/src/anatomy/utils/__tests__/fixtures/cycle/`: a two-bin manifest through `core/datafile.py`, and the positions the runtime must pose from it, from the runtime port (`row/model/curveskin.py`) and `core/dqs.py`. `pack_slots` there is how dense skin weights become the four stored influence slots per vertex. It is in `row/` because the runtime port is, and `core/` never imports `row/`. `tests/row/test_row_skinfixture.py` regenerates it and compares with the committed files (manifest and raw bins byte for byte, expected values to 1e-9); `tests/test_dqs.py` tests `core/dqs.py` directly. Neither needs the STLs. The conventions are in `docs/squat/SKINNING.md` §12.
 
 The four stage caches reproduce byte for byte on the machine that generated them. On other CPUs, float results differ in the last bits (OpenBLAS/LAPACK pick kernels per CPU). So the stage tests pin shas and fall back to a numeric tolerance (`tests/_compare.py`, rtol 1e-7, atol 1e-9; integers, keys and shapes must still match exactly), and report the drift as a warning. The shipped data is built from the committed caches and is pinned exactly everywhere. Regenerate and commit a cache only when the change is intended, and note the machine in the commit.
 
@@ -83,3 +83,65 @@ The four stage caches reproduce byte for byte on the machine that generated them
 - Left = mirrored right. The head is fixed to the trunk. There is no skin or fat layer and no soft-tissue collision.
 - Grip width is fixed at 79 cm, and shoulder external rotation sits at its 90° limit.
 - The importer uses the deepest rep and a 10%-of-range knee threshold. OpenCap trunk lean assumes `lean = -(pelvis_tilt + lumbar_extension)`; verify the sign on real files.
+
+## 5. The rowing muscle-path generator (`row/`, data in `pipeline/row`)
+
+The rowing stroke takes the leg to poses the squat never visits, so the row's leg-muscle curves cannot be blended from the squat's 41 depths. They are generated by a path model, and the model is accepted only if it regenerates the squat's own 54 curves at the squat's own 41 depths (#759).
+
+### What a shipped curve is
+
+A shipped curve is a polyline of `K` spans with `nseg` intervals each (8, or 6 for curves 47–53). Its corners, every `nseg`-th point, are **knots**: 238 of them, each fixed in one bone to 0.07 mm over the squat, except the psoas's four lumbar knots, which move 1.0 to 2.4 mm in their vertebrae. A span is straight unless the path bends over a **wrap cylinder**, and each span is sampled at equal arc length. On top of that the v3 balance step turned the pelvis end of every pelvis-attached curve by a per-point ramp (`squat/model/curves.py:corrected_curves`), which `row/model/pathmodel.py:ramp` applies and undoes exactly from committed caches. The fit and the gate both work on the curves with the ramp undone and the trunk frames un-balanced (`pathmodel.squat`).
+
+Two more facts were recovered from the data and are used as rules (`row/model/orient.py`): a point's x axis is the unit tangent `np.gradient` gives along the curve, and `sig = max(0.82, sqrt(Lb / L))` with one bind length `Lb` per curve. The twist about the tangent has no closed rule where a span crosses a joint, so it is read from the squat (below).
+
+### The model file
+
+`pipeline/row/pathmodel.json` (compact JSON, sorted keys, about 30 KB) holds, per curve: its knots as `[bone, x, y, z]` in the bone's rest space; `Lb`; its wrap cylinders (`bone`, centre `o`, axes as a rotation vector, `r`, `length`, the constrained side `axis` and `sign`, the knot range `lo`–`hi` it may wrap, and three flags of this project's own, `fixed`, `adjust` and `keep`); and `switch`, where the regenerated squat curve jumps. It also holds the cubic for the curves' pelvis frame and the pins of the squat data and of the model file it was fitted from. It does not hold `nseg`: that is the shipped squat's, whose vertex binding every movement reuses.
+
+Knots on the pelvis ride the curves' own pelvis frame, `pelvis_rest · D(hip flexion)`: the shipped curves' pelvis turns up to 0.86° about z against `pelvis_rest` over the squat, and three cubics in hip flexion reproduce that to 0.013° and 0.21 mm. `frames_for` reads the hip flexion from the frames it is given; the cubics were fitted against the un-balanced squat (1.47° to 123.07°) and are clamped outside that range.
+
+### A curve at a pose (`pathmodel.points`, `orient.orient`)
+
+1. `frames_for` replaces `pelvis_rest` by the curves' pelvis frame.
+2. Each knot goes to the scene by its bone's frame.
+3. `core/wrap.py:path` bends the knot polyline over the curve's cylinders. It is a modified port of OpenSim 4.6's cylinder wrap (`WrapCylinder.cpp`) and path assembly (`GeometryPath.cpp:applyWrapObjects`); the file's header lists every change from the source. One pass for one cylinder, up to eight for several.
+4. Each span is resampled to `nseg` equal intervals.
+5. Orientation: per span, the squat's shipped frames at the squat sample whose joint position is nearest the pose's (`orient.reference`) are carried to the pose by the span's two knot bones and turned the least way onto the new tangent. A span across two joints reads the squat at the same knee angle; a curve that switches in the squat reads the side of the switch that has its path's shape now. At a squat sample this gives that sample's own frames, turned onto the regenerated tangent.
+6. `sig` from the curve's length.
+
+### Wrap switches, and the two holds
+
+Seven muscles (ten curves) of the shipped squat change shape abruptly between two adjacent depths (#885). Four muscles (four curves) are side flips: the quadriceps path goes to the other side of the knee cylinder when the line between its neighbouring path points crosses the cylinder's axis. Three muscles (six curves) are OpenSim's inside-radius abort: a path point comes inside the cylinder's radius and the routine drops the wrap, so the path snaps straight (the two gastrocnemius heads, the upper gluteus maximus).
+
+The model regenerates all ten between the same two samples as the shipped data. It also carries what a movement needs to *not* switch: `fixed` (±1) on the four quadriceps cylinders is a winding direction that `core.wrap.fixed_wrap` keeps, and `keep` on the six dropped ones lets the radius follow the point in, so the path goes on bending round. Both act only on a curve that is held (`pathmodel.points(..., hold=...)`); the squat regeneration holds none. Neither is OpenSim.
+
+### Fitting the model (`python -m row stage paths`, `row/model/pathfit.py`)
+
+Run once on a machine that has the model file; CI never runs it. Every step sees all 41 samples and draws no random number, and each curve is done on its own, so `--workers` changes the time and not the file.
+
+1. **Registration** (`register.py`): knots are paired with the OpenSim muscle's path points in path order on the same body, and one similarity per body is fitted (robust start, four re-pairings). It only places the cylinders: the via points are the squat's own knots.
+2. **Cylinders from the model**, 30 on 25 curves. Those that bend the path at no sample are dropped (3; no point moves).
+3. **Fit** per curve: least squares on centre, axes and log radius against the shipped points.
+4. **Place** per cylinder. A switch is a step in the error, not a slope, so a fit stops against one as readily as away from one. `window` measures, along the cylinder's own x and y, the run of positions in which every sample is within 5 mm, and `target` puts the cylinder in the middle of it (or 0.5 mm inside a single closed edge). A cylinder with no passing position, or a window under 0.2 mm, is a refusal.
+5. Cylinders that no longer engage are dropped (3 more): 24 remain on 24 curves.
+6. **Switches**: where the regenerated curves jump; `keep` and `fixed` are set from them.
+7. **The gate**, in-process. If it fails, the candidate goes to `out/row/pathmodel.failed.json` and nothing is written to `pipeline/row/`.
+
+### The gate (`python -m row gate`, `row/model/gate.py`)
+
+Reads the committed `pathmodel.json` and the shipped squat, and fits nothing. Six metrics with the limits of #754, on all 41 samples and with no exclusions:
+
+| Metric | Limit | Committed model |
+|---|---|---|
+| Point RMS | 1.5 mm | 0.160 mm |
+| Point max | 5 mm | 2.37 mm |
+| Re-skinned vertex p99 (through the runtime port) | 3 mm | 1.22 mm |
+| Re-skinned vertex max | 8 mm | 2.46 mm |
+| Muscle length against `mlen3` | 0.5 % | 0.217 % |
+| `sig` | 0.005 | 0.0035 |
+
+Two checks say directly what the six imply. **The switch table:** every shipped switch is regenerated between the same two samples. **The margin check:** every cylinder's centre is moved 0.10 mm each way along its own x and y; no point may move more than 1 mm (a flipped switch moves one 23 mm or more; measured 0.13 mm). So no sample sits near enough to a switch to flip on another CPU's arithmetic.
+
+### What is pinned, and what a re-run may differ by
+
+The committed file's bytes are pinned by sha256 (`row/stages/__init__.py:PINS`), and everything downstream reads those bytes. The machine that wrote them reproduces them exactly, serially or with `--workers`. Another machine may not: a fitted cylinder is only as determined as the squat's arcs make it, so a re-run there is judged by its generated points (within 0.05 mm of the committed model's on all 41 samples) and by passing its own gate and margin check, not by its cylinder parameters. `tests/row/test_row_pathfit.py` (slow, needs the model file) refits three curves, one of each kind.

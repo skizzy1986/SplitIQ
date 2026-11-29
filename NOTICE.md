@@ -24,12 +24,22 @@ are BodyParts3D-derived and shared under CC BY-SA 2.1 JP. The source BodyParts3D
 aren't committed; `scripts/fetch_stl.sh` fetches them from the public BodyParts3D
 repository. The pipeline's own code is covered by the root `LICENSE`.
 
-## OpenSim musculoskeletal models
+## OpenSim musculoskeletal models and code
 
 The squat model's leg-muscle paths follow these published models. No model
 file (`.osim`) or geometry from them is redistributed here; their paths were
 used, in the separate source project, to shape the muscle curves inside the
 BodyParts3D-derived data above.
+
+The rowing dataset's leg-muscle paths are generated in this repository. Their
+via points are taken from the BodyParts3D-derived squat data. Their wrap
+cylinders were fitted to that data, starting from the cylinders of the
+LaiUhlrich2022 model (Rajagopal 2016, Lai 2017, Uhlrich 2022), read from
+`stanfordnmbl/opencap-core` at a pinned commit; the model file is not
+redistributed. The wrapping routine in `pipeline/squat-anatomy/core/wrap.py` is
+a modified port of OpenSim 4.6 (`WrapCylinder.cpp`, `GeometryPath.cpp`,
+`WrapMath.cpp`), Copyright (c) 2005-2017 Stanford University and the Authors,
+Apache License 2.0.
 
 | Model | Citation | Distributed by | Terms (verified 2026-11-04) |
 |---|---|---|---|
@@ -49,6 +59,11 @@ How the terms above were verified, and what was not:
   source project obtained the Uhlrich 2022 model is **unconfirmed** — the model is also
   distributed elsewhere, and the source project does not say which copy it used. If it
   came another way, that route's terms apply instead.
+- **The rowing generator's copy of the model (2026-11-30).** Here the route is known:
+  `python -m row fetch model` reads `opensimPipeline/Models/LaiUhlrich2022.osim` from
+  `stanfordnmbl/opencap-core` at commit `e5d29f12e725a2e14e6e4e85617834685f738753` and
+  checks its sha256 (`pipeline/squat-anatomy/row/inputs.py`). The file names its credits
+  (Rajagopal 2016, Lai 2017, Uhlrich 2022) and states no licence of its own.
 
 The `opensim-org/opensim-models` repository, which the source project names as
 its route to these models, states no licence of its own; the terms above are

@@ -128,10 +128,10 @@ the download's progress denominator; the sha256s pin the committed files.
 | `defaults`  | Each available layer's starting state, keyed exactly by `available`                                  | `{ muscles: true, skeleton: true }` |
 | `hashKey`   | How a share link records them: `'hide'` lists the layers that are off, `'show'` the ones that are on | `'hide'`                            |
 
-Today only the view-state hook (`useAnatomyViewState`) reads `layers`. Until 5b and
-5d the page's switches (`ViewOptions.jsx`) and the share link's ids (`LAYER_IDS`
-in `squatHash.js`) keep their own lists, and `movement.test.js` holds all three
-equal.
+Today the view-state hook (`useAnatomyViewState`) and, since 5b, the share link
+(`squatHash.js`, whose `LAYER_IDS` is `SQUAT_LAYERS.available`) read `layers`.
+Until 5d the page's switches (`ViewOptions.jsx`) keep their own list, and
+`movement.test.js` holds all three equal.
 
 A link's hidden layers are turned off from their defaults. The scene's own
 `setLayers` defaults are unchanged; the page always passes every layer it shows.

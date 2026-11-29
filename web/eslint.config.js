@@ -11,6 +11,14 @@ const ANATOMY_NEUTRAL = [
   { group: ['**/movements/**'], message: NEUTRAL_MESSAGE },
   { group: ['**/utils/movementRoute*'], message: NEUTRAL_MESSAGE },
 ];
+const TOOL_MESSAGE =
+  'src/tool/ is movement-neutral: take the movement config and its seams as props; never import squat/, row/, movements/ or utils/movementRoute.';
+const TOOL_NEUTRAL = [
+  { group: ['**/squat/**'], message: TOOL_MESSAGE },
+  { group: ['**/row/**'], message: TOOL_MESSAGE },
+  { group: ['**/movements/**'], message: TOOL_MESSAGE },
+  { group: ['**/utils/movementRoute*'], message: TOOL_MESSAGE },
+];
 
 export default [
   {
@@ -96,8 +104,13 @@ export default [
     // The public squat tool streams and gunzips its data in a worker, so it
     // touches browser APIs the dashboard never needed. Scoped to its subtree
     // and the shared decode protocol (anatomy/workers) rather than widened
-    // for the whole app.
-    files: ['src/squat/**/*.{js,jsx}', 'src/anatomy/workers/**/*.{js,jsx}'],
+    // for the whole app. The movement-neutral shell (src/tool, #758) runs in
+    // the same page, so it gets the same list.
+    files: [
+      'src/squat/**/*.{js,jsx}',
+      'src/tool/**/*.{js,jsx}',
+      'src/anatomy/workers/**/*.{js,jsx}',
+    ],
     languageOptions: {
       globals: {
         self: 'readonly',
@@ -175,6 +188,35 @@ export default [
     },
   },
   {
+    // The shell every movement page shares (#758) is movement-neutral: it is
+    // handed the movement's config and seams, it never imports a movement.
+    // The three.js ban is restated, as in the anatomy block above.
+    files: ['src/tool/**/*.{js,jsx}'],
+    ignores: ['**/__tests__/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'three',
+              message:
+                'Import three.js only under src/anatomy/scene/ (loaded lazily via loadScene.js).',
+            },
+          ],
+          patterns: [
+            {
+              group: ['three/*'],
+              message:
+                'Import three.js only under src/anatomy/scene/ (loaded lazily via loadScene.js).',
+            },
+            ...TOOL_NEUTRAL,
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The scene may import three.js, but it is movement-neutral too.
     files: ['src/anatomy/scene/**/*.{js,jsx}'],
     ignores: ['**/__tests__/**'],
@@ -192,6 +234,7 @@ export default [
       'src/row/**/__tests__/**/*.{js,jsx}',
       'src/anatomy/**/__tests__/**/*.{js,jsx}',
       'src/movements/**/__tests__/**/*.{js,jsx}',
+      'src/tool/**/__tests__/**/*.{js,jsx}',
     ],
     languageOptions: {
       globals: {

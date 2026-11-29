@@ -2,8 +2,9 @@
 // to know about the lift, gathered from squat/constants/ without copying it.
 // Plain data only (no functions, no React), so a second movement is a second
 // file of the same shape. Consumed by squat/SquatApp.jsx, the view-state hook
-// and the phase components. The field-by-field contract is
-// docs/squat/MOVEMENT_CONFIG.md.
+// and the phase components. The field-by-field contract, shared by every
+// movement and checked by movements/__tests__/movementShape.test.js, is
+// docs/movements/MOVEMENT_CONFIG.md.
 import {
   ROUTE_PATH,
   PAGE_DESCRIPTION,
@@ -39,14 +40,15 @@ import { MV_TABLE } from '../../squat/constants/velocityTable.js';
 import { ATTRIBUTION } from '../../squat/constants/attribution.js';
 import { BARBELL } from '../../squat/constants/barbell.js';
 import { SQUAT_STAGE } from '../../squat/constants/stage.js';
+import { SQUAT_LAYERS } from '../../squat/constants/layers.js';
 
 export const SQUAT_MOVEMENT = Object.freeze({
   id: 'squat',
   route: Object.freeze({ path: ROUTE_PATH }),
   page: Object.freeze({ title: PAGE_TITLE, description: PAGE_DESCRIPTION }),
-  dataAsset: DATA_ASSET,
+  data: DATA_ASSET,
   phases: PHASES,
-  timeline: Object.freeze({ directions: DIRECTION_NAMES }),
+  timeline: Object.freeze({ kind: 'rep', directions: DIRECTION_NAMES }),
   muscles: Object.freeze({
     regionNames: REGION_NAMES,
     regionOf: REGION_OF,
@@ -72,4 +74,10 @@ export const SQUAT_MOVEMENT = Object.freeze({
   attribution: ATTRIBUTION,
   equipment: Object.freeze({ bar: BARBELL }),
   stage: SQUAT_STAGE,
+  layers: SQUAT_LAYERS,
+  // The squat page reads no body figures and carries no brand (#758).
+  body: null,
+  brand: null,
+  // The cited sources every reference range in this config is checked against.
+  referencesDoc: 'docs/squat/REFERENCES.md',
 });

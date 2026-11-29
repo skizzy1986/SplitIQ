@@ -415,7 +415,7 @@ Sections 0 to 11 describe the published squat page. This one is not from that pa
   - `d.z = ½ (px·y − py·x + pz·w)`
   - `d.w = −½ (px·x + py·y + pz·z)`
 
-**Storage.** Four slots per vertex in `<name>_bi` and `<name>_bw` (uint8, `nv·4` each). `bi` indexes the set's own `frames` list. `bw` are integers that sum to exactly 255. Slots are ordered by weight, largest first, and equal weights by the lower frame index. An unused slot has weight 0 and repeats slot 0's index. No frame appears twice among a vertex's non-zero slots. The pipeline writes slots through `pack_slots` (`row/skinfixture.py`), so data obeys the rule by construction, and `checkInfluences` refuses a slot past the set's frames or weights that do not sum to 255.
+**Storage.** Four slots per vertex in `<name>_bi` and `<name>_bw` (uint8, `nv·4` each). `bi` indexes the set's own `frames` list. `bw` are integers that sum to exactly 255. Slots are ordered by weight, largest first, and equal weights by the lower frame index. An unused slot has weight 0 and repeats slot 0's index. No frame appears twice among a vertex's non-zero slots. The pipeline writes slots through `pack_slots` (`row/skinfixture.py`), so data obeys the rule by construction, and its `dense()` refuses slots that break it. On the web, `checkInfluences` refuses a slot past the set's frames or weights that do not sum to 255; it does not check the order of the slots, so the runtime takes slot 0 as the pivot on trust.
 
 **Blend, for one vertex.**
 

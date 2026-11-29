@@ -5,8 +5,9 @@
 // last sample repeats the first, so the last interval interpolates back to
 // the start. meta.stroke.events places named events around the cycle, and
 // each entry of meta.stroke.rates says at what fraction of the period the
-// cycle reaches the events it times. That the arrays themselves close is the
-// pipeline's to prove, not checked here.
+// cycle reaches the events it times. A cycle manifest declares its mesh sets.
+// That the arrays themselves close is the pipeline's to prove, not checked
+// here.
 import { checkManifest } from './manifest.js';
 import { checkLocked } from './manifestBins.js';
 
@@ -103,7 +104,8 @@ export function checkCycle(manifest) {
   }
   muscles.forEach((muscle, i) => {
     const act = muscle?.act;
-    if (act === undefined) return;
+    // No act, or a null one, is no estimate: how a tendon is written.
+    if (act == null) return;
     if (!Array.isArray(act) || act.length !== 1 || !Array.isArray(act[0])) {
       throw new Error(`Muscle ${i} does not have one activation series.`);
     }
@@ -117,6 +119,12 @@ export function checkCycle(manifest) {
       throw new Error(`Muscle ${i}'s activation does not close.`);
     }
   });
+
+  // Without meta.sets the runtime takes its default table, which is the
+  // squat's four sets. checkSets (manifestSets.js) checks what is declared.
+  if (manifest.meta.sets === undefined) {
+    throw new Error('A cycle manifest must declare its sets (meta.sets).');
+  }
 }
 
 /**

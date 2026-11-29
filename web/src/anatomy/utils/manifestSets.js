@@ -127,6 +127,10 @@ export function checkSets(manifest) {
     if (!Number.isInteger(set.nv) || set.nv <= 0) {
       throw new Error(`Set "${name}" has no vertex count (nv).`);
     }
+    // A set that left the flag out would be drawn on one side, silently.
+    if (typeof set.mirror !== 'boolean') {
+      throw new Error(`Set "${name}" needs mirror true or false.`);
+    }
     checkFrames(name, set, meta);
     if (set.deform !== 'curve') {
       const { c, s } = set;

@@ -179,7 +179,7 @@ describe('skinDualQuat', () => {
     expect([...other]).toEqual([...new Float32Array(REST)]);
   });
 
-  it('skins every vertex, into the buffer it is given, allocating nothing', () => {
+  it('skins every vertex into the buffer it is given, and leaves its inputs as they were', () => {
     const rest = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     const out = new Float32Array(9);
     const table = dq(IDENTITY, QUARTER_Z);
@@ -208,12 +208,12 @@ describe('checkInfluences', () => {
 
   it('refuses an influence past the set’s frames', () => {
     expect(() => checkInfluences('sk', bi(), bw(), 2, 2)).toThrow(
-      'Set "sk" vertex 0 names influence 2, past its 2 frames.'
+      new Error('Set "sk" vertex 0 names influence 2, past its 2 frames.')
     );
     const padded = bi();
     padded[7] = 3;
     expect(() => checkInfluences('sk', padded, bw(), 3, 2)).toThrow(
-      'Set "sk" vertex 1 names influence 3, past its 3 frames.'
+      new Error('Set "sk" vertex 1 names influence 3, past its 3 frames.')
     );
   });
 
@@ -221,12 +221,12 @@ describe('checkInfluences', () => {
     const light = bw();
     light[2] = 26;
     expect(() => checkInfluences('sh', bi(), light, 3, 2)).toThrow(
-      'Set "sh" vertex 0 has weights summing to 254, not 255.'
+      new Error('Set "sh" vertex 0 has weights summing to 254, not 255.')
     );
     const heavy = bw();
     heavy[5] = 1;
     expect(() => checkInfluences('sh', bi(), heavy, 3, 2)).toThrow(
-      'Set "sh" vertex 1 has weights summing to 256, not 255.'
+      new Error('Set "sh" vertex 1 has weights summing to 256, not 255.')
     );
     // Only `count` vertices are checked.
     expect(() => checkInfluences('sh', bi(), heavy, 3, 1)).not.toThrow();

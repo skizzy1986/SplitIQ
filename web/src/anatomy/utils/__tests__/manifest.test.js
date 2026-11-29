@@ -74,15 +74,15 @@ describe('checkManifest: the timeline kind', () => {
   // mistyped one can only disagree with the data.
   it('a mistyped kind reads as a mismatch', () => {
     expect(() => checkManifest(tiny(), 'stroke')).toThrow(
-      'The manifest is a rep timeline, not stroke.'
+      new Error('The manifest is a rep timeline, not stroke.')
     );
     expect(() => checkManifest(tiny())).toThrow(
-      'The manifest is a rep timeline, not undefined.'
+      new Error('The manifest is a rep timeline, not undefined.')
     );
     const unknown = tiny();
     unknown.meta.timeline = 'lap';
     expect(() => checkManifest(unknown, 'rep')).toThrow(
-      'The manifest is a lap timeline, not rep.'
+      new Error('The manifest is a lap timeline, not rep.')
     );
   });
 
@@ -185,7 +185,7 @@ describe('one bin', () => {
 
   it('refuses a locked manifest read as one bin', () => {
     expect(() => checkManifest(twoBins(), 'cycle')).toThrow(
-      'The manifest locks its bins.'
+      new Error('The manifest locks its bins.')
     );
     // The shared rules still ran, and passed.
     expect(checkEntries(twoBins(), 'cycle').map(([k]) => k)).toEqual([

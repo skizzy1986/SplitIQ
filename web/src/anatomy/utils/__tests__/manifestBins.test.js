@@ -35,21 +35,21 @@ describe('checkLocked: two bins (the Python form)', () => {
 
   it('runs the shared rules first', () => {
     expect(() => checkLocked(null, 'cycle')).toThrow(
-      'The manifest is not an object.'
+      new Error('The manifest is not an object.')
     );
     expect(() => checkLocked(twoBins(), 'rep')).toThrow(
-      'The manifest is a cycle timeline, not rep.'
+      new Error('The manifest is a cycle timeline, not rep.')
     );
     const m = twoBins();
     m.pos.t = '<f8';
     expect(() => checkLocked(m, 'cycle')).toThrow(
-      'Array "pos" has unknown dtype <f8.'
+      new Error('Array "pos" has unknown dtype <f8.')
     );
   });
 
   it('refuses a manifest with no lock', () => {
     expect(() => checkLocked(tiny(), 'rep')).toThrow(
-      'The manifest has no bins lock.'
+      new Error('The manifest has no bins lock.')
     );
   });
 
@@ -57,12 +57,14 @@ describe('checkLocked: two bins (the Python form)', () => {
     const noBin = twoBins();
     delete noBin.idx.b;
     expect(() => checkLocked(noBin, 'cycle')).toThrow(
-      'Array "idx" has no bin.'
+      new Error('Array "idx" has no bin.')
     );
     const unlisted = twoBins();
     unlisted.curve.b = 'skin';
     expect(() => checkLocked(unlisted, 'cycle')).toThrow(
-      'Array "curve" names bin "skin", which the bins lock does not list.'
+      new Error(
+        'Array "curve" names bin "skin", which the bins lock does not list.'
+      )
     );
   });
 
@@ -86,7 +88,7 @@ describe('checkLocked: two bins (the Python form)', () => {
     const m = twoBins();
     spoil(m);
     expect(() => checkLocked(m, 'cycle')).toThrow(
-      'The bins lock is malformed.'
+      new Error('The bins lock is malformed.')
     );
   });
 
@@ -94,7 +96,7 @@ describe('checkLocked: two bins (the Python form)', () => {
     const m = twoBins();
     m.bins[1].id = 'body';
     expect(() => checkLocked(m, 'cycle')).toThrow(
-      'The bins lock repeats bin "body".'
+      new Error('The bins lock repeats bin "body".')
     );
   });
 });
@@ -107,23 +109,29 @@ describe('checkBuffers', () => {
   it('fails bins missing or extra', () => {
     expect(() =>
       checkBuffers(twoBins(), { body: new ArrayBuffer(32) })
-    ).toThrow('Bins given [body], the manifest locks [body, motion].');
+    ).toThrow(
+      new Error('Bins given [body], the manifest locks [body, motion].')
+    );
     expect(() =>
       checkBuffers(twoBins(), { ...buffers(), skin: new ArrayBuffer(1) })
     ).toThrow(
-      'Bins given [body, motion, skin], the manifest locks [body, motion].'
+      new Error(
+        'Bins given [body, motion, skin], the manifest locks [body, motion].'
+      )
     );
     expect(() =>
       checkBuffers(twoBins(), {
         body: new ArrayBuffer(32),
         skin: new ArrayBuffer(24),
       })
-    ).toThrow('Bins given [body, skin], the manifest locks [body, motion].');
+    ).toThrow(
+      new Error('Bins given [body, skin], the manifest locks [body, motion].')
+    );
   });
 
   it('fails a buffer whose size is not the locked rawBytes', () => {
     expect(() => checkBuffers(twoBins(), buffers(31))).toThrow(
-      'Bin "body" is 31 bytes, the lock says 32.'
+      new Error('Bin "body" is 31 bytes, the lock says 32.')
     );
   });
 
@@ -132,13 +140,13 @@ describe('checkBuffers', () => {
     m.curve.n = 7;
     expect(checkLocked(m, 'cycle')).toHaveLength(3);
     expect(() => checkBuffers(m, buffers())).toThrow(
-      'Array "curve" runs past the end of bin "motion".'
+      new Error('Array "curve" runs past the end of bin "motion".')
     );
   });
 
   it('refuses a manifest with no lock', () => {
     expect(() => checkBuffers(tiny(), buffers())).toThrow(
-      'The manifest has no bins lock: check it with checkBuffer.'
+      new Error('The manifest has no bins lock: check it with checkBuffer.')
     );
   });
 });

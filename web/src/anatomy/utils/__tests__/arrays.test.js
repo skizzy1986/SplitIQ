@@ -74,31 +74,33 @@ describe('an entry, by the Python predicate', () => {
     expect(isArrayEntry(m.x)).toBe(true);
     expect(isArrayEntry({ o: 0, n: 1 })).toBe(false);
     expect(arrayEntries(m).map(([k]) => k)).toEqual(['x']);
-    expect(() => viewArray(m, buf, 'x')).toThrow('Array "x" has no n.');
+    expect(() => viewArray(m, buf, 'x')).toThrow(
+      new Error('Array "x" has no n.')
+    );
   });
 
   it('keeps its exact messages', () => {
     expect(() => viewArray({ meta: {} }, buf, 'meta')).toThrow(
-      'No array "meta" in the manifest.'
+      new Error('No array "meta" in the manifest.')
     );
     expect(() => viewArray({}, buf, 'x')).toThrow(
-      'No array "x" in the manifest.'
+      new Error('No array "x" in the manifest.')
     );
     expect(() => viewArray({ x: { o: 0, n: 1, t: '<f8' } }, buf, 'x')).toThrow(
-      'Array "x" has unknown dtype <f8.'
+      new Error('Array "x" has unknown dtype <f8.')
     );
     expect(() => viewArray({ x: { o: 2, n: 1, t: '<f4' } }, buf, 'x')).toThrow(
-      'Array "x" is misaligned for <f4.'
+      new Error('Array "x" is misaligned for <f4.')
     );
     expect(() => viewArray({ x: { o: 8, n: 4, t: '<f4' } }, buf, 'x')).toThrow(
-      'Array "x" runs past the end of the data.'
+      new Error('Array "x" runs past the end of the data.')
     );
   });
 
   it('refuses an inherited name as a dtype', () => {
     expect(() =>
       viewArray({ x: { o: 0, n: 1, t: 'constructor' } }, buf, 'x')
-    ).toThrow('Array "x" has unknown dtype constructor.');
+    ).toThrow(new Error('Array "x" has unknown dtype constructor.'));
   });
 });
 
@@ -139,26 +141,26 @@ describe('viewArray over several bins', () => {
     const m = twoBins();
     delete m.pos.b;
     expect(() => viewArray(m, buffers(), 'pos')).toThrow(
-      'Array "pos" has no bin.'
+      new Error('Array "pos" has no bin.')
     );
   });
 
   it('fails a bin that was not given', () => {
     expect(() =>
       viewArray(twoBins(), { body: new ArrayBuffer(16) }, 'curve')
-    ).toThrow('Bin "motion" was not given for array "curve".');
+    ).toThrow(new Error('Bin "motion" was not given for array "curve".'));
   });
 
   it('fails an entry that runs past the end of its bin', () => {
     const m = twoBins();
     m.curve.n = 6;
     expect(() => viewArray(m, buffers(), 'curve')).toThrow(
-      'Array "curve" runs past the end of bin "motion".'
+      new Error('Array "curve" runs past the end of bin "motion".')
     );
     // It would fit the other bin: the bounds are the entry's own bin's.
     m.pos.n = 3;
     expect(() => viewArray(m, buffers(), 'pos')).toThrow(
-      'Array "pos" runs past the end of bin "body".'
+      new Error('Array "pos" runs past the end of bin "body".')
     );
   });
 

@@ -107,10 +107,10 @@ describe('checkSets', () => {
 
   it('meta.sets is an object', () => {
     expect(failing((m) => (m.meta.sets = []))).toThrow(
-      'meta.sets is not an object.'
+      new Error('meta.sets is not an object.')
     );
     expect(failing((m) => (m.meta.sets = null))).toThrow(
-      'meta.sets is not an object.'
+      new Error('meta.sets is not an object.')
     );
   });
 
@@ -118,29 +118,29 @@ describe('checkSets', () => {
     'a set name its arrays can use: %j',
     (name) => {
       expect(failing((m, sets) => (sets[name] = sets.mu))).toThrow(
-        `Set "${name}" has a name its arrays cannot use.`
+        new Error(`Set "${name}" has a name its arrays cannot use.`)
       );
     }
   );
 
   it('a known deform kind', () => {
     expect(failing((m, sets) => (sets.mu.deform = 'lbs'))).toThrow(
-      'Set "mu" has unknown deform lbs.'
+      new Error('Set "mu" has unknown deform lbs.')
     );
     expect(failing((m, sets) => delete sets.mu.deform)).toThrow(
-      'Set "mu" has unknown deform undefined.'
+      new Error('Set "mu" has unknown deform undefined.')
     );
     expect(failing((m, sets) => (sets.mu = null))).toThrow(
-      'Set "mu" has unknown deform undefined.'
+      new Error('Set "mu" has unknown deform undefined.')
     );
   });
 
   it('a known layer', () => {
     expect(failing((m, sets) => (sets.sk.layer = 'skeleton'))).toThrow(
-      'Set "sk" has unknown layer skeleton.'
+      new Error('Set "sk" has unknown layer skeleton.')
     );
     expect(failing((m, sets) => delete sets.sk.layer)).toThrow(
-      'Set "sk" has unknown layer undefined.'
+      new Error('Set "sk" has unknown layer undefined.')
     );
   });
 
@@ -148,36 +148,75 @@ describe('checkSets', () => {
     'a vertex count: %j',
     (nv) => {
       expect(failing((m, sets) => (sets.tr.nv = nv))).toThrow(
-        'Set "tr" has no vertex count (nv).'
+        new Error('Set "tr" has no vertex count (nv).')
       );
     }
   );
 
+  // A set with no flag would be drawn on one side only, with no message.
+  it.each([
+    ['missing', (set) => delete set.mirror],
+    ["the string 'false'", (set) => (set.mirror = 'false')],
+    ['the number 1', (set) => (set.mirror = 1)],
+    ['null', (set) => (set.mirror = null)],
+  ])('a set says whether it is mirrored: %s', (_, spoil) => {
+    for (const name of ['mu', 'tr', 'sk', 'cu']) {
+      expect(failing((m, sets) => spoil(sets[name]))).toThrow(
+        new Error(`Set "${name}" needs mirror true or false.`)
+      );
+    }
+  });
+
+  it('accepts mirror true and mirror false on any set', () => {
+    for (const name of ['mu', 'tr', 'sk', 'cu']) {
+      for (const mirror of [true, false]) {
+        expect(
+          failing((m, sets) => (sets[name].mirror = mirror))
+        ).not.toThrow();
+      }
+    }
+  });
+
+  it('asks for the mirror flag after the vertex count and before the frames', () => {
+    expect(
+      failing((m, sets) => {
+        delete sets.mu.mirror;
+        delete sets.mu.nv;
+      })
+    ).toThrow(new Error('Set "mu" has no vertex count (nv).'));
+    expect(
+      failing((m, sets) => {
+        delete sets.mu.mirror;
+        delete sets.mu.frame;
+      })
+    ).toThrow(new Error('Set "mu" needs mirror true or false.'));
+  });
+
   it('a rigid set needs a frame', () => {
     expect(failing((m, sets) => delete sets.mu.frame)).toThrow(
-      'Set "mu" needs a frame.'
+      new Error('Set "mu" needs a frame.')
     );
     expect(failing((m, sets) => (sets.mu.frame = ['chest']))).toThrow(
-      'Set "mu" needs a frame.'
+      new Error('Set "mu" needs a frame.')
     );
   });
 
   it('a blend2 set needs two frames or more, a dqs set 1 to 256', () => {
     expect(failing((m, sets) => (sets.tr.frames = ['root']))).toThrow(
-      'Set "tr" needs frames.'
+      new Error('Set "tr" needs frames.')
     );
     expect(failing((m, sets) => delete sets.tr.frames)).toThrow(
-      'Set "tr" needs frames.'
+      new Error('Set "tr" needs frames.')
     );
     expect(failing((m, sets) => (sets.sk.frames = []))).toThrow(
-      'Set "sk" needs frames.'
+      new Error('Set "sk" needs frames.')
     );
     expect(failing((m, sets) => (sets.sk.frames = ['root', 3]))).toThrow(
-      'Set "sk" needs frames.'
+      new Error('Set "sk" needs frames.')
     );
     expect(
       failing((m, sets) => (sets.sk.frames = new Array(257).fill('root')))
-    ).toThrow('Set "sk" needs frames.');
+    ).toThrow(new Error('Set "sk" needs frames.'));
     expect(
       failing((m, sets) => (sets.sk.frames = new Array(256).fill('root')))
     ).not.toThrow();
@@ -186,28 +225,28 @@ describe('checkSets', () => {
 
   it('every frame is in meta.frames, or for a rigid set a static', () => {
     expect(failing((m, sets) => (sets.mu.frame = 'thorax'))).toThrow(
-      'Set "mu" frame thorax is not in meta.frames.'
+      new Error('Set "mu" frame thorax is not in meta.frames.')
     );
     expect(failing((m, sets) => (sets.mu.frame = '@nope'))).toThrow(
-      'Set "mu" frame @nope is not in meta.frames.'
+      new Error('Set "mu" frame @nope is not in meta.frames.')
     );
     expect(failing((m, sets) => (sets.mu.frame = '@base'))).not.toThrow();
     expect(failing((m, sets) => (sets.tr.frames = ['root', 'thorax']))).toThrow(
-      'Set "tr" frame thorax is not in meta.frames.'
+      new Error('Set "tr" frame thorax is not in meta.frames.')
     );
     // A static is not a frame a blend can use.
     expect(failing((m, sets) => (sets.sk.frames = ['root', '@base']))).toThrow(
-      'Set "sk" frame @base is not in meta.frames.'
+      new Error('Set "sk" frame @base is not in meta.frames.')
     );
     expect(failing((m) => delete m.meta.frames)).toThrow(
-      'Set "mu" frame chest is not in meta.frames.'
+      new Error('Set "mu" frame chest is not in meta.frames.')
     );
     expect(
       failing((m, sets) => {
         delete m.meta.static;
         sets.mu.frame = '@base';
       })
-    ).toThrow('Set "mu" frame @base is not in meta.frames.');
+    ).toThrow(new Error('Set "mu" frame @base is not in meta.frames.'));
   });
 
   it.each([
@@ -219,7 +258,7 @@ describe('checkSets', () => {
   ])('rigid, blend2 and dqs sets are quantised: %s', (_, spoil) => {
     for (const name of ['mu', 'tr', 'sk']) {
       expect(failing((m, sets) => spoil(sets[name]))).toThrow(
-        `Set "${name}" has no quantisation (c, s).`
+        new Error(`Set "${name}" has no quantisation (c, s).`)
       );
     }
     // A curve set has no positions of its own to dequantise.
@@ -247,18 +286,18 @@ describe('checkSets', () => {
   ])('set %s needs its %s array', (name, key, as) => {
     const message = `Set "${name}" needs array "${name}_${key}" as ${as}.`;
     const array = `${name}_${key}`;
-    expect(failing((m) => delete m[array])).toThrow(message);
-    expect(failing((m) => (m[array].n += 1))).toThrow(message);
-    expect(failing((m) => (m[array].t = '<f4'))).toThrow(message);
+    expect(failing((m) => delete m[array])).toThrow(new Error(message));
+    expect(failing((m) => (m[array].n += 1))).toThrow(new Error(message));
+    expect(failing((m) => (m[array].t = '<f4'))).toThrow(new Error(message));
   });
 
   it('tendon weights are optional, and checked when they are there', () => {
     expect('mu_tw' in declared()).toBe(false);
     expect(failing((m) => (m.tr_tw.n = NV - 1))).toThrow(
-      `Set "tr" needs array "tr_tw" as ${NV} × |u1.`
+      new Error(`Set "tr" needs array "tr_tw" as ${NV} × |u1.`)
     );
     expect(failing((m) => (m.sk_tw = entry(NV, '<u2')))).toThrow(
-      `Set "sk" needs array "sk_tw" as ${NV} × |u1.`
+      new Error(`Set "sk" needs array "sk_tw" as ${NV} × |u1.`)
     );
   });
 
@@ -266,7 +305,7 @@ describe('checkSets', () => {
     expect('sk_mid' in declared()).toBe(false);
     expect(failing((m, sets) => (sets.sk.layer = 'clothes'))).not.toThrow();
     expect(failing((m, sets) => (sets.sk.layer = 'muscles'))).toThrow(
-      `Set "sk" needs array "sk_mid" as ${NV} × |u1.`
+      new Error(`Set "sk" needs array "sk_mid" as ${NV} × |u1.`)
     );
   });
 
@@ -277,7 +316,9 @@ describe('checkSets', () => {
     ['without a count', (m) => delete m.mu_idx.n],
   ])('the index array is whole triangles: %s', (_, spoil) => {
     expect(failing(spoil)).toThrow(
-      'Set "mu" needs array "mu_idx" as whole triangles of <u2 or <u4.'
+      new Error(
+        'Set "mu" needs array "mu_idx" as whole triangles of <u2 or <u4.'
+      )
     );
   });
 
@@ -288,7 +329,9 @@ describe('checkSets', () => {
     ['no cv_quat', (m) => delete m.cv_quat],
   ])('a curve set needs the curve table: %s', (_, spoil) => {
     expect(failing(spoil)).toThrow(
-      'Set "cu" is curve-skinned, but the manifest has no curve table.'
+      new Error(
+        'Set "cu" is curve-skinned, but the manifest has no curve table.'
+      )
     );
     // Only a curve set needs it.
     const m = declared();

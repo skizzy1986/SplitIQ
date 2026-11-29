@@ -67,6 +67,29 @@ describe('cycleInfo', () => {
     expect(info.ph).toHaveLength(frames);
   });
 
+  // The whole shape, so a field cannot be added or dropped unseen. `knots`
+  // is beyond the timeline a view needs: frameNear inverts the time mapping
+  // through it.
+  it('returns exactly these fields', () => {
+    const info = cycleInfo(stroke(), TWO, 20);
+    expect(Object.keys(info)).toEqual([
+      'spm',
+      'period',
+      'dt',
+      'frames',
+      'last',
+      'u',
+      'ph',
+      'starts',
+      'knots',
+    ]);
+    expect(info.knots).toEqual([
+      [0, 0],
+      [0.35, 0.4],
+      [1, 1],
+    ]);
+  });
+
   it('the cycle position rises from 0 and never reaches 1', () => {
     for (const { spm } of stroke().rates) {
       const { u } = cycleInfo(stroke(), SIX, spm);

@@ -1,7 +1,7 @@
 """The skinning fixture committed for the web runtime is what row/skinfixture.py writes (#757).
 
 Needs no STLs and no rowing data. The manifest and each bin's raw bytes are compared exactly; the expected
-positions to 1e-9 m, because they pass through libm (slerp) and BLAS."""
+positions to one rounding step (1e-9 m), because they pass through libm (slerp) and BLAS."""
 import gzip
 import hashlib
 import json
@@ -64,7 +64,9 @@ def test_regeneration_matches_the_committed_expected_values(written, committed):
     assert {n: s['deform'] for n, s in new['sets'].items()} == {n: s['deform'] for n, s in old['sets'].items()}
     a, b = _flat(new), _flat(old)
     assert a.shape == b.shape and len(a) > 5000
-    assert np.abs(a - b).max() <= 1e-9
+    # 1.5e-9, not 1e-9: the values are rounded to 1e-9, so a last-bit difference on another CPU that straddles a
+    # rounding boundary shows as one whole step, which float subtraction can put a hair over 1e-9
+    assert np.abs(a - b).max() <= 1.5e-9
 
 
 def test_expected_names_the_bytes_it_was_computed_from(committed):

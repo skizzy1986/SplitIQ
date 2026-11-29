@@ -227,7 +227,7 @@ describe('createPoser on a declared, two-bin cycle manifest', () => {
     );
   });
 
-  it('allocates nothing per pose', () => {
+  it('writes every pose into the same buffers', () => {
     const before = poser.sets.map((s) => s.pos);
     const { frames } = poser;
     poser.poseAt(0.4);
@@ -303,12 +303,12 @@ describe('what the poser refuses', () => {
     const m = clone(manifest);
     m.meta.sets.sk.frames[3] = 'nope';
     expect(() => createPoser(m, buffers())).toThrow(
-      'Set "sk" frame nope is not in meta.frames.'
+      new Error('Set "sk" frame nope is not in meta.frames.')
     );
     const t = clone(manifest);
     t.meta.sets.tr.frames[1] = 'thorax';
     expect(() => createPoser(t, buffers())).toThrow(
-      'Set "tr" frame thorax is not in meta.frames.'
+      new Error('Set "tr" frame thorax is not in meta.frames.')
     );
   });
 
@@ -317,7 +317,7 @@ describe('what the poser refuses', () => {
       A('sk_bi')[5 * 4 + 2] = 9;
     });
     expect(() => createPoser(manifest, data)).toThrow(
-      'Set "sk" vertex 5 names influence 9, past its 9 frames.'
+      new Error('Set "sk" vertex 5 names influence 9, past its 9 frames.')
     );
   });
 
@@ -326,18 +326,18 @@ describe('what the poser refuses', () => {
       A('sh_bw')[7 * 4] -= 1;
     });
     expect(() => createPoser(manifest, data)).toThrow(
-      /^Set "sh" vertex 7 has weights summing to 254, not 255\.$/
+      new Error('Set "sh" vertex 7 has weights summing to 254, not 255.')
     );
   });
 
   it('an array whose bin was not given', () => {
     const { body } = buffers();
     expect(() => createPoser(manifest, { body })).toThrow(
-      'Bin "motion" was not given for array "frames".'
+      new Error('Bin "motion" was not given for array "frames".')
     );
     const { motion } = buffers();
     expect(() => createPoser(manifest, { motion })).toThrow(
-      'Bin "body" was not given for array "sk_pos".'
+      new Error('Bin "body" was not given for array "sk_pos".')
     );
   });
 
@@ -345,22 +345,26 @@ describe('what the poser refuses', () => {
     const m = clone(manifest);
     delete m.tr_i0;
     expect(() => createPoser(m, buffers())).toThrow(
-      'No array "tr_i0" in the manifest.'
+      new Error('No array "tr_i0" in the manifest.')
     );
     const s = clone(manifest);
     s.meta.S = [0, 0.5, 1];
     expect(() => createPoser(s, buffers())).toThrow(
-      'Anatomy data shape mismatch: frames does not match meta.S.'
+      new Error('Anatomy data shape mismatch: frames does not match meta.S.')
     );
     const c = clone(manifest);
     c.meta.curves[0].n += 1;
     expect(() => createPoser(c, buffers())).toThrow(
-      'Anatomy data shape mismatch: the curve arrays does not match meta.S.'
+      new Error(
+        'Anatomy data shape mismatch: the curve arrays does not match meta.S.'
+      )
     );
     const g = clone(manifest);
     g.meta.curves[1].sig.pop();
     expect(() => createPoser(g, buffers())).toThrow(
-      'Anatomy data shape mismatch: a curve sig table does not match meta.S.'
+      new Error(
+        'Anatomy data shape mismatch: a curve sig table does not match meta.S.'
+      )
     );
   });
 

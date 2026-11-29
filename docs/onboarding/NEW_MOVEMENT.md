@@ -38,7 +38,7 @@ downloaded.
 | name (the key) | all | `/^[a-z][a-z0-9]*$/`. It prefixes the set's arrays, and a number-like key would be reordered by JSON object order |
 | `deform` | all | `'rigid'` (rides one frame), `'blend2'` (two neighbours of a frame chain, SKINNING.md §2), `'curve'` (§1) or `'dqs'` (dual quaternions, §12). A set is never posed by one kind and then another |
 | `layer` | all | `'muscles'`, `'skin'` or `'clothes'`. The skeleton is `meta.bones` |
-| `mirror` | all | `true`: right-side geometry, drawn on the right and mirrored on the left. `false`: a midline mesh, drawn once |
+| `mirror` | all | Required, and exactly `true` or `false`. `true`: right-side geometry, drawn on the right and mirrored on the left. `false`: a midline mesh, drawn once. A set that left it out would be drawn on one side with no message, so `checkSets` refuses it |
 | `nv` | all | Vertex count |
 | `frame` | rigid | A name in `meta.frames`, or `'@name'` in `meta.static` |
 | `frames` | blend2, dqs | Names in `meta.frames`. blend2: at least two, the chain. dqs: 1 to 256, the influence list |
@@ -81,8 +81,8 @@ the download:
 | `meta.readout` | `ns` objects, the last equal to the first. The web checks only the count |
 | `meta.frames`, array `frames` | As the squat's: `[sample][frame][px, py, pz, qx, qy, qz, qw]`, unit quaternions, no scale. Each frame maps the rest space of whatever is attached to it to scene space. Metres; +y up, floor at y = 0; +z to the athlete's right |
 | `meta.static`, `meta.bones` | As the squat's |
-| `meta.muscles` | Each has `name` and `tendon`. `act`, where present, is **one** series, `[[ns integers 0–255]]`, closing. No `act` means no estimate, as for a tendon |
-| `meta.sets` | Required: the default table is the squat's |
+| `meta.muscles` | Each has `name` and `tendon`. `act`, where present, is **one** series, `[[ns integers 0–255]]`, closing. No `act`, or `act: null` (how the squat writes its tendons), means no estimate |
+| `meta.sets` | Required, even when it is empty (`{}`). The default table is the squat's, so `checkCycleManifest` refuses a cycle manifest without the key rather than let it fall through to the squat's four sets. `checkSets` checks what is declared |
 | `meta.stroke.events` | `{eventId: u}`, each `u` a cycle position in [0, 1). At least one |
 | `meta.stroke.rates` | `[{spm, at}]`, at least one, `spm` ascending. `at` is `{eventId: f}`: the fraction of the period, strictly between 0 and 1, at which the cycle reaches that event. Anything else in a rate entry or in `meta.stroke` is the dataset's own and is not read by the runtime |
 
@@ -97,9 +97,19 @@ rate. `anatomy/utils/cycle.js` builds this timeline (`cycleInfo`): frames that f
 period exactly, each with its cycle position and phase code, where a phase is a span
 between two events named by the movement config.
 
-**What the web does not check.** That the arrays close (frames and curve samples at
-the last sample equal sample 0), that quaternions are unit, and that a midline set's
-left frames really are mirror images. The pipeline's own tests must.
+**What the web does not check.** The pipeline's own tests must:
+
+- that the arrays close (frames and curve samples at the last sample equal sample 0);
+- that quaternions are unit;
+- that a midline set's left frames really are mirror images;
+- the order of a dual-quaternion vertex's slots (largest weight first, equal weights by
+  the lower frame index, an unused slot repeating slot 0, no frame named twice). The web
+  checks only that every slot names one of the set's frames and that the weights sum to
+  255, then takes slot 0 as the pivot on trust. The pipeline's `dense()`
+  (`row/skinfixture.py`) refuses slots that break the order, and `pack_slots` writes
+  them in it;
+- that event ids fit `/^[a-z][A-Za-z0-9]*$/`. The web checks an event's position, not
+  its name.
 
 The small synthetic dataset in `web/src/anatomy/utils/__tests__/fixtures/cycle/` is a
 complete example of this contract (SKINNING.md §12).

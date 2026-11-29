@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from row.spike import curveskin as cs
+from row.model import curveskin as cs
 from row.spike import rig as rigmod
 from row.spike import upper
 from core.skin import group_of_pid

@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 from row.fetch import RowDataError
-from row.spike.engstrom import EngstromDataError
-from row.spike.squatdata import ShippedDataError
+from row.model.engstrom import EngstromDataError
+from row.model.squatdata import ShippedDataError
 from core.paths import MissingInputError, display
 from squat.paths import Paths
 

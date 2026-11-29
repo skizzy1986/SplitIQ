@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 import trimesh
 
-from row.spike import collide
+from row.model import collide
 
 
 def _sphere_parts(remove_patch=False, invert=False):
@@ -62,7 +62,7 @@ def test_kill_fraction_with_and_without_exclusions():
 @pytest.mark.stl
 def test_sign_method_matches_contains_on_real_bones(paths):
     """Cross-check on the squat's own watertight bone parts: the open-part method against contains()."""
-    from row.spike.squatdata import load_shipped
+    from row.model.squatdata import load_shipped
     sh = load_shipped(paths)
     rng = np.random.default_rng(1)
     for g in ('femur_r', 'tibia_r', 'patella_r', 'L3'):

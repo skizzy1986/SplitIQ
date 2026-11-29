@@ -3,7 +3,7 @@ and the positions the runtime must pose from it (web/src/anatomy/utils/__tests__
 
 Two things are pinned from both sides. pytest regenerates the files and compares them with the committed ones;
 Vitest poses the committed files with the web's own code and compares with ``cycle-expected.json`` to 1e-5 m. The
-expected positions come from the validated port of the runtime (row/spike/curveskin.py) for frames, rigid, blend
+expected positions come from the validated port of the runtime (row/model/curveskin.py) for frames, rigid, blend
 and curve sets, and from core/dqs.py for dual-quaternion sets, in float64 from the stored bytes.
 
 A dual-quaternion set stores four influence slots per vertex (``pack_slots``): indices into the set's frame list
@@ -23,7 +23,7 @@ import numpy as np
 
 from core import datafile
 from core.dqs import dqs
-from row.spike import curveskin as cs
+from row.model import curveskin as cs
 
 SEED = 757
 SLOTS = 4

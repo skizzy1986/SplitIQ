@@ -12,7 +12,7 @@ import numpy as np
 from scipy.optimize import nnls
 from scipy.spatial.transform import Rotation as Rot
 
-from row.spike import curveskin as cs
+from row.model import curveskin as cs
 
 PARENT = {'femur_r': 'pelvis_rest', 'tibia_r': 'femur_r', 'talus_r': 'tibia_r', 'calcn_r': 'talus_r',
           'toes_r': 'calcn_r', 'patella_r': 'femur_r', 'L5': 'pelvis_rest', 'L4': 'L5', 'L3': 'L4', 'L2': 'L3',
@@ -65,7 +65,7 @@ def candidates(a, b, T):
 
 def frame_stack(sh):
     """frame name -> (41, 4, 4), frames3 for the 11 frames, the static foot frames tiled."""
-    from row.spike.squatdata import mat
+    from row.model.squatdata import mat
     F = sh.frames3
     T = {n: np.stack([mat(F[i, j, :3], F[i, j, 3:]) for i in range(sh.ns)]) for j, n in enumerate(sh.fn)}
     for k in ('calcn_r', 'toes_r'):

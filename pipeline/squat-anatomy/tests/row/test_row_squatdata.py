@@ -4,7 +4,7 @@ import gzip
 import numpy as np
 import pytest
 
-from row.spike.squatdata import ShippedDataError, load_shipped
+from row.model.squatdata import ShippedDataError, load_shipped
 
 
 @pytest.fixture(scope='module')

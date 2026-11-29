@@ -1,5 +1,5 @@
 """Q3b: the five key poses. The leg and trunk come from a least-squares pose solve on the fitted joint model
-(row/spike/fk.py) against the Engstrom targets on the erg geometry; everything here is modelled.
+(row/model/fk.py) against the Engstrom targets on the erg geometry; everything here is modelled.
 
 Unknowns per pose: pelvis x, y, tilt φ, lumbar λ, hip flexion h, ankle α, heel lift ρ. Fixed: knee θ = the data,
 hip adduction and rotation = the squat's standing values, pelvis z. Hard residuals (×1000): the talus origin on
@@ -11,8 +11,8 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import least_squares
 
-from row.spike import fk
-from row.spike.erg import v
+from row.model import fk
+from row.model.erg import v
 from core.geom import rot_about, tpts
 
 POSES = ('catch', 'legs_flat', 'trunk_open', 'finish', 'mid_recovery')

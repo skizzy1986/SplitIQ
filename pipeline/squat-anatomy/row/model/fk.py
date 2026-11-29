@@ -12,7 +12,7 @@ from scipy.interpolate import CubicSpline
 from scipy.spatial.transform import Rotation as Rot
 
 from core.geom import inv
-from row.spike.squatdata import TRUNK, mat
+from row.model.squatdata import TRUNK, mat
 
 LEG = ('femur_r', 'patella_r', 'tibia_r', 'talus_r')
 LUMBAR = ('L5', 'L4', 'L3', 'L2', 'L1')

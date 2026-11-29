@@ -53,7 +53,7 @@ class Run:
 
     @property
     def sh(self):
-        from row.spike.squatdata import load_shipped
+        from row.model.squatdata import load_shipped
         return self._get('sh', lambda: load_shipped(self.paths))
 
     @property
@@ -69,7 +69,7 @@ class Run:
 
     @property
     def fk(self):
-        from row.spike import fk
+        from row.model import fk
         def build():
             sh = self.sh
             foot = fk.foot_axis(sh, self.ctx.readouts.fax)
@@ -96,7 +96,7 @@ class Run:
 
 
 def step_fk(r):
-    from row.spike import fk
+    from row.model import fk
     model, coords, T = r.fk
     sh = r.sh
     bones = {}
@@ -148,8 +148,9 @@ def step_upper(r):
 
 
 def step_poses(r):
-    from row.spike import armik, collide, engstrom, erg, poses, posing, upper
-    from row.spike import curveskin as cs
+    from row.model import collide, engstrom, erg
+    from row.model import curveskin as cs
+    from row.spike import armik, poses, posing, upper
     from row.spike import rig as rigmod
     root = r.rowing_root()
     sh, ctx = r.sh, r.ctx

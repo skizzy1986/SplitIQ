@@ -68,7 +68,7 @@ def test_tampered_shipped_bin_exits_3(paths, tmp_path, monkeypatch, capsys):
     import functools
     import gzip
 
-    from row.spike import squatdata
+    from row.model import squatdata
     src = paths.repo / 'web' / 'src' / 'squat' / 'assets' / 'squat-anatomy.bin'
     raw = bytearray(gzip.decompress(src.read_bytes()))
     raw[500] ^= 1

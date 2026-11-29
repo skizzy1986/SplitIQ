@@ -12,7 +12,7 @@ import pytest
 from core import datafile
 from row import skinfixture as sf
 from row.cli import FIXTURE_DIR, main
-from row.spike import curveskin as cs
+from row.model import curveskin as cs
 
 
 @pytest.fixture(scope='module')

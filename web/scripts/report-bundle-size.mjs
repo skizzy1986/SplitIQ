@@ -57,6 +57,20 @@ const lines = [
     'ships on first paint'
   ),
   row(
+    'Desktop first load',
+    current.desktopFirst,
+    current.desktopFirstBudgetKb,
+    baseline?.desktopFirst,
+    'entry + App + Overview'
+  ),
+  row(
+    'Phone first load',
+    current.phoneFirst,
+    current.phoneFirstBudgetKb,
+    baseline?.phoneFirst,
+    'entry + MobileApp shell'
+  ),
+  row(
     'Total',
     current.total,
     current.budgetKb,

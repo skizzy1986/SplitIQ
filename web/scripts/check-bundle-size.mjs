@@ -4,15 +4,24 @@
 // code moves around during the refactor. No external deps: reads dist/ and
 // gzips each asset with the built-in zlib.
 //
-// TWO budgets, because they answer different questions.
+// Several budgets, because they answer different questions.
 //
-//   ENTRY — what a first paint costs: the entry chunk plus everything it
-//   STATICALLY imports, plus that graph's CSS. This is the number a user feels.
-//   It is the tight ratchet.
+//   ENTRY — what the logged-out first paint costs: the entry chunk plus
+//   everything it STATICALLY imports, plus that graph's CSS, including
+//   AuthGate. Still a useful ratchet for the boot path.
+//
+//   DESKTOP FIRST / PHONE FIRST — what a logged-in user actually downloads
+//   to reach a useful screen. These are the hard ratchets (#856). Each is
+//   the eagerly imported chunk graph for that shell, walked from the Vite
+//   manifest (static imports only, never dynamicImports, never Playwright).
+//   Desktop is entry + AuthGate + App + Overview (the default tab). Phone
+//   is entry + AuthGate + the MobileApp shell.
 //
 //   TOTAL — every emitted asset, whether or not it ships on first paint. A
-//   loose ceiling, so a heavy dependency parked behind a lazy route is still
-//   noticed rather than free.
+//   loose tripwire at 475 KB (Scott, 29 Nov 2026, #856). A heavy dependency
+//   parked behind a lazy route is still noticed rather than free. Anything
+//   that would go past 475 KB returns to Scott; TOTAL is not raised per PR
+//   under #504.
 //
 // Gating only on TOTAL — which this script did until #331 — makes the check
 // actively hostile to code-splitting: splitting trades a much smaller entry
@@ -188,8 +197,15 @@ import { parsePo } from './i18n-review-sheet.mjs';
 // preload list (36 B when approved in t312u; the rest is hashed-name
 // compression), and the Spanish dashboard is unchanged at 14,382 B. 439 is
 // the smallest whole KB with about 1 KB spare (1,373 B).
+//
+// TOTAL raised 439 -> 475 on 2026-11-29 (Scott, "Approved all. Keep sentry
+// tracking", Australia/Perth, #856: first-load budgets and a one-time
+// tripwire for the rest of #819). TOTAL is no longer raised per slice under
+// #504. It is a loose tripwire: anything that would go past 475 KB returns
+// to Scott. Phone and desktop first-load budgets, below, are the hard
+// ratchets for what a logged-in user actually downloads.
 const MAX_ENTRY_GZIP_KB = 208;
-const MAX_TOTAL_GZIP_KB = 439;
+const MAX_TOTAL_GZIP_KB = 475;
 
 // The dashboard's Spanish catalog. Measured 2026-11-13 (i18n PR-1) at 2.8 KB;
 // +~2 KB, to the nearest whole KB. It grows with every translated view (Phase 2+), each
@@ -220,11 +236,42 @@ const MAX_TOTAL_GZIP_KB = 439;
 // 14,336-byte limit (main measures 14,322). The new 14.1 KB limit is 14,438.4
 // bytes, so 56 bytes of headroom remain. Fetched only by a visitor who chose
 // Spanish, never precached.
-const MAX_DASH_ES_GZIP_KB = 14.1;
+//
+// Raised 14.1 -> 16.1 on 2026-11-29 (Scott, #856, given with the TOTAL
+// tripwire): about 2 KB of epic-level headroom, because the catalog was
+// down to 56 B spare and grows with every translated view.
+const MAX_DASH_ES_GZIP_KB = 16.1;
 const MAX_PRECACHE_FILE_BYTES = 2 * 1024 * 1024;
+
+// Phone and desktop first-load budgets added 2026-11-29 (Scott, #856).
+// Each is the eagerly imported chunk graph for that shell, walked from the
+// Vite manifest (static imports only). Phone is entry + AuthGate + MobileApp.
+// Desktop is entry + AuthGate + App + Overview (the default tab; App loads
+// it lazily, so Overview is named as a boot key). Rule: the measured figure
+// plus about 2 KB, to the nearest whole KB.
+//
+// Measured on this PR's CI-style build, rebased onto main 823c9f3 (#855;
+// no .env; placeholder VITE_SENTRY_DSN): desktop 324,859 B (317.25 KB),
+// phone 385,002 B (375.98 KB). Gate 2 budgets were 317 and 376; desktop
+// is 251 B over 317, phone has 22 B spare under 376.
+//
+// Raised 317 -> 318 / 376 -> 377 KB on 29 Nov 2026, approved by Scott, to
+// fit #855 (#467) dashboard boot move; #857 phone lazy-load expected to
+// reclaim more. Spare on this build: desktop 773 B, phone 1,046 B.
+const MAX_DESKTOP_FIRST_GZIP_KB = 318;
+const MAX_PHONE_FIRST_GZIP_KB = 377;
 
 // main.jsx renders RouteRoot, which lazy-loads the dashboard or one tool.
 const DASHBOARD_BOOT = 'src/AuthGate.jsx';
+// Logged-in first-load graphs (#856). Overview is the default desktop tab;
+// App loads it lazily, so it has to be named here. MobileApp is the phone
+// shell: its own dynamic imports are not followed.
+const DESKTOP_FIRST_KEYS = [
+  DASHBOARD_BOOT,
+  'src/App.jsx',
+  'src/views/OverviewView.jsx',
+];
+const PHONE_FIRST_KEYS = [DASHBOARD_BOOT, 'src/views/mobile/MobileApp.jsx'];
 const TOOL_ROOTS = MOVEMENTS.map((m) => m.root);
 const DASH_ES_ROOTS = ['src/locales/es.po', 'src/locales/views/es.po'];
 // The views catalog's English rides in the lazy shells' chunk (App.jsx and
@@ -285,10 +332,11 @@ const toRow = (file) => ({
   gzip: gzipOf(file),
 });
 
-function firstPaint(manifest, bootKey) {
+function firstPaint(manifest, bootKeys) {
+  const keys = Array.isArray(bootKeys) ? bootKeys : [bootKeys];
   let files;
   try {
-    files = entryFilesFrom(manifest, { bootKeys: [bootKey] });
+    files = entryFilesFrom(manifest, { bootKeys: keys });
   } catch (error) {
     die(error.message);
   }
@@ -351,9 +399,13 @@ const assets = everything.filter(
 const dashEsAssets = everything.filter((a) => dashEsFiles.has(a.file));
 const scene3dAssets = everything.filter((a) => sceneFiles.has(a.file));
 const entry = firstPaint(manifest, DASHBOARD_BOOT);
+const desktopFirst = firstPaint(manifest, DESKTOP_FIRST_KEYS);
+const phoneFirst = firstPaint(manifest, PHONE_FIRST_KEYS);
 const sum = (list) => list.reduce((n, a) => n + a.gzip, 0);
 const totalBytes = sum(assets);
 const entryBytes = sum(entry);
+const desktopFirstBytes = sum(desktopFirst);
+const phoneFirstBytes = sum(phoneFirst);
 const scene3dBytes = sum(scene3dAssets);
 const dashEsBytes = sum(dashEsAssets);
 // Each tool's entry and total. A chunk the tools share counts in every tool
@@ -509,6 +561,12 @@ writeFileSync(
       entryBudgetKb: MAX_ENTRY_GZIP_KB,
       entry: entryBytes,
       entryAssets: entry,
+      desktopFirstBudgetKb: MAX_DESKTOP_FIRST_GZIP_KB,
+      desktopFirst: desktopFirstBytes,
+      desktopFirstAssets: desktopFirst,
+      phoneFirstBudgetKb: MAX_PHONE_FIRST_GZIP_KB,
+      phoneFirst: phoneFirstBytes,
+      phoneFirstAssets: phoneFirst,
       squatEntryBudgetKb: squat.entryBudgetKb,
       squatEntry: squat.entry,
       squatEntryAssets: squat.entryAssets,
@@ -575,6 +633,12 @@ console.log(
   `  ▪ ${kb(entryBytes).padStart(10)}  entry  (budget ${MAX_ENTRY_GZIP_KB} KB) — ships on first paint`
 );
 console.log(
+  `    ${kb(desktopFirstBytes).padStart(10)}  desktop first  (budget ${MAX_DESKTOP_FIRST_GZIP_KB} KB) — entry + App + Overview, ${desktopFirstBytes} B`
+);
+console.log(
+  `    ${kb(phoneFirstBytes).padStart(10)}  phone first  (budget ${MAX_PHONE_FIRST_GZIP_KB} KB) — entry + MobileApp shell, ${phoneFirstBytes} B`
+);
+console.log(
   `    ${kb(totalBytes).padStart(10)}  total  (budget ${MAX_TOTAL_GZIP_KB} KB) — everything the dashboard can reach, Spanish excluded`
 );
 console.log(
@@ -621,10 +685,22 @@ for (const [label, bytes, budgetKb, advice] of [
     'Lazy-load a route or trim a dependency that first paint does not need, or raise MAX_ENTRY_GZIP_KB deliberately (#504).',
   ],
   [
+    'Desktop first load',
+    desktopFirstBytes,
+    MAX_DESKTOP_FIRST_GZIP_KB,
+    "This is a hard first-load budget. Lazy-load a screen or trim a dependency that first load does not need, or raise MAX_DESKTOP_FIRST_GZIP_KB deliberately with Scott's OK (measured figure plus about 2 KB).",
+  ],
+  [
+    'Phone first load',
+    phoneFirstBytes,
+    MAX_PHONE_FIRST_GZIP_KB,
+    "This is a hard first-load budget. Lazy-load a screen or trim a dependency that first load does not need, or raise MAX_PHONE_FIRST_GZIP_KB deliberately with Scott's OK (measured figure plus about 2 KB).",
+  ],
+  [
     'Total',
     totalBytes,
     MAX_TOTAL_GZIP_KB,
-    'Trim a dependency, or raise MAX_TOTAL_GZIP_KB deliberately (#504).',
+    'TOTAL is a loose tripwire set at 475 KB (Scott, 29 Nov 2026, #856). A total past 475 KB returns to Scott; do not raise MAX_TOTAL_GZIP_KB in this PR under the old #504 procedure.',
   ],
   ...movements.flatMap((m) => [
     [
@@ -677,6 +753,8 @@ const spare = (budgetKb, bytes) => `${(budgetKb - bytes / 1024).toFixed(1)} KB`;
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const spares = [
   `entry ${spare(MAX_ENTRY_GZIP_KB, entryBytes)}`,
+  `desktop first ${spare(MAX_DESKTOP_FIRST_GZIP_KB, desktopFirstBytes)}`,
+  `phone first ${spare(MAX_PHONE_FIRST_GZIP_KB, phoneFirstBytes)}`,
   `total ${spare(MAX_TOTAL_GZIP_KB, totalBytes)}`,
   ...movements.flatMap((m) => [
     `${m.id} entry ${spare(m.entryBudgetKb, m.entry)}`,

@@ -22,7 +22,7 @@ and implemented, pure and fixture-tested, in `web/src/anatomy/utils/`.
 | Consumer | Reads |
 |---|---|
 | `anatomy/utils/poseModel.js` | array `frames`; `meta.S`, `meta.frames`, `meta.static`; the mesh sets, from `meta.sets` or the default table (below), and for each set the arrays its deform kind needs; `cv_pos`, `cv_quat`, `meta.curves` and `meta.LQ` only if a set is curve-skinned |
-| `anatomy/scene/createAnatomyScene.js` | bone arrays `bone_<g>_*`, `st_*`, `sa_*`; `meta.bones`, `meta.muscles`, `meta.bar`, `meta.lbs`; `st_meta`, `sa_meta` |
+| `anatomy/scene/createAnatomyScene.js` | bone arrays `bone_<g>_*` and `meta.bones`; `meta.muscles`; for every mesh set in the poser's list, `<name>_idx`, a rigid set's `<name>_pos` (with its `c`, `s` and `frame`), and for a muscle set `<name>_mid` and `<name>_tw` if there is one; `meta.bar` when the movement has a bar. A manifest with `bins` is read from its buffers by bin id |
 | `squat/utils/repSummary.js` (squat UI only) | `meta.readout`, `meta.rep`, `meta.arm`, `meta.bw`, `meta.muscles` |
 
 ## Mesh sets: `meta.sets`
@@ -65,8 +65,24 @@ manifest relies on it:
 | 3 | `st` | rigid | yes | `'thorax'` | `st_meta` | `st_tw` |
 | 4 | `sa` | rigid | no | `'thorax'` | `sa_meta` | `sa_tw` |
 
-The poser reads its sets this way today. The scene still builds these four by name;
-building them from the same list is the second half of #757.
+The poser and the scene both read this one list, so the order the sets are posed,
+built and coloured in cannot drift apart. The scene draws each set in its layer:
+
+- **muscles**: the vertex-coloured muscle material, from `meta.muscles` (the anatomy
+  colours, the heatmap or the strain focus), with the tendon blend from `<name>_tw`;
+- **skin** and **clothes**: one plain material each, coloured from the palette key of
+  the same name (`bodyPalette` in `anatomy/utils/sceneColours.js` reads the `scene*`
+  tokens). The groups and material for these layers exist only when a set declares
+  the layer, and a palette without the colour is refused:
+  `The palette has no "<layer>" colour.` The `skin` and `clothes` groups are created,
+  after the skeleton and muscle groups, in the order those layers first appear in the
+  set list.
+
+A mirrored set is drawn on the right and again in the mirrored left group; a midline
+set once. A rigid set rides its frame; a deforming set draws the buffer the poser
+writes. `setLayers({ muscles, skeleton, skin, clothes })` switches the layers (each on
+unless passed `false`); a hidden layer's sets are not posed, and a layer shown again is
+posed at the current position before it is drawn.
 
 ## A cyclic movement: the `cycle` manifest
 
@@ -123,9 +139,13 @@ complete example of this contract (SKINNING.md §12).
 - **The timelines** (`anatomy/utils/rep.js` and `cycle.js`): a rep that runs from
   start to end, and a cycle that wraps. Both know phase codes, not names. `rep.js`
   gives the half of the rep a frame is in as an index; the movement config names it.
-- **The 3D scene** (`web/src/anatomy/scene/`): builds whatever bones, muscles and
-  equipment the data describes, with an empty **body** layer reserved for a future
-  clothed human.
+- **The 3D scene** (`web/src/anatomy/scene/`): builds whatever bones and mesh sets
+  the data describes, each set in its layer, and the equipment the movement config
+  names, through a registry (`scene/equipment/`). Where the movement stands (the
+  model's extent, the camera's home view, the key light's aim and shadow box, the
+  ground) is the config's `stage`; with none, the scene uses the squat's numbers in
+  `anatomy/constants/sceneStyle.js`. The empty **body** group is still there, a seam
+  #758 removes.
 - **The data loader** (`squat/hooks/useAnatomyData`, and the decode protocol in
   `anatomy/workers/decodeBins.js`: `serveBin` for one bin, `serveBins` for several):
   decodes any manifest + bin pair. Each movement has its own small worker entry that
@@ -158,16 +178,14 @@ complete example of this contract (SKINNING.md §12).
   different rule for the turn, and a cyclic movement needs a view state that wraps
   (`cycle.js` is the timeline for it; the reducer and the rate control are #758 and
   #760).
-- **Equipment.** The barbell is optional and comes from the movement config
-  (`SQUAT_MOVEMENT.equipment.bar`, sized in `squat/constants/barbell.js`): a movement
-  with no `equipment.bar` gets no bar. A bar still needs `meta.bar` in the manifest for
-  its position, and the only implement the scene can draw is a barbell, so a dumbbell
-  or kettlebell needs new scene code.
-- **The scene's mesh sets.** The poser poses whatever sets a manifest declares, but the
-  scene still builds `cm`, `lb`, `st` and `sa` by name and attaches the last two to the
-  `thorax` frame (`anatomy/scene/createAnatomyScene.js`), so a manifest without them,
-  or without that frame, poses but does not draw. Tracked as R13 (#441), the second
-  half of #757.
+- **Equipment.** The scene builds what the movement config's `equipment` names, one
+  builder per kind, registered in `anatomy/scene/equipment/index.js`; an unregistered
+  kind is refused (`Unknown equipment "<kind>".`). The only builder today is the
+  barbell (`equipment/barbell.js`, sized by `squat/constants/barbell.js`), which still
+  needs `meta.bar` in the manifest for its position. A dumbbell, a kettlebell or the
+  rower's erg (#760) is a new builder module registered there, not new scene code. A
+  builder makes nothing at module scope: a static import runs before the scene turns
+  colour management off.
 - **The region map.** `squat/constants/muscleRegions.js` names eleven regions ordered
   the way a squat loads, and `REGION_OF` assigns each of the 118 muscles to one *by
   index into `meta.muscles`*. Both are authored judgements about this movement: a press

@@ -179,3 +179,19 @@ export function scenePalette(themeName) {
     heat,
   };
 }
+
+/**
+ * The colours of a body and its machine for a theme, from the scene* tokens,
+ * as raw channels like scenePalette's: skin, the two clothes colours and the
+ * erg. A movement with a skin or clothes set, or an erg, adds these to its
+ * palette (#760, #761).
+ */
+export function bodyPalette(themeName) {
+  const p = themeName === 'dark' ? DARK : LIGHT;
+  return {
+    skin: hexToRaw01(p.sceneSkin),
+    clothes: hexToRaw01(p.sceneClothes),
+    clothesAlt: hexToRaw01(p.sceneClothesAlt),
+    erg: hexToRaw01(p.sceneErg),
+  };
+}

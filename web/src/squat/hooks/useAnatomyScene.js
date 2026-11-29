@@ -29,8 +29,9 @@ const isOffline = () =>
  * readout names (empty with the heatmap off) and the selected muscle's index
  * (or null). They are lifted out of the rest on the model (PR B).
  *
- * `equipment` is the movement config's implements (`{ bar }`, R12), handed to
- * the scene as built. A module constant, so it never triggers a rebuild.
+ * `equipment` is the movement config's implements (`{ bar }`, R12) and
+ * `stage` where it stands (#757), both handed to the scene as built. Module
+ * constants, so neither ever triggers a rebuild.
  */
 export function useAnatomyScene({
   containerRef,
@@ -47,6 +48,7 @@ export function useAnatomyScene({
   onUserCamera,
   focus = null,
   equipment = null,
+  stage = null,
 }) {
   const [state, setState] = useState({ status: 'idle', errorKind: null });
   const [attempt, setAttempt] = useState(0);
@@ -113,6 +115,7 @@ export function useAnatomyScene({
               coarsePointer,
               initialPose: p,
               equipment,
+              stage,
               onUserCamera: () => latest.current.onUserCamera?.(),
               onFirstFrame: () => {
                 if (!cancelled) setState({ status: 'ready', errorKind: null });
@@ -172,6 +175,7 @@ export function useAnatomyScene({
     loadScene,
     attempt,
     equipment,
+    stage,
   ]);
 
   useEffect(() => {

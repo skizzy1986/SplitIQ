@@ -96,15 +96,16 @@ useAnatomyData → { manifest, buffer }      (squat/hooks/)
         └─► anatomy/utils/poseModel.createPoser(manifest, buffer)
                  │  pure maths: frames, curve skinning, trunk blend — no three.js
                  ▼
-            anatomy/scene/createAnatomyScene   ← the ONLY code importing three.js,
-                                                  loaded lazily via scene/loadScene.js
+            anatomy/scene/createAnatomyScene   ← anatomy/scene/ is the ONLY code
+                 (+ scene/equipment/)               importing three.js, loaded lazily
+                                                    via scene/loadScene.js
 ```
 
 | Folder | Read this for |
 |---|---|
 | [`web/src/squat/`](../../web/src/squat) | The product: React shell (`SquatApp.jsx`), components, hooks, content constants (guide prose, metrics table, form check, sources), the decode worker. |
 | [`web/src/anatomy/utils/`](../../web/src/anatomy/utils) | **Movement-neutral** posing maths. `poseModel.js` is the entry point; every function is pure and fixture-tested. |
-| [`web/src/anatomy/scene/`](../../web/src/anatomy/scene) | three.js glue: geometry, materials, lights, OrbitControls, render-on-demand, dispose. |
+| [`web/src/anatomy/scene/`](../../web/src/anatomy/scene) | three.js glue: the mesh sets and their layers, materials, lights, the stage, OrbitControls, render-on-demand, dispose; `equipment/` builds the implements (the barbell). |
 | [`docs/squat/ARCHITECTURE.md`](../squat/ARCHITECTURE.md) | The data format: array layout, coordinate frames, geometry sets. |
 | [`docs/squat/SKINNING.md`](../squat/SKINNING.md) | The exact runtime posing maths (verbatim from the source page) — read before touching `anatomy/utils`. |
 | [`docs/squat/PROVENANCE.md`](../squat/PROVENANCE.md) | Where the data came from and how it was extracted. |

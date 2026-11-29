@@ -47,9 +47,12 @@ The four muscle sets are not named in the manifest. A manifest with no
 `meta.sets` gets them from the runtime's default table
 (`web/src/anatomy/utils/sets.js`): `cm` curve-skinned, `lb` a two-frame blend
 on `meta.lbs.frames`, `st` and `sa` rigid on `thorax`, in that build order. A
-manifest that declares `meta.sets` is posed from its own list instead, which
-may also hold dual-quaternion sets (`SKINNING.md` §12); the contract is in
-`docs/onboarding/NEW_MOVEMENT.md`.
+manifest that declares `meta.sets` is posed and drawn from its own list
+instead, which may also hold dual-quaternion sets (`SKINNING.md` §12) and sets
+in the skin and clothes layers; the contract is in
+`docs/onboarding/NEW_MOVEMENT.md`. The scene builds its meshes from the same
+list the poser poses, so the squat's are created in the order above, and
+nothing in the scene names `thorax`.
 
 Per-vertex `*_mid` indexes `meta.muscles`. `*_tw` (0–255) blends towards tendon colour. `meta.muscles[k].group` names the geometry set the muscle lives in (`curve` → `cm_*`, `lbs` → `lb_*`, `st`, `sa`).
 
@@ -69,7 +72,12 @@ The code is movement-neutral and lives in `web/src/anatomy/`: `utils/` holds
 the pure posing and colour maths (`createPoser` in `poseModel.js` poses every
 mesh set the manifest has, from the list `sets.js` resolves, and returns each
 set with the buffer it writes), and `scene/` is the only place
-that imports three.js, loaded lazily through `scene/loadScene.js`. The squat
+that imports three.js, loaded lazily through `scene/loadScene.js`.
+`scene/createAnatomyScene.js` draws each set in its layer (muscles, skin,
+clothes) beside the bones, builds the movement config's equipment through
+`scene/equipment/`, and places the camera, bounds, key light and ground from
+the config's `stage` (`squat/constants/stage.js` for the squat; with none, the
+same numbers in `anatomy/constants/sceneStyle.js`). The squat
 tool's React UI stays in `web/src/squat/`.
 
 ## `meta` (selected fields)

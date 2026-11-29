@@ -164,6 +164,17 @@ describe('LogSessionForm', () => {
       expect(screen.getByText(RPE_COPY.en.noLoad)).toBeInTheDocument();
     });
 
+    it('shows no anchor list in the form (guide off); the prompt shows it', () => {
+      renderWithClient(<LogSessionForm />, makeClient());
+      open();
+      expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+      fireEvent.click(screen.getByRole('radio', { name: 'Effort 4' }));
+      expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+      expect(
+        screen.getByText(/^4 · easy · talk in sentences \(UT2\)$/)
+      ).toBeInTheDocument();
+    });
+
     it('saves an unrated session with srpe null, never 5', async () => {
       renderWithClient(<LogSessionForm />, makeClient());
       open();

@@ -154,6 +154,35 @@ describe('rateMySession (#819 S6)', () => {
     expect(sent).not.toMatch(/123456|171|\b8\b/);
   });
 
+  it('reports a rejected call as an error with the call only, and does not throw', async () => {
+    const boom = new Error('network down');
+    rpcMock.mockRejectedValue(boom);
+    await expect(rateMySession(123456, 8, { avgHr: 171 })).resolves.toEqual({
+      ok: false,
+      cause: 'error',
+    });
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(captureMock).toHaveBeenCalledTimes(1);
+    expect(captureMock).toHaveBeenCalledWith(boom, {
+      where: 'rateMySession',
+      rpc: 'rate_my_session',
+    });
+    expect(JSON.stringify(captureMock.mock.calls[0][1])).not.toMatch(
+      /123456|171/
+    );
+  });
+
+  it('reports a call that rejects on the retry as an error, after the first answered linked', async () => {
+    rpcMock
+      .mockResolvedValueOnce(answer('linked'))
+      .mockRejectedValueOnce(new Error('gone'));
+    expect(await rateMySession(9, 4, { avgHr: 150 })).toEqual({
+      ok: false,
+      cause: 'error',
+    });
+    expect(captureMock).toHaveBeenCalledTimes(1);
+  });
+
   it('reports an answer other than saved, with no value in the context', async () => {
     rpcMock.mockResolvedValue({ data: null, error: null });
     expect(await rateMySession(55, 2)).toEqual({ ok: false, cause: 'error' });

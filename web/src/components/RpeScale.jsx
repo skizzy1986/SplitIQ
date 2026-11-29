@@ -16,13 +16,7 @@ const rangeOf = (n) =>
 // nothing is preselected. The talk-test anchors (SRPE_GUIDE) sit under it.
 // 0 is rest and is only explained, never offered. guide={false} drops the
 // anchor list for a form that already shows the picked value's anchor.
-export default function RpeScale({
-  value,
-  onChange,
-  copy,
-  legend,
-  guide = true,
-}) {
+export default function RpeScale({ value, onChange, copy, guide = true }) {
   const { i18n } = useLingui();
   const name = useId();
   const [focused, setFocused] = useState(null);
@@ -37,7 +31,7 @@ export default function RpeScale({
           color: THEME.muted,
         }}
       >
-        {legend ?? copy.scaleLegend}
+        {copy.scaleLegend}
       </legend>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {VALUES.map((n) => {

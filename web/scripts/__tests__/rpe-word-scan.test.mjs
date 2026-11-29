@@ -22,18 +22,36 @@ const RPE_STEMS = [
   'too (hard|easy|much|little)',
   'not enough',
   'perfect\\p{L}*',
-  'nice',
+  'nice(r|st|ly)?',
   'well',
   'wrong',
   'lazy',
-  'weak',
+  'weak(er|est|ly)?',
+  'awesome',
+  'amazing',
+  'fantastic',
+  'great\\p{L}*',
   'demasiad[oa]s?',
   'perfect[oa]s?',
   'bien',
-  'buen',
-  'mal',
-  'flojo',
-  'suficiente',
+  'buen[oa]?s?',
+  'mal(a|o|as|os)?',
+  'flojos?|flojas?',
+  'insuficientes?',
+  'suficientes?',
+  'genial(es)?',
+  'increíbles?',
+  'fenomenal(es)?',
+  'débil(es)?',
+  // Instructions and verdicts on what to do next, not descriptions.
+  'should(n.t)?',
+  'harder',
+  'easier',
+  'try (harder|more)',
+  'debes',
+  'debería(s|n)?',
+  'más fuerte',
+  'esfuérzate',
 ];
 const GRADING = [...GRADING_STEMS, ...RPE_STEMS].map(
   (s) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, 'iu')
@@ -152,6 +170,7 @@ describe('RPE words never grade (#819 S6)', () => {
     ]);
   });
 
+  // Near-misses the exact-word list let through (the #851 gap), now stems.
   it.each([
     'too easy',
     'perfectly',
@@ -159,8 +178,56 @@ describe('RPE words never grade (#819 S6)', () => {
     'Buen',
     'perfecta',
     'suficiente',
+    'insuficiente',
     'Wrong',
+    'flojo',
+    'flojos',
+    'floja',
+    'flojas',
+    'weaker',
+    'weakest',
+    'nicely',
+    'nicer',
+    'genial',
+    'awesome',
+    'increíble',
+    'débil',
+    'should',
+    "shouldn't",
+    'harder',
+    'easier',
+    'try harder',
+    'deberías',
+    'Debes',
+    'debería',
+    'más fuerte',
   ])('the RPE additions match %s', (word) => {
     expect(grades(word).length).toBeGreaterThan(0);
+  });
+
+  it('catches the planted near-misses in a copy file, in both languages', () => {
+    const planted = `export const X = {
+      a: 'Eso fue insuficiente.',
+      b: 'Piernas flojas hoy.',
+      c: 'Un esfuerzo weaker.',
+      d: 'Nicely done.',
+      e: 'Qué genial.',
+      f: 'Awesome rating.',
+      g: 'You should rate harder.',
+      h: 'Deberías subirlo.',
+    };`;
+    expect(texts(planted).filter((s) => grades(s).length)).toHaveLength(8);
+  });
+
+  it('does not flag plain descriptions', () => {
+    expect(
+      [
+        'Effort 7',
+        'Rating saved.',
+        'Calificación guardada.',
+        'Full conversation, nose-breathing.',
+        'Short phrases only.',
+      ].filter((s) => grades(s).length)
+    ).toEqual([]);
   });
 });

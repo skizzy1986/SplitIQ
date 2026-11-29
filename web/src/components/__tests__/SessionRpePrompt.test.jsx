@@ -16,6 +16,8 @@ vi.mock('../../supabaseClient.js', () => ({
 vi.mock('../../utils/sentry.js', () => ({ captureError: vi.fn() }));
 
 import { RPE_COPY } from '../../constants/rpeCopy.js';
+import { SRPE_GUIDE } from '../../constants/trainingConfig.js';
+import { SRPE_GUIDE_MESSAGES } from '../../constants/srpeGuideMessages.js';
 import SessionRpePrompt from '../SessionRpePrompt.jsx';
 
 const copy = RPE_COPY.en;
@@ -58,6 +60,20 @@ describe('SessionRpePrompt (#819 S6)', () => {
     expect(save()).toBeDisabled();
     expect(hr()).toHaveAttribute('min', '30');
     expect(hr()).toHaveAttribute('max', '230');
+  });
+
+  it('shows the five talk-test anchors beside the scale', () => {
+    renderPrompt();
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    expect(items.map((li) => li.textContent)).toEqual(
+      SRPE_GUIDE.map(
+        (g) =>
+          `${g.range.replace('-', '–')} · ${i18n._(SRPE_GUIDE_MESSAGES[g.range].anchor)}`
+      )
+    );
+    pick(8);
+    expect(screen.getAllByRole('listitem')[3].style.fontWeight).toBe('700');
   });
 
   it('enables Save once a value is picked and saves it with no heart rate', async () => {
@@ -147,6 +163,16 @@ describe('SessionRpePrompt (#819 S6)', () => {
     }
   );
 
+  it('says to try again, and leaves nothing unhandled, when the call rejects', async () => {
+    rpcMock.mockRejectedValue(new Error('network down'));
+    const { onDone } = renderPrompt();
+    pick(3);
+    fireEvent.click(save());
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy.error);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(save()).toBeEnabled();
+  });
+
   it('says to try again on an error', async () => {
     rpcMock.mockResolvedValue({ data: null, error: { code: 'X' } });
     renderPrompt();
@@ -171,11 +197,14 @@ describe('SessionRpePrompt (#819 S6)', () => {
 
   it('speaks Spanish when the locale is Spanish', () => {
     i18n.loadAndActivate({ locale: 'es-CO', messages: {} });
-    renderPrompt();
-    expect(screen.getByText(RPE_COPY.es.promptTitle)).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: RPE_COPY.es.notNow })
-    ).toBeInTheDocument();
-    act(() => i18n.activate('en'));
+    try {
+      renderPrompt();
+      expect(screen.getByText(RPE_COPY.es.promptTitle)).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: RPE_COPY.es.notNow })
+      ).toBeInTheDocument();
+    } finally {
+      act(() => i18n.activate('en'));
+    }
   });
 });

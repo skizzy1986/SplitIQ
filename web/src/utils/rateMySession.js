@@ -24,11 +24,20 @@ export function parseAvgHr(raw) {
 }
 
 async function call(id, rpe, avgHr) {
-  const { data, error } = await supabase.rpc('rate_my_session', {
-    p_id: id,
-    p_srpe: rpe,
-    p_avg_hr: avgHr,
-  });
+  let result;
+  try {
+    result = await supabase.rpc('rate_my_session', {
+      p_id: id,
+      p_srpe: rpe,
+      p_avg_hr: avgHr,
+    });
+  } catch (thrown) {
+    // A rejected call (not a { error } answer) is still reported by the call
+    // only, and still reaches the caller as an answer, never as a throw.
+    captureError(thrown, CONTEXT);
+    return 'error';
+  }
+  const { data, error } = result ?? {};
   if (error) {
     captureError(error, CONTEXT);
     return 'error';

@@ -180,13 +180,14 @@ import { parsePo } from './i18n-review-sheet.mjs';
 //
 // TOTAL raised 435 -> 439 on 2026-11-29 (Scott, "otherwise approved" at 8:41 AM
 // Australia/Perth, t312u, #819 slice S6: shared RPE capture and rate a session
-// later; was 435, and the 437 KB cap pre-approved at Gate 2 was 627 B short).
-// Measured 437.7 KB (448,169 B). The growth is the rating prompt, the shared
+// later; was 435, and the final build is 675 B over the 437 KB cap pre-approved
+// at Gate 2).
+// Measured 437.7 KB (448,163 B). The growth is the rating prompt, the shared
 // 1-10 scale and their English and Spanish words, all lazy, none on first
-// paint. ENTRY rose 43 B (185,557 -> 185,600 B): two new chunk names in the
+// paint. ENTRY rose 44 B (185,557 -> 185,601 B): two new chunk names in the
 // preload list (36 B when approved in t312u; the rest is hashed-name
 // compression), and the Spanish dashboard is unchanged at 14,382 B. 439 is
-// the smallest whole KB with about 1 KB spare (1,367 B).
+// the smallest whole KB with about 1 KB spare (1,373 B).
 const MAX_ENTRY_GZIP_KB = 208;
 const MAX_TOTAL_GZIP_KB = 439;
 

@@ -14,23 +14,15 @@ Rules every config is held to (`web/src/movements/__tests__/movementShape.test.j
   as optional.
 - Plain data only: objects, arrays and primitives. No functions, no React, no logic.
 - `movements/<id>/movement.js` imports from `<id>/constants/` and nowhere else.
-- The top level and every wrapper object it builds are frozen.
+- It is frozen at the top level and in every wrapper the config builds. A value
+  re-exported from a constants module by identity is that module's, and its inner
+  objects are not frozen (freezing them would cost shipped bytes).
 - Every key is named in this document.
-- Every form-check source is the id of one of its `references`.
+- Every reference has an `id`, and every citation resolves to one: each `sources`
+  list and each `reference` string, wherever it sits (form-check items, metrics,
+  the ranges in `references`, `equipment` dimensions).
 - `timeline`, `layers`, `data`, `stage`, `body` and `brand` have the shapes below.
 - `route.path` is the path `utils/movementRoute.js` maps to its `id`.
-
-Its prose is held to the honesty rules by
-`web/src/movements/__tests__/proseScan.test.js` (R16, #444): no EMG in a muscle
-role, no "measured activation", no year in the activation copy, every region
-named and none called "Other", the share copy never measured or recorded, and the
-`referencesDoc` file present. The squat's fixture-shaped checks (exact counts,
-pinned strings, the numbers matched against its references doc) stay in
-`web/src/squat/__tests__/content.test.js`.
-
-The squat's own checks (each value is the constant itself, the stage equals the
-scene style's numbers) are in `web/src/movements/squat/__tests__/movement.test.js`.
-
 - Only the movement's own tool reads its config: for the squat, `SquatApp.jsx`, and
   four modules that take it as a default argument so a test can hand them another
   movement (`useAnatomyViewState`, `PhasePills` in `TimeControls.jsx`, `PhasesPane`
@@ -41,12 +33,28 @@ scene style's numbers) are in `web/src/movements/squat/__tests__/movement.test.j
   `phases.js`. The phases and the names of the rep's two halves reach the page
   through the config (R14, #442).
 
+Its prose is held to the honesty rules by
+`web/src/movements/__tests__/proseScan.test.js` (R16, #444): no EMG in a muscle
+role, no "measured activation", no year in the activation copy, every region
+named and none called "Other", the share copy never measured or recorded, and the
+`referencesDoc` file present. Two of these have no subject in the squat's config
+yet: its share copy arrives in 5c and its activation copy in 5d. Until then the
+scan lists them as pending, and fails once the subject arrives so the pending
+entry has to go. The squat's fixture-shaped checks (exact counts,
+pinned strings, the numbers matched against its references doc) stay in
+`web/src/squat/__tests__/content.test.js`.
+
+The squat's own checks (each value is the constant itself, the stage equals the
+scene style's numbers) are in `web/src/movements/squat/__tests__/movement.test.js`.
+
 ## Fields (the squat's values)
 
 Required: `id`, `route`, `page`, `data`, `phases`, `timeline`, `muscles`,
 `activation`, `guide`, `formCheck`, `metrics`, `method`, `references`,
 `attribution`, `equipment`, `stage`, `layers`, `body`, `brand`, `referencesDoc`.
-Optional: `velocity`, `share`, `copy`.
+Optional: `velocity`, `share`, `copy`. `share` (the share strings, 5c) and `copy`
+(the page's inline strings, 5c and 5e) are reserved for #758's later steps; no
+config holds them yet and their shapes are set when they arrive.
 
 | Field           | Shape                                                                                   | Source                                                            | Read by                                                                                                                                                              |
 | --------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -88,6 +96,9 @@ and `1` from it. The words come from here:
 - `timeline.kind` is `'rep'` (a rep that plays once: the squat) or `'cycle'` (a
   cycle that loops: the row, #760). A cycle names its `phases` by events, with
   `from` and `to`, and its stroke rates as `rates { min, default, max, step }`.
+  It has at least one phase, each phase's `to` is the next phase's `from` (the
+  last closing on the first, as `anatomy/utils/cycle.js` requires), and
+  `rates.default` sits on the `step` grid counted from `min`.
 - `timeline.directions[half]` names a half of a rep: `['lowering', 'drive']`, in the
   order of the two activation series each muscle carries (`act[0]`, `act[1]`).
 
@@ -113,9 +124,14 @@ the download's progress denominator; the sha256s pin the committed files.
 
 | Key         | Meaning                                                                                              | Squat value                         |
 | ----------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `available` | The layer switches the page shows, in order, from `muscles`, `skeleton`, `skin` and `clothes`        | `['muscles', 'skeleton']`           |
+| `available` | The movement's layers, in order, from `muscles`, `skeleton`, `skin` and `clothes`                    | `['muscles', 'skeleton']`           |
 | `defaults`  | Each available layer's starting state, keyed exactly by `available`                                  | `{ muscles: true, skeleton: true }` |
 | `hashKey`   | How a share link records them: `'hide'` lists the layers that are off, `'show'` the ones that are on | `'hide'`                            |
+
+Today only the view-state hook (`useAnatomyViewState`) reads `layers`. Until 5b and
+5d the page's switches (`ViewOptions.jsx`) and the share link's ids (`LAYER_IDS`
+in `squatHash.js`) keep their own lists, and `movement.test.js` holds all three
+equal.
 
 A link's hidden layers are turned off from their defaults. The scene's own
 `setLayers` defaults are unchanged; the page always passes every layer it shows.
@@ -194,9 +210,10 @@ takes the whole block or `null`:
 
 ## Out of scope
 
-The config does not hold the share copy (`share.js`), the activation UI copy
-(`ACT_NOTE`, `STALE_LINK` and the rest), or `contrastPairs.js`. Those are UI and
-test data, not facts about the movement. Plate load is not data. Another implement
+The config does not yet hold the share copy (`share.js`) or the activation UI copy
+(`ACT_NOTE`, `STALE_LINK` and the rest). #758 moves them in through `share` and
+`copy` (5c, 5e) and the `activation` strings (5d), so the prose scan covers them.
+`contrastPairs.js` stays out: it is test data, not a fact about the movement. Plate load is not data. Another implement
 is a new builder in `anatomy/scene/equipment/` (the erg is #760). The mesh sets are
 not config: they come from the data (`meta.sets`, or the default table in
 `anatomy/utils/sets.js`), so the scene names no frame of the squat's (R13, #441).

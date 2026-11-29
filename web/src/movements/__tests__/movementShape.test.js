@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MOVEMENT_ROUTES } from '../../utils/movementRoute.js';
+import { foreignImports, importsOf } from './importsOf.js';
 
 // One shape for every movement config (#758): the squat's today, the row's
 // from #760. Each rule is a function that lists what a config gets wrong, so
@@ -84,9 +85,10 @@ export const RULES = {
     return out;
   },
 
-  // The config and every object or array it builds itself are frozen. A
-  // value its constants modules export is theirs, re-exported by identity,
-  // and is neither checked nor walked into.
+  // Frozen at the top level and in every wrapper the config builds. A value
+  // its constants modules export is theirs, re-exported by identity, and is
+  // neither checked nor walked into, so its inner objects are not frozen
+  // (freezing them would cost shipped bytes).
   frozen(c, own = new Set()) {
     const out = [];
     const visit = (v, path) => {
@@ -118,15 +120,27 @@ export const RULES = {
       .map((k) => `undocumented: ${k}`);
   },
 
+  // Every reference has an id, and every key that cites one resolves: each
+  // `sources` list and each `reference` string, wherever it sits (form-check
+  // items, metrics, the ranges in references, equipment dimensions).
   sources(c) {
-    const ids = new Set((c.references ?? []).map((r) => r.id));
+    const refs = Array.isArray(c.references) ? c.references : [];
     const out = [];
-    if (ids.size !== (c.references ?? []).length) {
-      out.push('duplicate reference id');
-    }
-    for (const item of c.formCheck?.items ?? []) {
-      for (const s of item.sources ?? []) {
-        if (!ids.has(s)) out.push(`unresolved source ${s} in ${item.id}`);
+    refs.forEach((r, i) => {
+      if (typeof r?.id !== 'string' || !r.id) {
+        out.push(`references.${i} has no id`);
+      }
+    });
+    const ids = new Set(refs.map((r) => r?.id));
+    if (ids.size !== refs.length) out.push('duplicate reference id');
+    for (const [path, v] of walk(c, 'config')) {
+      const key = path.slice(path.lastIndexOf('.') + 1);
+      if (key === 'sources' && Array.isArray(v)) {
+        for (const s of v) {
+          if (!ids.has(s)) out.push(`unresolved source ${s} in ${path}`);
+        }
+      } else if (key === 'reference' && typeof v === 'string') {
+        if (!ids.has(v)) out.push(`unresolved reference ${v} in ${path}`);
       }
     }
     return out;
@@ -144,13 +158,18 @@ export const RULES = {
     }
     if (t.kind === 'cycle') {
       const out = [];
+      const ph = c.phases;
       if (
-        !Array.isArray(c.phases) ||
-        !c.phases.every(
-          (p) => typeof p.from === 'string' && typeof p.to === 'string'
+        !Array.isArray(ph) ||
+        !ph.length ||
+        !ph.every(
+          (p) => typeof p?.from === 'string' && typeof p?.to === 'string'
         )
       ) {
         out.push('a cycle names each phase by its from and to events');
+      } else if (ph.some((p, i) => p.to !== ph[(i + 1) % ph.length].from)) {
+        // cycleInfo answers null otherwise (anatomy/utils/cycle.js).
+        out.push("a cycle phase ends on the next phase's from");
       }
       const r = t.rates;
       if (
@@ -159,6 +178,11 @@ export const RULES = {
         !(r.min <= r.default && r.default <= r.max && r.step > 0)
       ) {
         out.push('a cycle has rates { min, default, max, step }');
+      } else {
+        const n = (r.default - r.min) / r.step;
+        if (Math.abs(n - Math.round(n)) > 1e-9) {
+          out.push('a cycle rates.default sits on the step grid from min');
+        }
       }
       return out;
     }
@@ -171,6 +195,7 @@ export const RULES = {
       return ['layers is { available, defaults, hashKey }'];
     }
     const out = [];
+    const available = Array.isArray(l.available) ? l.available : [];
     if (
       !Array.isArray(l.available) ||
       !l.available.length ||
@@ -180,7 +205,7 @@ export const RULES = {
       out.push(`layers.available is a list from ${LAYER_IDS.join(', ')}`);
     }
     if (
-      !sameKeys(l.defaults, l.available ?? []) ||
+      !sameKeys(l.defaults, available) ||
       !Object.values(l.defaults).every((v) => typeof v === 'boolean')
     ) {
       out.push('layers.defaults is a boolean for each available layer');
@@ -302,7 +327,7 @@ const configs = await Promise.all(
 async function constantsOf(id) {
   const src = readFileSync(join(MOVEMENTS, id, 'movement.js'), 'utf8');
   const own = new Set();
-  for (const [, spec] of src.matchAll(/from '([^']+)'/g)) {
+  for (const spec of importsOf(src)) {
     const mod = await import(/* @vite-ignore */ join(MOVEMENTS, id, spec));
     for (const v of Object.values(mod)) {
       if (v && typeof v === 'object') own.add(v);
@@ -323,12 +348,7 @@ describe('the movement configs on disk', () => {
 
   it.each(ids)('%s imports only its own constants', (id) => {
     const src = readFileSync(join(MOVEMENTS, id, 'movement.js'), 'utf8');
-    const from = [...src.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    expect(from.length).toBeGreaterThan(0);
-    for (const f of from) {
-      expect(f.startsWith(`../../${id}/constants/`), f).toBe(true);
-    }
-    expect(src).not.toMatch(/\bimport\(/);
+    expect(foreignImports(id, src)).toEqual([]);
   });
 
   describe.each(configs)('%s', (_id, [config]) => {
@@ -435,12 +455,35 @@ const BROKEN = [
       ...SAMPLE,
       formCheck: { label: 'L', items: [{ id: 'x', sources: ['nope'] }] },
     },
-    'unresolved source nope in x',
+    'unresolved source nope in config.formCheck.items.0.sources',
   ],
   [
     'sources',
-    { ...SAMPLE, references: [{ id: 'a' }, { id: 'a' }] },
+    { ...SAMPLE, references: [{ id: 'ref1' }, { id: 'ref1' }] },
     'duplicate reference id',
+  ],
+  [
+    'sources',
+    { ...SAMPLE, references: [{ id: 'ref1' }, { citation: 'C' }] },
+    'references.1 has no id',
+  ],
+  [
+    'sources',
+    { ...SAMPLE, equipment: { erg: { flywheel: { reference: 'nope' } } } },
+    'unresolved reference nope in config.equipment.erg.flywheel.reference',
+  ],
+  [
+    'sources',
+    {
+      ...SAMPLE,
+      references: [{ id: 'ref1', ranges: [{ id: 'spm', reference: 'ref2' }] }],
+    },
+    'unresolved reference ref2 in config.references.0.ranges.0.reference',
+  ],
+  [
+    'sources',
+    { ...SAMPLE, metrics: [{ id: 'm', sources: ['ref1', 'gone'] }] },
+    'unresolved source gone in config.metrics.0.sources',
   ],
   [
     'timeline',
@@ -467,7 +510,7 @@ const BROKEN = [
     'timeline',
     {
       ...SAMPLE,
-      phases: [{ from: 'a', to: 'b' }],
+      phases: [{ from: 'a', to: 'a' }],
       timeline: {
         kind: 'cycle',
         rates: { min: 30, default: 24, max: 36, step: 4 },
@@ -476,12 +519,63 @@ const BROKEN = [
     'a cycle has rates { min, default, max, step }',
   ],
   [
+    'timeline',
+    {
+      ...SAMPLE,
+      phases: [],
+      timeline: {
+        kind: 'cycle',
+        rates: { min: 16, default: 24, max: 36, step: 4 },
+      },
+    },
+    'a cycle names each phase by its from and to events',
+  ],
+  [
+    'timeline',
+    {
+      ...SAMPLE,
+      phases: [
+        { from: 'catch', to: 'finish' },
+        { from: 'release', to: 'catch' },
+      ],
+      timeline: {
+        kind: 'cycle',
+        rates: { min: 16, default: 24, max: 36, step: 4 },
+      },
+    },
+    "a cycle phase ends on the next phase's from",
+  ],
+  [
+    'timeline',
+    {
+      ...SAMPLE,
+      phases: [{ from: 'catch', to: 'catch' }],
+      timeline: {
+        kind: 'cycle',
+        rates: { min: 16, default: 22, max: 36, step: 4 },
+      },
+    },
+    'a cycle rates.default sits on the step grid from min',
+  ],
+  [
     'layers',
     {
       ...SAMPLE,
       layers: { available: ['muscles'], defaults: { muscles: true } },
     },
     'layers is { available, defaults, hashKey }',
+  ],
+  [
+    'layers',
+    {
+      ...SAMPLE,
+      layers: {
+        available: 'muscles',
+        defaults: { muscles: true },
+        hashKey: 'hide',
+      },
+    },
+    'layers.available is a list from muscles, skeleton, skin, clothes',
   ],
   [
     'layers',
@@ -627,6 +721,44 @@ const BROKEN = [
     'stage light.shadowCamera holds six numbers',
   ],
 ];
+
+// [what the movement.js loads, the problem it must report]
+const BAD_IMPORTS = [
+  [
+    "import '../../utils/movementRoute.js';",
+    'imports ../../utils/movementRoute.js',
+  ],
+  ['import { useState } from "react";', 'imports react'],
+  [
+    "import * as R from '../../row/constants/x.js';",
+    'imports ../../row/constants/x.js',
+  ],
+  ["export { A } from '../../utils/a.js';", 'imports ../../utils/a.js'],
+  ["export * from '../../utils/b.js';", 'imports ../../utils/b.js'],
+  [
+    "import {\n  A,\n  B,\n} from '../../squat/utils/x.js';",
+    'imports ../../squat/utils/x.js',
+  ],
+  ["const m = import('../../squat/constants/a.js');", 'imports at run time'],
+  ['export const X = 1;', 'imports no constants'],
+];
+const OWN = "import { A } from '../../squat/constants/a.js';\n";
+
+describe('the import check', () => {
+  it('passes a config loading only its own constants', () => {
+    expect(
+      foreignImports(
+        'squat',
+        `${OWN}import "../../squat/constants/b.js";\nexport { C } from '../../squat/constants/c.js';`
+      )
+    ).toEqual([]);
+  });
+
+  it.each(BAD_IMPORTS)('catches %j', (line, problem) => {
+    const src = problem === 'imports no constants' ? line : `${OWN}${line}`;
+    expect(foreignImports('squat', src)).toContain(problem);
+  });
+});
 
 describe('a synthetic config', () => {
   it.each(Object.keys(RULES))('passes %s when complete', (rule) => {

@@ -26,7 +26,28 @@ const EMG_ACTIVATION = /EMG\s+activation|activation\s*\(?EMG/i;
 const MEASURED_ACTIVATION = /measured activation/i;
 const YEAR = /\b(19|20)\d\d\b/;
 
-// `ctx` is { manifest, docExists }.
+// Two rules have no subject in any config yet: the squat's share copy reaches
+// its config in 5c and its activation copy (note, basis, none, legend) in 5d.
+// Until then content.test.js holds their real checks. A rule whose subject is
+// missing fails, unless it is still listed here; the configs-on-disk test
+// below fails once a listed subject arrives, so the PR adding it must take the
+// rule off this list. TODO(#758 5c, 5d): empty this list.
+export const PENDING = new Map([
+  ['shareClaimsNothingMeasured', '5c'],
+  ['activationCopyHasNoYear', '5d'],
+]);
+const ACTIVATION_COPY = ['note', 'basis', 'none', 'legend'];
+export const SUBJECTS = {
+  shareClaimsNothingMeasured: (c) => Object.hasOwn(c, 'share'),
+  activationCopyHasNoYear: (c) =>
+    ACTIVATION_COPY.every((k) => Object.hasOwn(c.activation ?? {}, k)),
+};
+const noSubject = (rule, c, ctx) =>
+  SUBJECTS[rule](c) || ctx?.pending?.has(rule)
+    ? null
+    : [`${rule} has no subject in this config`];
+
+// `ctx` is { manifest, docExists, pending? }.
 export const RULES = {
   // The muscle card renders each role sentence beside "not EMG".
   rolesNeverCiteEmg(c, { manifest }) {
@@ -46,7 +67,9 @@ export const RULES = {
   },
 
   // The bands are the model's own steps: no copy implies a dated citation.
-  activationCopyHasNoYear(c) {
+  activationCopyHasNoYear(c, ctx) {
+    const missing = noSubject('activationCopyHasNoYear', c, ctx);
+    if (missing) return missing;
     return strings(c.activation, 'activation')
       .filter(([, s]) => YEAR.test(s))
       .map(([p]) => `a year in the activation copy: ${p}`);
@@ -77,7 +100,9 @@ export const RULES = {
   },
 
   // A share link opens the modelled tool: its copy claims nothing measured.
-  shareClaimsNothingMeasured(c) {
+  shareClaimsNothingMeasured(c, ctx) {
+    const missing = noSubject('shareClaimsNothingMeasured', c, ctx);
+    if (missing) return missing;
     return strings(c.share, 'share')
       .filter(([, s]) => /measur|record/i.test(s))
       .map(([p]) => `share copy claims a measurement: ${p}`);
@@ -111,7 +136,7 @@ const configs = await Promise.all(
         'utf8'
       )
     );
-    return [id, config, { manifest, docExists }];
+    return [id, config, { manifest, docExists, pending: PENDING }];
   })
 );
 
@@ -128,6 +153,13 @@ describe('the prose of every movement config', () => {
     it.each(Object.keys(RULES))('passes %s', (rule) => {
       expect(RULES[rule](config, ctx)).toEqual([]);
     });
+
+    it.each([...PENDING])(
+      'still lacks the subject of %s (due in %s; take it off PENDING when it lands)',
+      (rule) => {
+        expect(SUBJECTS[rule](config)).toBe(false);
+      }
+    );
   });
 });
 
@@ -137,6 +169,9 @@ const SAMPLE = {
   activation: {
     bands: [{ id: 'low', name: 'Low', max: 1 }],
     note: 'Indicative estimate, not EMG.',
+    basis: 'From the model, not a lab.',
+    none: 'No muscle is working hard here.',
+    legend: 'Low to high, modelled.',
   },
   share: { button: 'Copy link', copied: 'Link copied.' },
   method: { modelled: ['Activation is estimated, not measured.'] },
@@ -165,6 +200,12 @@ const withRole = (i, role) => ({
     },
   },
 });
+
+const without = (o, k) => {
+  const c = { ...o };
+  delete c[k];
+  return c;
+};
 
 // [rule, config, ctx, the problem it must report]
 const BROKEN = [
@@ -254,6 +295,21 @@ const BROKEN = [
     },
     CTX,
     'share copy claims a measurement: share.copied',
+  ],
+  [
+    'activationCopyHasNoYear',
+    {
+      ...SAMPLE,
+      activation: { bands: SAMPLE.activation.bands, note: 'Estimate.' },
+    },
+    CTX,
+    'activationCopyHasNoYear has no subject in this config',
+  ],
+  [
+    'shareClaimsNothingMeasured',
+    without(SAMPLE, 'share'),
+    CTX,
+    'shareClaimsNothingMeasured has no subject in this config',
   ],
   [
     'referencesDocExists',

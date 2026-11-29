@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { SQUAT_MOVEMENT } from '../movement.js';
+import { foreignImports } from '../../__tests__/importsOf.js';
+import { LAYER_IDS } from '../../../squat/utils/squatHash.js';
 import {
   PAGE_DESCRIPTION,
   PAGE_TITLE,
@@ -91,10 +93,20 @@ describe('SQUAT_MOVEMENT', () => {
   });
 
   it('imports nothing but the squat constants (no React, no logic)', () => {
-    const from = [...SOURCE.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    expect(from.length).toBeGreaterThan(0);
-    for (const f of from) expect(f).toMatch(/^\.\.\/\.\.\/squat\/constants\//);
-    expect(SOURCE).not.toMatch(/\bimport\(/);
+    expect(foreignImports('squat', SOURCE)).toEqual([]);
+  });
+
+  // Until 5b and 5d the squat names its layers in three places: this config,
+  // the share link's ids and the page's switches. They stay in step.
+  it('lists the same layers as the share link and the switches', () => {
+    expect(SQUAT_LAYERS.available).toEqual(LAYER_IDS);
+    const switches = readFileSync(
+      join(process.cwd(), 'src/squat/components/ViewOptions.jsx'),
+      'utf8'
+    ).match(/const LAYERS = \[([\s\S]*?)\];/)[1];
+    expect([...switches.matchAll(/\['([a-z]+)',/g)].map((m) => m[1])).toEqual(
+      SQUAT_LAYERS.available
+    );
   });
 
   // Identity, not equality: the config re-exports the constants modules; it

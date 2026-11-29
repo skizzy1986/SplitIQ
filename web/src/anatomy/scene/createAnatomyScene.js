@@ -391,10 +391,7 @@ export function createAnatomyScene({
       fill.intensity = lt.fill.intensity * LIGHT_UNIT;
       boneMat.color.setRGB(...p.bone);
       for (const part of parts) part.paint(p);
-      for (const layer in plain) {
-        if (!p[layer]) throw new Error(`The palette has no "${layer}" colour.`);
-        plain[layer].color.setRGB(...p[layer]);
-      }
+      for (const layer in plain) plain[layer].color.setRGB(...p[layer]);
       groundMat.color.setRGB(...p.shadow);
       groundMat.opacity = style0.shadowOpacity;
     }
@@ -415,6 +412,11 @@ export function createAnatomyScene({
     }
 
     function applyPalette(p, style0) {
+      // Before anything is repainted: a refused palette leaves the scene as
+      // it was, and at build the refusal tears the scene down.
+      for (const layer in plain) {
+        if (!p[layer]) throw new Error(`The palette has no "${layer}" colour.`);
+      }
       pal = p;
       st = style0;
       applyLights(p, style0);

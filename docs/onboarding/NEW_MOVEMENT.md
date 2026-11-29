@@ -74,7 +74,9 @@ built and coloured in cannot drift apart. The scene draws each set in its layer:
   the same name (`bodyPalette` in `anatomy/utils/sceneColours.js` reads the `scene*`
   tokens). The groups and material for these layers exist only when a set declares
   the layer, and a palette without the colour is refused:
-  `The palette has no "<layer>" colour.`
+  `The palette has no "<layer>" colour.` The `skin` and `clothes` groups are created,
+  after the skeleton and muscle groups, in the order those layers first appear in the
+  set list.
 
 A mirrored set is drawn on the right and again in the mirrored left group; a midline
 set once. A rigid set rides its frame; a deforming set draws the buffer the poser

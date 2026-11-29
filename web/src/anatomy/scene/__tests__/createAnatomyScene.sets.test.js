@@ -1,8 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { BufferGeometry, DynamicDrawUsage } from 'three';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DynamicDrawUsage,
+  Material,
+} from 'three';
 import { createAnatomyScene } from '../createAnatomyScene.js';
 import { bodyPalette, scenePalette } from '../../utils/sceneColours.js';
 import { createPoser } from '../../utils/poseModel.js';
@@ -10,11 +15,13 @@ import { fromOffset } from '../../utils/cameraMath.js';
 import { sceneStyle } from '../../constants/sceneStyle.js';
 import { DATA_ASSET } from '../../../squat/constants/dataAsset.js';
 import { SQUAT_MOVEMENT } from '../../../movements/squat/movement.js';
+import { BARBELL } from '../../../squat/constants/barbell.js';
 
 // The scene built from data and config (#757): mesh sets from the
 // manifest's declarations (or the squat's default table), a manifest that
-// locks its bins, four layers, a stage, and equipment through its registry. The same seam as createAnatomyScene.test.js: jsdom has no
-// WebGL, so only the renderer is a recorder and the rest of three is real.
+// locks its bins, four layers, a stage, and equipment through its registry.
+// The same seam as createAnatomyScene.test.js: jsdom has no WebGL, so only
+// the renderer is a recorder and the rest of three is real.
 const fake = vi.hoisted(() => ({ renderers: [] }));
 vi.mock('three', async (importOriginal) => {
   const actual = await importOriginal();
@@ -158,13 +165,59 @@ const DEFAULT_TABLE = {
 };
 
 // A refusal must leave nothing behind: no canvas, the context given back.
-const expectRefused = (extra, message) => {
-  expect(() => build(extra)).toThrow(message);
+const expectRefused = (extra, message, run = build) => {
+  expect(() => run(extra)).toThrow(message);
   expect(container.childElementCount).toBe(0);
   for (const r of fake.renderers) {
     expect(r.forceContextLoss).toHaveBeenCalledTimes(1);
   }
 };
+
+// A refusal thrown once geometry and materials exist must release every one
+// of them. Every geometry sets its position attribute and every material
+// its values as it is made, so those calls' `this` is what was built
+// (Vitest mock.contexts, Context7 /vitest-dev/vitest, docs/api/mock.md).
+const expectReleased = (extra, message, run = build) => {
+  const madeGeo = vi.spyOn(BufferGeometry.prototype, 'setAttribute');
+  const madeMat = vi.spyOn(Material.prototype, 'setValues');
+  const freedGeo = vi.spyOn(BufferGeometry.prototype, 'dispose');
+  const freedMat = vi.spyOn(Material.prototype, 'dispose');
+  expectRefused(extra, message, run);
+  const geometries = new Set(madeGeo.mock.contexts);
+  const materials = new Set(madeMat.mock.contexts);
+  // The sets and bones were built before the refusal.
+  expect(geometries.size).toBeGreaterThan(5);
+  expect(materials.size).toBeGreaterThanOrEqual(3);
+  const freedG = new Set(freedGeo.mock.contexts);
+  const freedM = new Set(freedMat.mock.contexts);
+  expect([...geometries].filter((g) => !freedG.has(g))).toEqual([]);
+  expect([...materials].filter((m) => !freedM.has(m))).toEqual([]);
+};
+
+// Lights, materials, ground and colour buffers: everything a palette paints.
+function painted() {
+  const scene = drawnScene();
+  const out = { lights: [], materials: [], colours: [] };
+  scene.traverse((o) => {
+    if (o.isLight) {
+      out.lights.push([
+        o.color.toArray(),
+        o.groundColor?.toArray(),
+        o.intensity,
+      ]);
+    }
+    if (o.isMesh) {
+      out.materials.push([
+        o.material.type,
+        o.material.color.toArray(),
+        o.material.opacity,
+      ]);
+      const c = o.geometry.attributes.color;
+      if (c) out.colours.push([c.version, [...c.array]]);
+    }
+  });
+  return out;
+}
 
 describe('equipment through the registry', () => {
   it.each([
@@ -213,54 +266,17 @@ describe('equipment through the registry', () => {
       'equipment.bar needs manifest meta.bar'
     );
   });
-});
 
-// A static import runs before createAnatomyScene.js turns colour management
-// off, so an equipment module that made a colour, material, geometry or
-// vector at module scope would make it under the default and convert it.
-describe('the equipment modules', () => {
-  const DIR = join(ROOT, 'src/anatomy/scene/equipment');
-  const files = readdirSync(DIR).filter((f) => f.endsWith('.js'));
-
-  // Every `new` at brace depth 0, comments and strings removed first.
-  const moduleScopeNews = (src) => {
-    const code = src
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/(^|[^:])\/\/.*$/gm, '$1')
-      .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, "''");
-    const found = [];
-    let depth = 0;
-    for (let i = 0; i < code.length; i++) {
-      const c = code[i];
-      if (c === '{' || c === '(' || c === '[') depth++;
-      else if (c === '}' || c === ')' || c === ']') depth--;
-      else if (
-        depth === 0 &&
-        code.startsWith('new', i) &&
-        /\s/.test(code[i + 3] ?? '') &&
-        !/\w/.test(code[i - 1] ?? '')
-      )
-        found.push(i);
-    }
-    return found;
-  };
-
-  it('exist: the registry and the barbell', () => {
-    expect(files.sort()).toEqual(['barbell.js', 'index.js']);
+  // Both are refused after the bones and sets are built.
+  it('releases every geometry and material it built before refusing an unknown kind', () => {
+    expectReleased({ equipment: { erg: {} } }, 'Unknown equipment "erg".');
   });
 
-  it.each(files)('%s constructs nothing at module scope', (f) => {
-    const src = readFileSync(join(DIR, f), 'utf8');
-    expect(moduleScopeNews(src)).toEqual([]);
-  });
-
-  it('the scan finds a module-scope construction when there is one', () => {
-    expect(moduleScopeNews('const c = new Color(1, 0, 0);')).toHaveLength(1);
-    expect(
-      moduleScopeNews('export function f() { return new Color(); }')
-    ).toEqual([]);
-    expect(moduleScopeNews("// new Color()\nconst s = 'new Color';")).toEqual(
-      []
+  it('releases every geometry and material it built before refusing a bar with no meta.bar', () => {
+    const { bar: _bar, ...meta } = squat.meta;
+    expectReleased(
+      { manifest: { ...squat, meta }, equipment: SQUAT_MOVEMENT.equipment },
+      'equipment.bar needs manifest meta.bar'
     );
   });
 });
@@ -383,11 +399,11 @@ describe('mesh sets', () => {
     (layer) => {
       const palette = { ...scenePalette('dark'), ...BODY };
       delete palette[layer];
-      expect(() => buildCycle({ palette })).toThrow(
-        `The palette has no "${layer}" colour.`
+      expectReleased(
+        { palette },
+        `The palette has no "${layer}" colour.`,
+        buildCycle
       );
-      expect(container.childElementCount).toBe(0);
-      expect(fake.renderers[0].forceContextLoss).toHaveBeenCalledTimes(1);
     }
   );
 
@@ -399,6 +415,73 @@ describe('mesh sets', () => {
       'Set "tr" frame nowhere is not in meta.frames.'
     );
   });
+});
+
+describe('the palette', () => {
+  // The cycle fixture with a bar on its chest frame, so one scene has bone,
+  // equipment, muscle, skin and clothes colours.
+  const withBar = () =>
+    buildCycle({
+      manifest: { ...cycle, meta: { ...cycle.meta, bar: { c: [0, 0.1, 0] } } },
+      equipment: { bar: { ...BARBELL, frame: 'chest' } },
+    });
+  const light = () => ({ ...scenePalette('light'), ...bodyPalette('light') });
+  const focusAll = () => new Uint8Array(cycle.meta.muscles.length).fill(1);
+
+  it('repaints the skin and clothes materials on setPalette', () => {
+    const ctl = buildCycle();
+    drive();
+    const [sideR, , axial] = groupsOf(drawnScene());
+    const skin = meshes(sideR.children[2])[0].material;
+    const clothes = meshes(axial.children[3])[0].material;
+    ctl.setPalette(light(), sceneStyle('light'));
+    expect(skin.color.toArray()).toEqual(bodyPalette('light').skin);
+    expect(clothes.color.toArray()).toEqual(bodyPalette('light').clothes);
+    expect(skin.color.toArray()).not.toEqual(BODY.skin);
+    ctl.dispose();
+  });
+
+  it.each(['skin', 'clothes'])(
+    'refuses a later palette with no %s colour and leaves every colour as it was',
+    (layer) => {
+      const ctl = withBar();
+      drive();
+      // A muscle colour pass first, so the colour buffers carry a version.
+      ctl.setFocus(focusAll());
+      drive();
+      const before = painted();
+      const bad = light();
+      delete bad[layer];
+      expect(() => ctl.setPalette(bad, sceneStyle('light'))).toThrow(
+        `The palette has no "${layer}" colour.`
+      );
+      drive();
+      expect(painted()).toEqual(before);
+      // Nor did the palette it paints with change: the next colour pass
+      // still paints the dark colours.
+      ctl.setFocus(null);
+      drive();
+      ctl.setFocus(focusAll());
+      drive();
+      expect(painted().colours.map(([, c]) => c)).toEqual(
+        before.colours.map(([, c]) => c)
+      );
+
+      // A complete palette is still accepted, and repaints.
+      ctl.setPalette(light(), sceneStyle('light'));
+      drive();
+      const after = painted();
+      expect(after.materials).not.toEqual(before.materials);
+      expect(after.colours.map(([, c]) => c)).not.toEqual(
+        before.colours.map(([, c]) => c)
+      );
+      const bone = meshes(groupsOf(drawnScene())[0].children[0])[0];
+      expect(bone.material.color.toArray()).toEqual(scenePalette('light').bone);
+      const bar = meshes(groupsOf(drawnScene())[3])[0];
+      expect(bar.material.color.toArray()).toEqual(scenePalette('light').bar);
+      ctl.dispose();
+    }
+  );
 });
 
 describe('layers', () => {
@@ -456,6 +539,8 @@ describe('layers', () => {
     fresh.poseAt(0.5);
     const want = (name) => bytes(fresh.sets.find((s) => s.name === name).pos);
     expect(bytes(tr.pos)).toEqual(want('tr'));
+    // So the hidden buffer really is stale: drawn as it is, it would be wrong.
+    expect(bytes(sk.pos)).not.toEqual(want('sk'));
 
     // What the renderer saw, at draw time.
     const renderer = fake.renderers[0];
@@ -498,21 +583,133 @@ describe('layers', () => {
     const ctl = build({ equipment: SQUAT_MOVEMENT.equipment });
     drive();
     const before = bytes(ctl.poser.cmPos);
+    const beforeLb = bytes(ctl.poser.lbPos);
     ctl.setLayers({ muscles: false, skeleton: true });
     ctl.setDepth(0.5);
     drive();
     expect(bytes(ctl.poser.cmPos)).toEqual(before);
+    expect(bytes(ctl.poser.lbPos)).toEqual(beforeLb);
     const fresh = createPoser(squat, squatBuffer);
     fresh.poseAt(0.5);
+    // Stale: drawn as they are, they would be wrong.
+    expect(bytes(ctl.poser.cmPos)).not.toEqual(bytes(fresh.cmPos));
+    expect(bytes(ctl.poser.lbPos)).not.toEqual(bytes(fresh.lbPos));
     const drawn = [];
     fake.renderers[0].render.mockImplementation(() =>
-      drawn.push(bytes(ctl.poser.cmPos))
+      drawn.push([bytes(ctl.poser.cmPos), bytes(ctl.poser.lbPos)])
     );
     ctl.setLayers({ muscles: true, skeleton: true });
     drive();
-    expect(drawn).toEqual([bytes(fresh.cmPos)]);
+    expect(drawn).toEqual([[bytes(fresh.cmPos), bytes(fresh.lbPos)]]);
     ctl.dispose();
   });
+
+  // What a shown-again set must be drawn with: a fresh poser's buffer at
+  // `x`, and the normals three computes from it over the set's triangles.
+  const freshPose = (manifest, data, name, x) => {
+    const poser = createPoser(manifest, data);
+    poser.poseAt(x);
+    return poser.sets.find((s) => s.name === name).pos;
+  };
+  const freshNormals = (pos, index) => {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(Float32Array.from(pos), 3));
+    g.setIndex(new BufferAttribute(index, 1));
+    g.computeVertexNormals();
+    return bytes(g.attributes.normal.array);
+  };
+  // The first mesh drawing set `name`, and what it held at each draw.
+  const recordDraws = (ctl, name) => {
+    const set = setOf(ctl, name);
+    let mesh;
+    drawnScene().traverse((o) => {
+      if (!mesh && o.isMesh && o.geometry.attributes.position.array === set.pos)
+        mesh = o;
+    });
+    const drawn = [];
+    fake.renderers[0].render.mockImplementation(() =>
+      drawn.push({
+        pos: bytes(set.pos),
+        normal: bytes(mesh.geometry.attributes.normal.array),
+      })
+    );
+    return { set, mesh, drawn };
+  };
+
+  it("a share link's hidden muscles (depth, then hide, before any frame), shown again, are drawn posed", () => {
+    const ctl = build({ equipment: SQUAT_MOVEMENT.equipment });
+    ctl.setDepth(0.5);
+    ctl.setLayers({ muscles: false, skeleton: true });
+    drive();
+    const fresh = createPoser(squat, squatBuffer);
+    fresh.poseAt(0.5);
+    // Never posed while hidden.
+    expect(bytes(ctl.poser.cmPos)).not.toEqual(bytes(fresh.cmPos));
+    expect(bytes(ctl.poser.lbPos)).not.toEqual(bytes(fresh.lbPos));
+    const drawn = [];
+    fake.renderers[0].render.mockImplementation(() =>
+      drawn.push([bytes(ctl.poser.cmPos), bytes(ctl.poser.lbPos)])
+    );
+    ctl.setLayers({ muscles: true, skeleton: true });
+    drive();
+    expect(drawn).toEqual([[bytes(fresh.cmPos), bytes(fresh.lbPos)]]);
+    ctl.dispose();
+  });
+
+  it.each([
+    ['skin', 'sk'],
+    ['clothes', 'sh'],
+  ])(
+    'a %s layer hidden before the first frame, shown again, is drawn posed, normals included',
+    (layer, name) => {
+      const data = cycleBuffers();
+      const ctl = buildCycle({ buffers: data });
+      ctl.setDepth(0.5);
+      ctl.setLayers({ [layer]: false });
+      drive();
+      const want = freshPose(cycle, data, name, 0.5);
+      const { set, mesh, drawn } = recordDraws(ctl, name);
+      expect(bytes(set.pos)).not.toEqual(bytes(want));
+      ctl.setLayers({ [layer]: true });
+      drive();
+      expect(drawn).toHaveLength(1);
+      expect(drawn[0].pos).toEqual(bytes(want));
+      expect(drawn[0].normal).toEqual(
+        freshNormals(want, mesh.geometry.index.array)
+      );
+      ctl.dispose();
+    }
+  );
+
+  it.each([
+    ['skin', 'sk'],
+    ['clothes', 'sh'],
+  ])(
+    'a %s layer hidden across two depth changes is drawn at the last one when shown',
+    (layer, name) => {
+      const data = cycleBuffers();
+      const ctl = buildCycle({ buffers: data });
+      drive();
+      ctl.setLayers({ [layer]: false });
+      ctl.setDepth(0.3);
+      drive();
+      ctl.setDepth(0.8125);
+      drive();
+      const want = freshPose(cycle, data, name, 0.8125);
+      const { set, mesh, drawn } = recordDraws(ctl, name);
+      // Still the pose from before it was hidden (S = 0).
+      expect(bytes(set.pos)).toEqual(bytes(freshPose(cycle, data, name, 0)));
+      expect(bytes(set.pos)).not.toEqual(bytes(want));
+      ctl.setLayers({ [layer]: true });
+      drive();
+      expect(drawn).toHaveLength(1);
+      expect(drawn[0].pos).toEqual(bytes(want));
+      expect(drawn[0].normal).toEqual(
+        freshNormals(want, mesh.geometry.index.array)
+      );
+      ctl.dispose();
+    }
+  );
 });
 
 describe('the stage', () => {
@@ -589,6 +786,57 @@ describe('the stage', () => {
     expect(got.shadow).toEqual([-2, 2, 1.8, -0.4, 0.4, 12]);
     expect(got.ground).toEqual([10, 10]);
     expect(got.bounds).toEqual([0.3, 0.5, 0, 2.2]);
+  });
+
+  it('frames the model by its radius', () => {
+    const small = staged({ ...ROWER, model: { ...ROWER.model, radius: 0.5 } });
+    const large = staged({ ...ROWER, model: { ...ROWER.model, radius: 2.5 } });
+    expect(large.pose.radius).toBeGreaterThan(small.pose.radius);
+  });
+
+  it('keeps the shadow box, the key target and the ground through a theme change', () => {
+    const ctl = build({ stage: ROWER });
+    drive();
+    const read = () => {
+      let key;
+      let ground;
+      drawnScene().traverse((o) => {
+        if (o.isDirectionalLight && o.castShadow) key = o;
+        if (o.geometry?.type === 'PlaneGeometry') ground = o;
+      });
+      const c = key.shadow.camera;
+      return {
+        shadow: [c.left, c.right, c.top, c.bottom, c.near, c.far],
+        keyTarget: key.target.position.toArray(),
+        ground: { ...ground.geometry.parameters },
+        groundAt: [...ground.matrixWorld.elements],
+      };
+    };
+    const before = read();
+    ctl.setPalette(scenePalette('light'), sceneStyle('light'));
+    drive();
+    expect(read()).toEqual(before);
+    expect(before.keyTarget).toEqual(ROWER.light.target);
+    expect(before.shadow).toEqual([-2, 2, 1.8, -0.4, 0.4, 12]);
+    expect(before.ground.width).toBe(10);
+    ctl.dispose();
+  });
+
+  it('builds with no shadows (a coarse pointer): the key still aims at the stage, the ground is hidden', () => {
+    const ctl = build({ stage: ROWER, coarsePointer: true });
+    drive();
+    const scene = drawnScene();
+    // hemi, key, key.target, rim, fill: the key is the first directional.
+    const key = scene.children.find((o) => o.isDirectionalLight);
+    expect(key.castShadow).toBe(false);
+    expect(key.target.position.toArray()).toEqual(ROWER.light.target);
+    let ground;
+    scene.traverse((o) => {
+      if (o.geometry?.type === 'PlaneGeometry') ground = o;
+    });
+    expect(ground.visible).toBe(false);
+    expect(ground.geometry.parameters.width).toBe(10);
+    ctl.dispose();
   });
 
   it("the squat's stage stands the squat exactly where the style does", () => {

@@ -16,10 +16,27 @@ function sourceFiles(dir) {
   });
 }
 
-// Static, dynamic and side-effect imports, and Vite's import.meta.glob (its
-// first pattern, with any leading `!`), which ESLint's import rules never see.
-const SPECIFIER =
-  /(?:\bfrom|\bimport(?:\.meta\.glob)?)\s*\(?\s*\[?\s*['"]!?([^'"]+)['"]/g;
+// Static, dynamic and side-effect imports, quoted or in a template literal,
+// and every pattern of Vite's import.meta.glob (one string or an array, any
+// leading `!`), which ESLint's import rules never see. Known gap: an asset or
+// worker URL, `new URL('…', import.meta.url)`, is not read.
+const IMPORT =
+  /(?:\bfrom|\bimport(?:\.meta\.glob)?)\s*\(?\s*(\[[^\]]*\]|(['"`])[^'"`]*\2)/g;
+const QUOTED = /(['"`])!?([^'"`]+)\1/g;
+const specifiers = (src) =>
+  [...src.matchAll(IMPORT)].flatMap(([, arg]) =>
+    [...arg.matchAll(QUOTED)].map(([, , spec]) => spec)
+  );
+
+// Where a specifier lands: relative to its file, or, for Vite's root-absolute
+// form ('/src/squat/…'), relative to the project root. Anything else (a
+// package or an alias) is not a path into src/ and is skipped.
+const ROOT = process.cwd();
+const target = (file, spec) => {
+  if (spec.startsWith('.')) return resolve(dirname(file), spec);
+  if (spec.startsWith('/')) return join(ROOT, spec);
+  return null;
+};
 
 const relativeToSrc = (target) => relative(SRC, target).split(sep).join('/');
 
@@ -34,16 +51,14 @@ const forbidden = (target) => {
   );
 };
 
-// Every relative import in `files` that resolves somewhere `isBad` refuses.
+// Every relative or root-absolute import in `files` that resolves somewhere
+// `isBad` refuses.
 function badImports(files, isBad) {
   const bad = [];
   for (const file of files) {
-    const src = readFileSync(file, 'utf8');
-    for (const [, spec] of src.matchAll(SPECIFIER)) {
-      if (!spec.startsWith('.')) continue;
-      if (isBad(resolve(dirname(file), spec))) {
-        bad.push(`${relative(SRC, file)} → ${spec}`);
-      }
+    for (const spec of specifiers(readFileSync(file, 'utf8'))) {
+      const to = target(file, spec);
+      if (to && isBad(to)) bad.push(`${relative(SRC, file)} → ${spec}`);
     }
   }
   return bad;
@@ -129,9 +144,8 @@ describe('src/tool layering', () => {
   });
 
   it('reads static, dynamic and import.meta.glob specifiers alike', () => {
-    const specs = (src) => [...src.matchAll(SPECIFIER)].map(([, s]) => s);
     expect(
-      specs(
+      specifiers(
         [
           "import { a } from '../squat/a.js';",
           "import '../row/b.js';",
@@ -139,6 +153,10 @@ describe('src/tool layering', () => {
           "const d = import.meta.glob('../squat/*.js');",
           "const e = import.meta.glob(['!../row/**', './x.js'], { eager: true });",
           "export * from '../utils/movementRoute.js';",
+          'const f = (n) => import(`../squat/utils/${n}.js`);',
+          "const g = import.meta.glob(['./a.js', '../squat/*.js']);",
+          "const h = import('/src/squat/utils/squatHash.js');",
+          "const i = import.meta.glob('/src/squat/constants/*.js');",
         ].join('\n')
       )
     ).toEqual([
@@ -147,8 +165,33 @@ describe('src/tool layering', () => {
       '../movements/c.js',
       '../squat/*.js',
       '../row/**',
+      './x.js',
       '../utils/movementRoute.js',
+      '../squat/utils/${n}.js',
+      './a.js',
+      '../squat/*.js',
+      '/src/squat/utils/squatHash.js',
+      '/src/squat/constants/*.js',
     ]);
+  });
+
+  it('flags a template-literal import(), any glob pattern and the root-absolute form', () => {
+    const file = join(SRC, 'tool/utils/x.js');
+    const flagged = (line) =>
+      specifiers(line).some((spec) => {
+        const to = target(file, spec);
+        return to !== null && intoMovement(to);
+      });
+    expect(flagged('import(`../../squat/utils/${n}.js`);')).toBe(true);
+    expect(flagged("import.meta.glob(['./a.js', '../../squat/*.js']);")).toBe(
+      true
+    );
+    expect(flagged("import('/src/squat/utils/squatHash.js');")).toBe(true);
+    expect(flagged("import.meta.glob('/src/squat/constants/*.js');")).toBe(
+      true
+    );
+    expect(flagged("import('/src/anatomy/utils/cameraPose.js');")).toBe(false);
+    expect(flagged("import { useState } from 'react';")).toBe(false);
   });
 });
 

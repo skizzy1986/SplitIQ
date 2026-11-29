@@ -72,6 +72,15 @@ describe('createHashGrammar: the squat instance', () => {
   });
 });
 
+describe('createHashGrammar: what an instance returns', () => {
+  it('returns its four functions only (D4 as amended at #884)', () => {
+    expect(Object.keys(ROWISH).sort()).toEqual(
+      ['format', 'parse', 'shareState', 'shareUrl'].sort()
+    );
+    for (const fn of Object.values(ROWISH)) expect(typeof fn).toBe('function');
+  });
+});
+
 describe('createHashGrammar: extras and show (made-up row-like grammar)', () => {
   const EMPTY = {
     guide: null,

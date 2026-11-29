@@ -9,29 +9,35 @@ import { SQUAT_LAYERS } from '../constants/layers.js';
 // Path /squat, no extra keys, and `hide` for the layers that are off, so the
 // write order is exactly R11's: guide, t, tab, m, paused, cam, hide, heat.
 // The first five keys keep the order R8 wrote them in, so every link sent
-// before R11 is byte-identical. The exports keep their pre-#758 names.
-const SQUAT_HASH = createHashGrammar({
-  path: '/squat',
-  guidePanes: ['phases', 'metrics', 'measured', 'method', 'sources'],
-  tabs: ['angles', 'moments', 'force', 'act', 'len'],
-  layers: {
-    ids: SQUAT_LAYERS.available,
-    hashKey: SQUAT_LAYERS.hashKey,
-    defaults: SQUAT_LAYERS.defaults,
-  },
-});
+// before R11 is byte-identical. The exports keep their pre-#758 names: the
+// grammar's four functions, this file's panes, tabs and layer ids, and the
+// shell's constants and camera functions re-exported.
+export const GUIDE_PANE_IDS = [
+  'phases',
+  'metrics',
+  'measured',
+  'method',
+  'sources',
+];
+export const GRAPH_TAB_IDS = ['angles', 'moments', 'force', 'act', 'len'];
+export const LAYER_IDS = SQUAT_LAYERS.available;
+
+export {
+  CAM_LIMITS,
+  camToPose,
+  MUSCLE_SLUG_RE,
+  poseToCam,
+  T_MAX,
+} from '../../tool/utils/hashGrammar.js';
 
 export const {
   parse: parseSquatHash,
   format: formatSquatHash,
   shareState,
   shareUrl,
-  camToPose,
-  poseToCam,
-  LAYER_IDS,
-  GUIDE_PANE_IDS,
-  GRAPH_TAB_IDS,
-  MUSCLE_SLUG_RE,
-  T_MAX,
-  CAM_LIMITS,
-} = SQUAT_HASH;
+} = createHashGrammar({
+  path: '/squat',
+  guidePanes: GUIDE_PANE_IDS,
+  tabs: GRAPH_TAB_IDS,
+  layers: { ...SQUAT_LAYERS, ids: LAYER_IDS },
+});

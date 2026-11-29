@@ -73,7 +73,9 @@ export function createHashGrammar({
     return out.length ? out : null;
   };
 
-  const extra = (x, v) => (v == null ? null : (x.parse(String(v)) ?? null));
+  // An extra's `parse` returns null or undefined for no value; both read as
+  // absent wherever the value is tested (`!= null`).
+  const extra = (x, v) => (v == null ? null : x.parse(String(v)));
 
   const empty = () => {
     const out = { guide: null, t: null };
@@ -189,18 +191,8 @@ export function createHashGrammar({
   /** Origin plus the path plus the hash: any query string is dropped. */
   const shareUrl = (origin, state) => `${origin}${path}${format(state)}`;
 
-  return {
-    parse,
-    format,
-    shareState,
-    shareUrl,
-    camToPose,
-    poseToCam,
-    GUIDE_PANE_IDS: guidePanes,
-    GRAPH_TAB_IDS: tabs,
-    LAYER_IDS: ids,
-    MUSCLE_SLUG_RE,
-    T_MAX,
-    CAM_LIMITS,
-  };
+  // The four functions only (D4 as amended at #884): the constants and the
+  // camera functions are this module's own exports, and the panes, tabs and
+  // layer ids are the caller's own inputs.
+  return { parse, format, shareState, shareUrl };
 }

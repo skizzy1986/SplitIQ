@@ -250,13 +250,16 @@ const MAX_PRECACHE_FILE_BYTES = 2 * 1024 * 1024;
 // it lazily, so Overview is named as a boot key). Rule: the measured figure
 // plus about 2 KB, to the nearest whole KB.
 //
-// Measured on this PR's CI-style build, rebased onto main f0cdf5c (#853;
-// no .env; placeholder VITE_SENTRY_DSN): desktop 324,180 B (316.58 KB),
-// phone 384,257 B (375.25 KB). Budgets stay 317 and 376, the figures from
-// Gate 2: 428 B and 767 B spare. Re-measure if a later merge moves the
-// graphs.
-const MAX_DESKTOP_FIRST_GZIP_KB = 317;
-const MAX_PHONE_FIRST_GZIP_KB = 376;
+// Measured on this PR's CI-style build, rebased onto main 823c9f3 (#855;
+// no .env; placeholder VITE_SENTRY_DSN): desktop 324,859 B (317.25 KB),
+// phone 385,002 B (375.98 KB). Gate 2 budgets were 317 and 376; desktop
+// is 251 B over 317, phone has 22 B spare under 376.
+//
+// Raised 317 -> 318 / 376 -> 377 KB on 29 Nov 2026, approved by Scott, to
+// fit #855 (#467) dashboard boot move; #857 phone lazy-load expected to
+// reclaim more. Spare on this build: desktop 773 B, phone 1,046 B.
+const MAX_DESKTOP_FIRST_GZIP_KB = 318;
+const MAX_PHONE_FIRST_GZIP_KB = 377;
 
 // main.jsx renders RouteRoot, which lazy-loads the dashboard or one tool.
 const DASHBOARD_BOOT = 'src/AuthGate.jsx';

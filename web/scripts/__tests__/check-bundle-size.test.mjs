@@ -224,8 +224,8 @@ describe('check-bundle-size.mjs on a fixture build', () => {
     expect(files(json.phoneFirstAssets)).toEqual(
       sorted([MAIN, CSS, AUTH, TOKENS, MOBILE])
     );
-    expect(json.desktopFirstBudgetKb).toBe(317);
-    expect(json.phoneFirstBudgetKb).toBe(376);
+    expect(json.desktopFirstBudgetKb).toBe(318);
+    expect(json.phoneFirstBudgetKb).toBe(377);
     expect(json.budgetKb).toBe(475);
     expect(json.dashEsBudgetKb).toBe(16.1);
     expect(files(json.assets)).toEqual(
@@ -320,28 +320,28 @@ describe('check-bundle-size.mjs on a fixture build', () => {
 
   it('fails when the phone first-load graph is over its budget, and names it', () => {
     const fx = fixture();
-    const over = (376 + 1) * 1024;
+    const over = (377 + 1) * 1024;
     fx.files[MOBILE] = incompressible(over);
     expect(gzipSync(fx.files[MOBILE]).length).toBeGreaterThan(over);
     const { status, stderr, json } = size(fx);
     expect(status).toBe(1);
-    expect(stderr).toMatch(/✖ Phone first load is [\d.]+ KB over the 376 KB/);
+    expect(stderr).toMatch(/✖ Phone first load is [\d.]+ KB over the 377 KB/);
     expect(stderr).toContain('hard first-load budget');
     expect(stderr).not.toContain('✖ Desktop first load');
-    expect(json.phoneFirst).toBeGreaterThan(376 * 1024);
+    expect(json.phoneFirst).toBeGreaterThan(377 * 1024);
   });
 
   it('fails when the desktop first-load graph is over its budget, and names it', () => {
     const fx = fixture();
-    const over = (317 + 1) * 1024;
+    const over = (318 + 1) * 1024;
     fx.files[OVERVIEW] = incompressible(over);
     expect(gzipSync(fx.files[OVERVIEW]).length).toBeGreaterThan(over);
     const { status, stderr, json } = size(fx);
     expect(status).toBe(1);
-    expect(stderr).toMatch(/✖ Desktop first load is [\d.]+ KB over the 317 KB/);
+    expect(stderr).toMatch(/✖ Desktop first load is [\d.]+ KB over the 318 KB/);
     expect(stderr).toContain('hard first-load budget');
     expect(stderr).not.toContain('✖ Phone first load');
-    expect(json.desktopFirst).toBeGreaterThan(317 * 1024);
+    expect(json.desktopFirst).toBeGreaterThan(318 * 1024);
   });
 
   it('fails a total past 475 KB and says it returns to Scott', () => {
@@ -406,8 +406,8 @@ describe('check-bundle-size.mjs on a fixture build', () => {
   it('prints the two first-load lines and their spare', () => {
     const { status, stdout } = size(fixture());
     expect(status).toBe(0);
-    expect(stdout).toContain('desktop first  (budget 317 KB)');
-    expect(stdout).toContain('phone first  (budget 376 KB)');
+    expect(stdout).toContain('desktop first  (budget 318 KB)');
+    expect(stdout).toContain('phone first  (budget 377 KB)');
     expect(stdout).toMatch(
       /Within budget \(.*desktop first [\d.]+ KB spare, phone first [\d.]+ KB spare/
     );

@@ -26,9 +26,9 @@ writeFileSync(
     entryBudgetKb: 208,
     entry: 183913,
     entryAssets: [{ file: 'index-a.js', gzip: 141626 }],
-    desktopFirstBudgetKb: 317,
+    desktopFirstBudgetKb: 318,
     desktopFirst: 322900,
-    phoneFirstBudgetKb: 376,
+    phoneFirstBudgetKb: 377,
     phoneFirst: 382667,
     squat3dBudgetKb: 145,
     squat3d: 141772,
@@ -107,10 +107,10 @@ describe('report-bundle-size', () => {
       },
     });
     expect(rowOf(out, 'Desktop first load')).toContain('**315.3 KB**');
-    expect(rowOf(out, 'Desktop first load')).toContain('317 KB');
+    expect(rowOf(out, 'Desktop first load')).toContain('318 KB');
     expect(rowOf(out, 'Desktop first load')).toContain('_no baseline_');
     expect(rowOf(out, 'Phone first load')).toContain('**373.7 KB**');
-    expect(rowOf(out, 'Phone first load')).toContain('376 KB');
+    expect(rowOf(out, 'Phone first load')).toContain('377 KB');
     expect(rowOf(out, 'Phone first load')).toContain('_no baseline_');
   });
 

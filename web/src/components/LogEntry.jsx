@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { C, ICON } from '../constants/ui.js';
 import { THEME } from '../constants/theme.js';
@@ -6,14 +6,27 @@ import { RADIUS, TYPE } from '../constants/tokens.js';
 import { alpha } from '../utils/themeCss.js';
 import { displayLogDate } from '../utils/displayLocale.js';
 import { canOpenSessionPage, sessionHref } from '../utils/sessionPage.js';
-import { isCancelledStatus } from '../utils/sessionStatus.js';
+import {
+  isCancelledStatus,
+  isCompletedStatus,
+} from '../utils/sessionStatus.js';
 import { PLANNED_STATUS } from '../constants/sessionStatus.js';
+import { rpeCopyFor } from '../constants/rpeCopy.js';
 import SampleDataBadge from './SampleDataBadge.jsx';
 
-export default function LogEntry({ entry, done = false }) {
+// canRate (#819 S6): the caller has rate_my_session() to hand (027 is applied),
+// so a completed session with no rating offers "Add RPE". Off by default; only
+// the Log passes it.
+// Loaded on the first "Add RPE" tap: LogEntry renders on several screens and
+// only the Log can rate, so the prompt and its writer stay out of their chunks.
+const SessionRpePrompt = lazy(() => import('./SessionRpePrompt.jsx'));
+
+export default function LogEntry({ entry, done = false, canRate = false }) {
   const { t, i18n } = useLingui();
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [rating, setRating] = useState(false);
+  const [rated, setRated] = useState(null); // the saved result, for its message
   const color = C[entry.type] || THEME.neutralAccent;
   const isErg = !!entry._isErg;
   const duration = entry.duration;
@@ -21,6 +34,14 @@ export default function LogEntry({ entry, done = false }) {
   const cancelled = isCancelledStatus(entry.status);
   const canOpen = canOpenSessionPage(entry);
   const sessionId = entry._id ?? entry.id;
+  // 0 reads as rest, not a rating, so it can be rated too (sessionLoad scores
+  // srpe > 0 only).
+  const rateable =
+    canRate &&
+    isCompletedStatus(entry.status) &&
+    !(entry.srpe >= 1) &&
+    Number.isSafeInteger(sessionId);
+  const rpeCopy = rpeCopyFor(i18n.locale);
   const label = entry.label ?? '';
   // Flat erg metrics replaced the removed `splits` field. Planned erg rows
   // carry null metrics — we show the prescription (label + coach_note) instead.
@@ -431,6 +452,49 @@ export default function LogEntry({ entry, done = false }) {
               }}
             >
               {entry.coachNote}
+            </div>
+          )}
+          {rated && (
+            <div
+              role="status"
+              style={{ marginTop: 10, fontSize: 11, color: THEME.muted }}
+            >
+              {rated.hrKept ? rpeCopy.hrKept : rpeCopy.saved}
+            </div>
+          )}
+          {rateable && !rated && (
+            <div style={{ marginTop: 10 }}>
+              {rating ? (
+                <Suspense fallback={null}>
+                  <SessionRpePrompt
+                    session={{ id: sessionId }}
+                    onDone={(result) => {
+                      setRating(false);
+                      setRated(result);
+                    }}
+                    onCancel={() => setRating(false)}
+                  />
+                </Suspense>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setRating(true)}
+                  style={{
+                    minHeight: 44,
+                    padding: '0 16px',
+                    borderRadius: RADIUS.pill,
+                    border: `1px solid ${THEME.border}`,
+                    background: THEME.raised,
+                    color: THEME.text,
+                    fontFamily: 'inherit',
+                    fontSize: TYPE.body.size,
+                    fontWeight: TYPE.label.weight,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {rpeCopy.addRpe}
+                </button>
+              )}
             </div>
           )}
         </div>

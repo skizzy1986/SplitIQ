@@ -1,8 +1,24 @@
-import { describe, it, expect } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+// The rate-later prompt (#819 S6) calls rate_my_session through the client.
+const rpcMock = vi.fn();
+vi.mock('../../supabaseClient.js', () => ({
+  supabase: { rpc: (...a) => rpcMock(...a) },
+}));
+vi.mock('../../utils/sentry.js', () => ({ captureError: vi.fn() }));
+
 import LogEntry from '../LogEntry.jsx';
 import { THEME } from '../../constants/theme.js';
+import { RPE_COPY } from '../../constants/rpeCopy.js';
 
 describe('LogEntry', () => {
   it('renders a completed erg session and expands to the metric grid', () => {
@@ -208,4 +224,134 @@ describe('LogEntry — the link to a session page', () => {
       unmount();
     }
   });
+});
+
+describe('LogEntry — rate a session later (#819 S6)', () => {
+  const copy = RPE_COPY.en;
+  const base = {
+    type: 'strength',
+    label: 'Lower 2',
+    date: '11/28',
+    status: 'completed',
+    srpe: null,
+    _id: 77,
+  };
+  let client;
+  const show = (entry, canRate = true) =>
+    render(
+      <QueryClientProvider client={client}>
+        <LogEntry entry={entry} canRate={canRate} />
+      </QueryClientProvider>
+    );
+  const expand = (label = 'Lower 2') =>
+    fireEvent.click(screen.getByText(label));
+  const addRpe = () => screen.queryByRole('button', { name: copy.addRpe });
+
+  beforeEach(() => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    rpcMock.mockReset();
+    rpcMock.mockResolvedValue({ data: { status: 'saved' }, error: null });
+  });
+
+  it.each(['completed', 'actual', 'logged'])(
+    'offers "Add RPE" on an expanded, unrated %s row',
+    (status) => {
+      show({ ...base, status });
+      expect(addRpe()).toBeNull();
+      expand();
+      expect(addRpe()).toBeInTheDocument();
+      expect(parseInt(addRpe().style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+    }
+  );
+
+  it('treats a stored 0 (rest) as unrated', () => {
+    show({ ...base, srpe: 0 });
+    expand();
+    expect(addRpe()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['planned', { status: 'planned' }],
+    ['cancelled', { status: 'cancelled' }],
+    ['no status', { status: null }],
+    ['already rated', { srpe: 4 }],
+    ['rated 1', { srpe: 1 }],
+    ['without an id', { _id: undefined }],
+  ])('never offers it on a %s row', (_name, change) => {
+    show({ ...base, ...change });
+    expand();
+    expect(addRpe()).toBeNull();
+  });
+
+  it('never offers it without availability, the default', () => {
+    render(
+      <QueryClientProvider client={client}>
+        <LogEntry entry={base} />
+      </QueryClientProvider>
+    );
+    expand();
+    expect(addRpe()).toBeNull();
+  });
+
+  it('shows no count, badge or prompt until the row is opened', () => {
+    show(base);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByText(/unrated|\d+ to rate|%/i)).toBeNull();
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it('opens the prompt in place, saves, and says so', async () => {
+    show(base);
+    expand();
+    fireEvent.click(addRpe());
+    fireEvent.click(await screen.findByRole('radio', { name: 'Effort 6' }));
+    fireEvent.click(screen.getByRole('button', { name: copy.save }));
+    expect(await screen.findByRole('status')).toHaveTextContent(copy.saved);
+    expect(rpcMock).toHaveBeenCalledWith('rate_my_session', {
+      p_id: 77,
+      p_srpe: 6,
+      p_avg_hr: null,
+    });
+    expect(addRpe()).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('says the imported heart rate was kept on a linked session', async () => {
+    rpcMock
+      .mockResolvedValueOnce({ data: { status: 'linked' }, error: null })
+      .mockResolvedValueOnce({ data: { status: 'saved' }, error: null });
+    show(base);
+    expand();
+    fireEvent.click(addRpe());
+    fireEvent.click(await screen.findByRole('radio', { name: 'Effort 5' }));
+    fireEvent.change(screen.getByLabelText(copy.hrLabel), {
+      target: { value: '150' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: copy.save }));
+    expect(await screen.findByRole('status')).toHaveTextContent(copy.hrKept);
+  });
+
+  it('"Not now" closes the prompt and writes nothing', async () => {
+    show(base);
+    expand();
+    fireEvent.click(addRpe());
+    fireEvent.click(await screen.findByRole('button', { name: copy.notNow }));
+    await waitFor(() => expect(addRpe()).toBeInTheDocument());
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+});
+
+it('never offers it when the caller says rating is unavailable', () => {
+  const client = new QueryClient();
+  render(
+    <QueryClientProvider client={client}>
+      <LogEntry
+        entry={{ label: 'Row 1', date: '11/28', status: 'completed', _id: 5 }}
+        canRate={false}
+      />
+    </QueryClientProvider>
+  );
+  fireEvent.click(screen.getByText('Row 1'));
+  expect(screen.queryByRole('button', { name: RPE_COPY.en.addRpe })).toBeNull();
 });

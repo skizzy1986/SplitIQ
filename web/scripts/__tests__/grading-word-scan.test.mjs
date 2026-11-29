@@ -3,17 +3,12 @@
 // #819 S5 (Gate 2 decision 6): the heart-rate zone words describe how a zone
 // feels and never grade a number or the person. This collects every string in
 // the copy file and in the files that render it, in both languages, and fails
-// on a grading stem. JS \b is ASCII-only, so each pattern is wrapped in a
-// Unicode letter/number lookbehind and lookahead with the `iu` flags, which
-// also matches an accented start such as "óptimo".
+// on a grading stem (the stems and helpers are in scripts/gradingWords.mjs).
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HR_ZONE_COPY } from '../../src/constants/hrZoneCopy.js';
-
-const require = createRequire(import.meta.url);
-const espree = require('espree');
+import { grades, rendered, texts } from '../gradingWords.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const srcDir = resolve(here, '../../src');
@@ -26,89 +21,6 @@ const FILES = [
   'components/BpmForm.jsx',
   'views/HeartRateSettings.jsx',
 ];
-
-// Stem sources, compiled below. There is no allow-list: a hit anywhere in the
-// HR copy or the six rendering files fails the scan.
-export const GRADING_STEMS = [
-  'high(er|est)?',
-  'risk(s|y|ier|iest)?',
-  'optim(al|um|ally|ised?|ized?)',
-  'sub-?optimal',
-  'better|worse|best|worst',
-  '(too )?low(er|est)?',
-  'elevated',
-  'muy alt[oa]s?',
-  'alt[oa]s?',
-  'baj[oa]s?',
-  'mejor(ar|es|as?)?',
-  'peor(es)?',
-  'riesg(o|os|oso|osa|osos|osas)',
-  'arriesgad[oa]s?',
-  '[óo]ptim[oa]s?',
-  'ideal(es)?',
-  'elevad[oa]s?',
-  'excelentes?',
-  'saludables?',
-  '(buen|mal)[oa]s?|buenísim[oa]s?|malísim[oa]s?',
-  'good',
-  'bad',
-  'great',
-  'poor',
-  'excellent',
-  'well done',
-  '(ab)?normal',
-  '(un)?healthy',
-  'danger\\p{L}*',
-  'too (fast|slow)',
-  'slow down|speed up|push harder',
-  'peligr\\p{L}*',
-  'demasiado',
-  'más despacio',
-];
-
-const GRADING = GRADING_STEMS.map(
-  (s) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, 'iu')
-);
-
-const grades = (s) => GRADING.filter((re) => re.test(s)).map(String);
-
-function texts(source) {
-  const ast = espree.parse(source, {
-    ecmaVersion: 'latest',
-    sourceType: 'module',
-    ecmaFeatures: { jsx: true },
-  });
-  const found = [];
-  const walk = (node) => {
-    if (!node || typeof node.type !== 'string') return;
-    if (node.type === 'Literal' && typeof node.value === 'string') {
-      found.push(node.value);
-    } else if (node.type === 'TemplateElement') {
-      found.push(node.value.cooked ?? node.value.raw);
-    } else if (node.type === 'JSXText') {
-      found.push(node.value);
-    }
-    for (const key of Object.keys(node)) {
-      const child = node[key];
-      if (Array.isArray(child)) child.forEach(walk);
-      else if (child && typeof child === 'object') walk(child);
-    }
-  };
-  walk(ast);
-  return found;
-}
-
-// Every word the copy can produce, with the functions called on a number.
-function rendered(copy) {
-  const out = [];
-  const visit = (v) => {
-    if (typeof v === 'string') out.push(v);
-    else if (typeof v === 'function') out.push(String(v(142)));
-    else if (v && typeof v === 'object') Object.values(v).forEach(visit);
-  };
-  visit(copy);
-  return out;
-}
 
 // Variants the previous literal list missed, plus the original planted words.
 const VARIANTS = [

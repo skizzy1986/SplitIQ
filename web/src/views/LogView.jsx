@@ -5,10 +5,14 @@ import { SRPE_GUIDE } from '../constants/trainingConfig.js';
 import { SRPE_GUIDE_MESSAGES } from '../constants/srpeGuideMessages.js';
 import { THEME } from '../constants/theme.js';
 import ScreenHeader from '../components/ScreenHeader.jsx';
+import { useTrainingSettings } from '../hooks/useTrainingSettings.js';
 
 // ── LOG VIEW (session log form + sRPE reference + logged history) ──
 export default function LogView({ logDisplaySessions, isWide, onSaved }) {
   const { i18n } = useLingui();
+  // Rating later needs rate_my_session() from 027, which ships with the
+  // training-settings table, so the same check gates it (#819 S6).
+  const { available: canRate } = useTrainingSettings();
   return (
     <>
       <ScreenHeader title={<Trans>History</Trans>} />
@@ -132,7 +136,11 @@ export default function LogView({ logDisplaySessions, isWide, onSaved }) {
         }}
       >
         {logDisplaySessions.map((entry, i) => (
-          <LogEntry key={`${entry.date}-${entry.label}-${i}`} entry={entry} />
+          <LogEntry
+            key={`${entry.date}-${entry.label}-${i}`}
+            entry={entry}
+            canRate={canRate}
+          />
         ))}
       </div>
     </>

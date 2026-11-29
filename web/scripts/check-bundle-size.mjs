@@ -177,8 +177,18 @@ import { parsePo } from './i18n-review-sheet.mjs';
 // heart-rate cards, their two writers, the readings hook and their English and
 // Spanish words, none of it on first paint. Trimmed copy still came out over
 // the old limit. Measured + ~2 rounds to 435, leaving 1.7 KB of headroom.
+//
+// TOTAL raised 435 -> 439 on 2026-11-29 (Scott, "otherwise approved" at 8:41 AM
+// Australia/Perth, t312u, #819 slice S6: shared RPE capture and rate a session
+// later; was 435, and the 437 KB cap pre-approved at Gate 2 was 627 B short).
+// Measured 437.7 KB (448,169 B). The growth is the rating prompt, the shared
+// 1-10 scale and their English and Spanish words, all lazy, none on first
+// paint. ENTRY rose 43 B (185,557 -> 185,600 B): two new chunk names in the
+// preload list (36 B when approved in t312u; the rest is hashed-name
+// compression), and the Spanish dashboard is unchanged at 14,382 B. 439 is
+// the smallest whole KB with about 1 KB spare (1,367 B).
 const MAX_ENTRY_GZIP_KB = 208;
-const MAX_TOTAL_GZIP_KB = 435;
+const MAX_TOTAL_GZIP_KB = 439;
 
 // The dashboard's Spanish catalog. Measured 2026-11-13 (i18n PR-1) at 2.8 KB;
 // +~2 KB, to the nearest whole KB. It grows with every translated view (Phase 2+), each

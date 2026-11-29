@@ -6,6 +6,8 @@ import { supabase } from '../supabaseClient.js';
 import { THEME } from '../constants/theme.js';
 import { toLogDate } from '../utils/dateFormat.js';
 import { invalidateSessionQueries } from '../utils/invalidateSessionQueries.js';
+import { rpeCopyFor } from '../constants/rpeCopy.js';
+import RpeScale from './RpeScale.jsx';
 
 // Kept as descriptors, not text, so a message already on screen follows a
 // language switch.
@@ -21,13 +23,15 @@ const NOTICE = {
 
 export default function LogSessionForm({ onSaved }) {
   const { t, i18n } = useLingui();
+  const rpeCopy = rpeCopyFor(i18n.locale);
   const queryClient = useQueryClient();
   const todayKey = toLogDate(new Date());
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState(todayKey);
   const [label, setLabel] = useState('');
   const [duration, setDuration] = useState('');
-  const [srpe, setSrpe] = useState(5);
+  // No default (#819 S6, H 19): an unrated session stays unrated.
+  const [srpe, setSrpe] = useState(null);
   const [rows, setRows] = useState([
     { name: '', weight: '', volume: '', e1rm: '', pr: false },
   ]);
@@ -66,7 +70,7 @@ export default function LogSessionForm({ onSaved }) {
     setDate(todayKey);
     setLabel('');
     setDuration('');
-    setSrpe(5);
+    setSrpe(null);
     setRows([{ name: '', weight: '', volume: '', e1rm: '', pr: false }]);
     setNotice(null);
   };
@@ -96,7 +100,7 @@ export default function LogSessionForm({ onSaved }) {
         status: 'completed',
         label: label.trim(),
         duration: duration.trim() || null,
-        srpe,
+        srpe: srpe ?? null,
         prs,
         exercises,
         user_id: user?.id,
@@ -284,35 +288,26 @@ export default function LogSessionForm({ onSaved }) {
         />
       </div>
 
-      {/* sRPE slider */}
+      {/* sRPE: the shared 1–10 scale, nothing picked until someone picks */}
       <div style={{ marginBottom: 14 }}>
-        <label style={lbl}>
+        <div style={lbl}>
           <Trans comment="sRPE stays as is">sRPE — talk-test anchored</Trans>
-        </label>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <input
-            type="range"
-            min="1"
-            max="10"
-            value={srpe}
-            onChange={(e) => setSrpe(Number(e.target.value))}
-            style={{ flex: 1, accentColor: srpeColor }}
-          />
-          <span
-            style={{
-              fontSize: 18,
-              fontWeight: 700,
-              color: srpeColor,
-              width: 24,
-              textAlign: 'center',
-            }}
-          >
-            {srpe}
-          </span>
         </div>
-        <div style={{ fontSize: 9, color: srpeColor, marginTop: 3 }}>
-          {srpeAnchor}
-        </div>
+        <RpeScale
+          value={srpe}
+          onChange={setSrpe}
+          copy={rpeCopy}
+          guide={false}
+        />
+        {srpe == null ? (
+          <div style={{ fontSize: 9, color: THEME.muted, marginTop: 3 }}>
+            {rpeCopy.noLoad}
+          </div>
+        ) : (
+          <div style={{ fontSize: 9, color: srpeColor, marginTop: 3 }}>
+            {srpe} · {srpeAnchor}
+          </div>
+        )}
       </div>
 
       {/* Exercise rows */}

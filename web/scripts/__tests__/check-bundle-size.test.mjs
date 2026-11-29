@@ -376,4 +376,100 @@ describe('check-bundle-size.mjs on a fixture build', () => {
     // dies earlier, during the first-paint walk, so there is no JSON.
     expect(json).toBeNull();
   });
+
+  const gz = (text) => gzipSync(text).length;
+
+  it('first-load figures are the gzip of the files in each graph', () => {
+    const fx = fixture();
+    const { status, json } = size(fx);
+    expect(status).toBe(0);
+    for (const [fig, rows] of [
+      [json.desktopFirst, json.desktopFirstAssets],
+      [json.phoneFirst, json.phoneFirstAssets],
+    ]) {
+      for (const a of rows) {
+        expect(a.gzip).toBe(gz(fx.files[`assets/${a.file}`]));
+      }
+      expect(fig).toBe(rows.reduce((n, a) => n + a.gzip, 0));
+    }
+    expect(json.desktopFirst).toBe(
+      [MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW].reduce(
+        (n, f) => n + gz(fx.files[f]),
+        0
+      )
+    );
+    expect(json.phoneFirst).toBe(
+      [MAIN, CSS, AUTH, TOKENS, MOBILE].reduce((n, f) => n + gz(fx.files[f]), 0)
+    );
+  });
+
+  it('prints the two first-load lines and their spare', () => {
+    const { status, stdout } = size(fixture());
+    expect(status).toBe(0);
+    expect(stdout).toContain('desktop first  (budget 317 KB)');
+    expect(stdout).toContain('phone first  (budget 376 KB)');
+    expect(stdout).toMatch(
+      /Within budget \(.*desktop first [\d.]+ KB spare, phone first [\d.]+ KB spare/
+    );
+  });
+
+  it('fails a Spanish catalog over 16.1 KB, and names it', () => {
+    const fx = fixture();
+    fx.files[ES['src/locales/es.po']] = incompressible(17 * 1024);
+    const { status, stderr } = size(fx);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(
+      /✖ Dashboard Spanish catalog is [\d.]+ KB over the 16.1 KB/
+    );
+  });
+
+  it('fails an entry over 208 KB, and names it', () => {
+    const fx = fixture();
+    fx.files[TOKENS] = incompressible(209 * 1024);
+    const { status, stderr, json } = size(fx);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/✖ Entry chunk is [\d.]+ KB over the 208 KB/);
+    expect(json.entryBudgetKb).toBe(208);
+  });
+
+  it('counts a chunk and a stylesheet shared by App and Overview once', () => {
+    const fx = fixture();
+    const VIEW_CSS = 'assets/view-Ab12Cd34.css';
+    const VIEWS = at('viewShared');
+    fx.manifest['_viewShared.js'] = { file: VIEWS, css: [VIEW_CSS] };
+    fx.manifest['src/App.jsx'].imports.push('_viewShared.js');
+    fx.manifest['src/App.jsx'].css = [VIEW_CSS];
+    fx.manifest['src/views/OverviewView.jsx'].imports.push('_viewShared.js');
+    fx.manifest['src/views/OverviewView.jsx'].css = [VIEW_CSS];
+    fx.files[VIEWS] = 'views-shared';
+    fx.files[VIEW_CSS] = 'p{margin:0}';
+    const { status, json } = size(fx);
+    expect(status).toBe(0);
+    expect(files(json.desktopFirstAssets)).toEqual(
+      sorted([MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW, VIEWS, VIEW_CSS])
+    );
+    expect(json.desktopFirst).toBe(
+      [MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW, VIEWS, VIEW_CSS].reduce(
+        (n, f) => n + gz(fx.files[f]),
+        0
+      )
+    );
+    expect(files(json.phoneFirstAssets)).toEqual(
+      sorted([MAIN, CSS, AUTH, TOKENS, MOBILE])
+    );
+  });
+
+  it('terminates a static import cycle between first-load chunks and counts each once', () => {
+    const fx = fixture();
+    fx.manifest['src/views/OverviewView.jsx'].imports = ['src/App.jsx'];
+    fx.manifest['src/App.jsx'].imports = [
+      'index.html',
+      'src/views/OverviewView.jsx',
+    ];
+    const { status, json } = size(fx);
+    expect(status).toBe(0);
+    expect(files(json.desktopFirstAssets)).toEqual(
+      sorted([MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW])
+    );
+  });
 });

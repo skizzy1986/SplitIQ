@@ -236,6 +236,7 @@ const MAX_TOTAL_GZIP_KB = 475;
 // 14,336-byte limit (main measures 14,322). The new 14.1 KB limit is 14,438.4
 // bytes, so 56 bytes of headroom remain. Fetched only by a visitor who chose
 // Spanish, never precached.
+//
 // Raised 14.1 -> 16.1 on 2026-11-29 (Scott, #856, given with the TOTAL
 // tripwire): about 2 KB of epic-level headroom, because the catalog was
 // down to 56 B spare and grows with every translated view.
@@ -249,11 +250,11 @@ const MAX_PRECACHE_FILE_BYTES = 2 * 1024 * 1024;
 // it lazily, so Overview is named as a boot key). Rule: the measured figure
 // plus about 2 KB, to the nearest whole KB.
 //
-// Measured on this PR's CI-style build (main 256d28d plus this change; no
-// .env; placeholder VITE_SENTRY_DSN): desktop 322,806 B (315.24 KB), phone
-// 382,567 B (373.60 KB). 315.24 + 2 = 317.24, to the nearest whole KB: 317
-// (1,802 B spare). 373.60 + 2 = 375.60, to the nearest whole KB: 376
-// (2,457 B spare). Re-measure if a later merge moves the graphs.
+// Measured on this PR's CI-style build, rebased onto main f0cdf5c (#853;
+// no .env; placeholder VITE_SENTRY_DSN): desktop 324,180 B (316.58 KB),
+// phone 384,257 B (375.25 KB). Budgets stay 317 and 376, the figures from
+// Gate 2: 428 B and 767 B spare. Re-measure if a later merge moves the
+// graphs.
 const MAX_DESKTOP_FIRST_GZIP_KB = 317;
 const MAX_PHONE_FIRST_GZIP_KB = 376;
 

@@ -332,7 +332,7 @@ describe('the muscle section in the page', () => {
     const weights = ctl.setActivation.mock.calls.at(-1)[0];
     expect(weights).toBeInstanceOf(Float32Array);
     expect([...weights]).toEqual([
-      ...activationAt(manifest.meta.muscles, 0, 'lowering'),
+      ...activationAt(manifest.meta.muscles, 0, 0),
     ]);
     expect(screen.getByText(/Activation key/i)).toBeInTheDocument();
 
@@ -357,7 +357,7 @@ describe('the muscle section in the page', () => {
     });
     expect(ctl.setActivation.mock.calls.length).toBeGreaterThan(first);
     expect([...ctl.setActivation.mock.calls.at(-1)[0]]).toEqual([
-      ...activationAt(manifest.meta.muscles, manifest.meta.rep.s[110], 'drive'),
+      ...activationAt(manifest.meta.muscles, manifest.meta.rep.s[110], 1),
     ]);
   });
 

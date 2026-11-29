@@ -97,6 +97,8 @@ python -m row spike all                    # -> out/spike/: fk/rig/upper/poses/s
 python -m row spike report                 # regenerate report.md from the step json files only
 ```
 
+`python -m row fixture [--out DIR]` is separate from the spike and needs nothing fetched: it writes the skinning fixture the web runtime is tested against (`web/src/anatomy/utils/__tests__/fixtures/cycle/`, `docs/ARCHITECTURE.md`).
+
 Steps run singly too (`python -m row spike fk|rig|upper|poses|skin|render|report`); `poses` runs the arm IK and takes several minutes. `--from-dir` copies the data from a local mirror with the same sha checks. The downloads are untrusted data: parsed as text or OBJ only, never executed, never committed. Tests: the default selection needs nothing fetched; `-m rowing_data` and `-m skin` need the data and skip without it (`ROW_STRICT_DATA=1` / `ROW_STRICT_SKIN=1` make a missing set fail); `-m slow` runs the poses and the whole spike.
 
 Data licences: the joint curves are Engstrom, Anderson, Bez, Agresta & Telfer (2023), PLOS ONE 18(5): e0285676, data at github.com/Telfer/Rowing_Biomechanics under the MIT licence (kept beside the data and verbatim in `row/inputs.py`). The skin archive is BodyParts3D 4.0: the database licence page says CC BY 4.0 (updated 2025-02-27), while every OBJ file's header grants CC BY-SA 2.1 JP ("BodyParts3D, (c) The Database Center for Life Science licensed under CC Attribution-Share Alike 2.1 Japan"). By Scott's decision of 2026-11-24 the skin and anything derived from it are treated as CC BY-SA 2.1 JP; both statements are recorded in `row/inputs.py`. The spike redistributes nothing derived from either.

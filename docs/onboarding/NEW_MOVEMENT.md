@@ -11,8 +11,8 @@ A movement is two files produced by the offline pipeline, in the format document
 
 | File | Holds |
 |---|---|
-| `<movement>-manifest.json` | An index of every typed array (`{o, n, t, shape}`) plus `meta` (all model metadata) and `st_meta` / `sa_meta` (dequantisation constants). |
-| `<movement>-anatomy.bin` | One gzip stream of all arrays, 8-byte aligned. |
+| `<movement>-manifest.json` | An index of every typed array (`{o, n, t, shape?, b?}`) plus `meta` (all model metadata). The squat's also has `st_meta` / `sa_meta` (dequantisation constants for its two rigid sets). |
+| `<movement>-anatomy.bin` | One gzip stream of all arrays, 8-byte aligned. A movement may split its arrays over several bins: every entry then names its bin in `b`, with `o` the offset within that bin, and the manifest ends with `bins`, a lock of each bin's raw bytes and sha256. |
 
 The runtime posing maths is fully specified in [`docs/squat/SKINNING.md`](../squat/SKINNING.md)
 and implemented, pure and fixture-tested, in `web/src/anatomy/utils/`.
@@ -21,15 +21,108 @@ and implemented, pure and fixture-tested, in `web/src/anatomy/utils/`.
 
 | Consumer | Reads |
 |---|---|
-| `anatomy/utils/poseModel.js` | arrays `frames`, `cm_*`, `cv_pos`, `cv_quat`, `lb_*`; `meta.S`, `meta.frames`, `meta.static`, `meta.curves`, `meta.cm_nv`, `meta.lbs`, `meta.LQ` |
+| `anatomy/utils/poseModel.js` | array `frames`; `meta.S`, `meta.frames`, `meta.static`; the mesh sets, from `meta.sets` or the default table (below), and for each set the arrays its deform kind needs; `cv_pos`, `cv_quat`, `meta.curves` and `meta.LQ` only if a set is curve-skinned |
 | `anatomy/scene/createAnatomyScene.js` | bone arrays `bone_<g>_*`, `st_*`, `sa_*`; `meta.bones`, `meta.muscles`, `meta.bar`, `meta.lbs`; `st_meta`, `sa_meta` |
 | `squat/utils/repSummary.js` (squat UI only) | `meta.readout`, `meta.rep`, `meta.arm`, `meta.bw`, `meta.muscles` |
+
+## Mesh sets: `meta.sets`
+
+A mesh set is a group of vertices posed one way. A manifest declares its sets in
+`meta.sets`, an object whose key order is the build order. `anatomy/utils/sets.js`
+turns the declaration into one list, and the poser builds from that list.
+`checkSets` (`anatomy/utils/manifestSets.js`) checks a declaration before the data is
+downloaded.
+
+| Key | For | Meaning |
+|---|---|---|
+| name (the key) | all | `/^[a-z][a-z0-9]*$/`. It prefixes the set's arrays, and a number-like key would be reordered by JSON object order |
+| `deform` | all | `'rigid'` (rides one frame), `'blend2'` (two neighbours of a frame chain, SKINNING.md §2), `'curve'` (§1) or `'dqs'` (dual quaternions, §12). A set is never posed by one kind and then another |
+| `layer` | all | `'muscles'`, `'skin'` or `'clothes'`. The skeleton is `meta.bones` |
+| `mirror` | all | Required, and exactly `true` or `false`. `true`: right-side geometry, drawn on the right and mirrored on the left. `false`: a midline mesh, drawn once. A set that left it out would be drawn on one side with no message, so `checkSets` refuses it |
+| `nv` | all | Vertex count |
+| `frame` | rigid | A name in `meta.frames`, or `'@name'` in `meta.static` |
+| `frames` | blend2, dqs | Names in `meta.frames`. blend2: at least two, the chain. dqs: 1 to 256, the influence list |
+| `c`, `s` | rigid, blend2, dqs | Dequantisation of `<name>_pos`: `value·s + c[axis]` |
+
+| Array | For | Type and count |
+|---|---|---|
+| `<name>_idx` | all | `<u2` or `<u4`, whole triangles |
+| `<name>_mid` | `muscles` layer | `\|u1`, `nv`: index into `meta.muscles` |
+| `<name>_tw` | optional | `\|u1`, `nv`: tendon weight. Absent means zeros |
+| `<name>_pos` | rigid, blend2, dqs | `<i2`, `nv·3` |
+| `<name>_i0`, `<name>_w` | blend2 | `\|u1`, `nv` each: weight `w/255` on frame `i0` of the set's `frames`, the rest on the next one |
+| `<name>_bi`, `<name>_bw` | dqs | `\|u1`, `nv·4` each: four influence slots per vertex (SKINNING.md §12) |
+| `<name>_c1`, `_c2`, `_w` (`\|u1`), `_s1`, `_s2` (`<u2`), `_l1`, `_l2` (`<i2`, `nv·3`) | curve | The squat's `cm_*` binding, under the set's own name. A curve set also needs `meta.curves`, `meta.LQ`, `cv_pos` and `cv_quat`, in the squat's layout and quantisation |
+
+**The default table.** A manifest with no `meta.sets` gets the squat's four sets, in
+this order, all in the `muscles` layer. The table lives in `sets.js`, and the squat's
+manifest relies on it:
+
+| Order | Name | Deform | Mirror | Frames | `nv`, `c`, `s` from | Tendon weights |
+|---|---|---|---|---|---|---|
+| 1 | `cm` | curve | yes | none | `meta.cm_nv` | `cm_tw` |
+| 2 | `lb` | blend2 | yes | `meta.lbs.frames` | `meta.lbs` | none |
+| 3 | `st` | rigid | yes | `'thorax'` | `st_meta` | `st_tw` |
+| 4 | `sa` | rigid | no | `'thorax'` | `sa_meta` | `sa_tw` |
+
+The poser reads its sets this way today. The scene still builds these four by name;
+building them from the same list is the second half of #757.
+
+## A cyclic movement: the `cycle` manifest
+
+A rep has a start and an end. A stroke repeats, and how long each part of it lasts
+depends on the rate. A movement of that kind writes `meta.timeline: 'cycle'` and this
+contract, which `checkCycleManifest` (`anatomy/utils/manifestCycle.js`) checks before
+the download:
+
+| Part | Contract |
+|---|---|
+| `meta.S` | The cycle grid: `ns ≥ 3` numbers, `S[i] = i / (ns − 1)`. The last sample is the **closing duplicate**: every per-sample table repeats its sample-0 value there, so the last interval interpolates back to the start |
+| `meta.readout` | `ns` objects, the last equal to the first. The web checks only the count |
+| `meta.frames`, array `frames` | As the squat's: `[sample][frame][px, py, pz, qx, qy, qz, qw]`, unit quaternions, no scale. Each frame maps the rest space of whatever is attached to it to scene space. Metres; +y up, floor at y = 0; +z to the athlete's right |
+| `meta.static`, `meta.bones` | As the squat's |
+| `meta.muscles` | Each has `name` and `tendon`. `act`, where present, is **one** series, `[[ns integers 0–255]]`, closing. No `act`, or `act: null` (how the squat writes its tendons), means no estimate |
+| `meta.sets` | Required, even when it is empty (`{}`). The default table is the squat's, so `checkCycleManifest` refuses a cycle manifest without the key rather than let it fall through to the squat's four sets. `checkSets` checks what is declared |
+| `meta.stroke.events` | `{eventId: u}`, each `u` a cycle position in [0, 1). At least one |
+| `meta.stroke.rates` | `[{spm, at}]`, at least one, `spm` ascending. `at` is `{eventId: f}`: the fraction of the period, strictly between 0 and 1, at which the cycle reaches that event. Anything else in a rate entry or in `meta.stroke` is the dataset's own and is not read by the runtime |
+
+**How time maps to a pose.** For a listed rate the period is `60 / spm`. The knots are
+`(0, 0)`, then `(f, events[id])` for each timed event in order of `f`, then `(1, 1)`,
+and they must rise strictly in both columns, so an event at `u = 0` is never timed. At
+time `t`, the cycle position `u` is the straight-line interpolation of the knots at
+`(t mod T) / T`, and `u` is the pose position the poser samples exactly as it samples
+a rep's depth. With `at: {}` time runs evenly round the cycle. With the cycle starting
+at the catch and `at: {finish: 0.385}`, the drive takes 38.5% of the period at that
+rate. `anatomy/utils/cycle.js` builds this timeline (`cycleInfo`): frames that fill the
+period exactly, each with its cycle position and phase code, where a phase is a span
+between two events named by the movement config.
+
+**What the web does not check.** The pipeline's own tests must:
+
+- that the arrays close (frames and curve samples at the last sample equal sample 0);
+- that quaternions are unit;
+- that a midline set's left frames really are mirror images;
+- the order of a dual-quaternion vertex's slots (largest weight first, equal weights by
+  the lower frame index, an unused slot repeating slot 0, no frame named twice). The web
+  checks only that every slot names one of the set's frames and that the weights sum to
+  255, then takes slot 0 as the pivot on trust. The pipeline's `dense()`
+  (`row/skinfixture.py`) refuses slots that break the order, and `pack_slots` writes
+  them in it;
+- that event ids fit `/^[a-z][A-Za-z0-9]*$/`. The web checks an event's position, not
+  its name.
+
+The small synthetic dataset in `web/src/anatomy/utils/__tests__/fixtures/cycle/` is a
+complete example of this contract (SKINNING.md §12).
 
 ## What's already movement-neutral
 
 - **The posing runtime** (`web/src/anatomy/utils/`): depth sampling, body frames,
-  curve-skinned muscles, trunk linear blend, mirroring and colour. Nothing in it names
-  the squat; the sample count comes from the data (`meta.S.length`).
+  curve-skinned muscles, two-frame linear blend, dual-quaternion skinning, mirroring
+  and colour. The sample count comes from the data (`meta.S.length`), and so do the
+  mesh sets; the only squat names left in it are the default table's.
+- **The timelines** (`anatomy/utils/rep.js` and `cycle.js`): a rep that runs from
+  start to end, and a cycle that wraps. Both know phase codes, not names. `rep.js`
+  gives the half of the rep a frame is in as an index; the movement config names it.
 - **The 3D scene** (`web/src/anatomy/scene/`): builds whatever bones, muscles and
   equipment the data describes, with an empty **body** layer reserved for a future
   clothed human.
@@ -38,14 +131,18 @@ and implemented, pure and fixture-tested, in `web/src/anatomy/utils/`.
   decodes any manifest + bin pair. Each movement has its own small worker entry that
   bundles its bins with `?url` and hands them to the protocol; the squat's is
   `squat/workers/anatomyDecode.worker.js`.
-- **The manifest array readers** (`anatomy/utils/arrays.js`: `DTYPES`, `isArrayEntry`,
-  `arrayEntries`, `viewArray`) and `anatomy/utils/dequantise.js`. Any movement's
-  manifest is read the same way, so these sit under `anatomy/`. The layering inversion
-  PR1 left behind — `anatomy/` importing them from `squat/utils/` — is **resolved**.
-  The manifest check is shared too (`anatomy/utils/manifest.js`, per timeline kind:
-  `rep` for the squat, a provisional `cycle` for the row); `squat/utils/manifest.js`
-  keeps only `validateManifest`, the squat's binding of it to a `rep` timeline in one
-  bin.
+- **The manifest array readers** (`anatomy/utils/entries.js`: `DTYPES`, `isArrayEntry`,
+  `arrayEntries`; `anatomy/utils/arrays.js`: `viewArray`, which reads one buffer or
+  several bins) and `anatomy/utils/dequantise.js`. Any movement's manifest is read the
+  same way, so these sit under `anatomy/`. The layering inversion PR1 left behind —
+  `anatomy/` importing them from `squat/utils/` — is **resolved**.
+- **The manifest checks**, split so a movement carries only the rules its data can
+  break: `anatomy/utils/manifest.js` (the rules every manifest shares and the one-bin
+  form), `manifestBins.js` (a manifest that locks several bins), `manifestCycle.js`
+  (a cyclic timeline) and `manifestSets.js` (declared mesh sets). Each movement's
+  binding names its timeline kind: `squat/utils/manifest.js` keeps only
+  `validateManifest`, the squat's binding to a `rep` timeline in one bin, and a cycle
+  movement calls `checkCycleManifest` and `checkSets`.
 - **Theme tokens** are named `anatomy*`, not `squat*` — including the activation
   heatmap's four ramp stops (`anatomyHeat{Low,Mid,High,Peak}`) and the scene's
   `setActivation(weights | null)`, which takes one 0–1 weight per muscle and knows
@@ -53,19 +150,24 @@ and implemented, pure and fixture-tested, in `web/src/anatomy/utils/`.
 
 ## What's still squat-specific
 
-- **The rep timeline itself.** The controls run on `meta.rep` time: depth is `rep.s[frame]`,
-  the phase is `rep.ph[frame]` named through `squat/constants/phases.js` `PHASES`, and
-  direction flips at the depth peak (`anatomy/utils/rep.js` `directionAt`). A press or a
-  lunge needs its own phase codes and names, and a movement whose load does not peak at
-  maximum depth needs a different direction rule.
+- **The view state.** The controls run on `meta.rep` time through
+  `squat/hooks/useAnatomyViewState.js`, whose reducer stops at the last frame and clamps
+  a step at both ends. The phase names and the names of the rep's two halves now come
+  from the movement config (`phases`, `timeline.directions`), so a press or a lunge
+  brings its own. A movement whose load does not turn at maximum depth still needs a
+  different rule for the turn, and a cyclic movement needs a view state that wraps
+  (`cycle.js` is the timeline for it; the reducer and the rate control are #758 and
+  #760).
 - **Equipment.** The barbell is optional and comes from the movement config
   (`SQUAT_MOVEMENT.equipment.bar`, sized in `squat/constants/barbell.js`): a movement
   with no `equipment.bar` gets no bar. A bar still needs `meta.bar` in the manifest for
   its position, and the only implement the scene can draw is a barbell, so a dumbbell
   or kettlebell needs new scene code.
-- **The static muscle sets.** The scene builds the `st` and `sa` sets by name and
-  attaches both to the `thorax` frame (`anatomy/scene/createAnatomyScene.js`), so a
-  manifest without them, or without that frame, does not load. Tracked as R13 (#441).
+- **The scene's mesh sets.** The poser poses whatever sets a manifest declares, but the
+  scene still builds `cm`, `lb`, `st` and `sa` by name and attaches the last two to the
+  `thorax` frame (`anatomy/scene/createAnatomyScene.js`), so a manifest without them,
+  or without that frame, poses but does not draw. Tracked as R13 (#441), the second
+  half of #757.
 - **The region map.** `squat/constants/muscleRegions.js` names eleven regions ordered
   the way a squat loads, and `REGION_OF` assigns each of the 118 muscles to one *by
   index into `meta.muscles`*. Both are authored judgements about this movement: a press
@@ -88,9 +190,10 @@ and implemented, pure and fixture-tested, in `web/src/anatomy/utils/`.
 
 The `movement` config now exists: `web/src/movements/squat/movement.js`
 (`SQUAT_MOVEMENT`), with its field-by-field contract in
-[`docs/squat/MOVEMENT_CONFIG.md`](../squat/MOVEMENT_CONFIG.md). Most of the tool still
-reads its constants directly rather than through the config, so a second movement is a
-second file of that shape plus the items above.
+[`docs/squat/MOVEMENT_CONFIG.md`](../squat/MOVEMENT_CONFIG.md). The phases and the
+rep's two halves are read through it; most of the rest of the tool still reads its
+constants directly, so a second movement is a second file of that shape plus the items
+above.
 
 ## The data pipeline
 

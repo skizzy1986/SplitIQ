@@ -1,15 +1,16 @@
 // The squat as one movement config: everything the page and the 3D scene need
 // to know about the lift, gathered from squat/constants/ without copying it.
 // Plain data only (no functions, no React), so a second movement is a second
-// file of the same shape. Consumed by squat/SquatApp.jsx. The field-by-field
-// contract is docs/squat/MOVEMENT_CONFIG.md.
+// file of the same shape. Consumed by squat/SquatApp.jsx, the view-state hook
+// and the phase components. The field-by-field contract is
+// docs/squat/MOVEMENT_CONFIG.md.
 import {
   ROUTE_PATH,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
 } from '../../squat/constants/page.js';
 import { DATA_ASSET } from '../../squat/constants/dataAsset.js';
-import { PHASES } from '../../squat/constants/phases.js';
+import { DIRECTION_NAMES, PHASES } from '../../squat/constants/phases.js';
 import {
   REGION_NAMES,
   REGION_OF,
@@ -44,6 +45,7 @@ export const SQUAT_MOVEMENT = Object.freeze({
   page: Object.freeze({ title: PAGE_TITLE, description: PAGE_DESCRIPTION }),
   dataAsset: DATA_ASSET,
   phases: PHASES,
+  timeline: Object.freeze({ directions: DIRECTION_NAMES }),
   muscles: Object.freeze({
     regionNames: REGION_NAMES,
     regionOf: REGION_OF,

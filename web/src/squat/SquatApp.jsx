@@ -4,7 +4,6 @@ import { THEME } from '../constants/theme.js';
 import { DARK, LIGHT } from '../constants/themeValues.js';
 import { FONT } from '../constants/type.js';
 import { RADIUS, SPACE } from '../constants/tokens.js';
-import { PHASES } from './constants/phases.js';
 import { useAnatomyData } from './hooks/useAnatomyData.js';
 import { useCapabilities } from './hooks/useCapabilities.js';
 import { useMediaQuery } from './hooks/useMediaQuery.js';
@@ -150,7 +149,7 @@ function PhaseStrip({ onOpen, wide }) {
           gap: SPACE.sm,
         }}
       >
-        {PHASES.map((ph) => (
+        {SQUAT_MOVEMENT.phases.map((ph) => (
           <li
             key={ph.id}
             style={{
@@ -365,8 +364,8 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
   // turn, and each of its frames reads its own side of it (criterion 14).
   const strainOn = view.heatmap && view.ready && !!muscles;
   const top = useMemo(
-    () => (strainOn ? topActivated(muscles, view.s, view.direction) : []),
-    [strainOn, muscles, view.s, view.direction]
+    () => (strainOn ? topActivated(muscles, view.s, view.series) : []),
+    [strainOn, muscles, view.s, view.series]
   );
   const topIdx = useMemo(() => regionMuscles(muscles, top), [muscles, top]);
   const announce = useStrainAnnouncement({
@@ -430,11 +429,14 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
     return () => clearTimeout(id);
   }, [view.ready, view.moved, view.playing, view.t, setHash, arrival]);
   const raw = selection.muscle
-    ? activationOf(muscles[selection.muscle.i], view.s, view.direction)
+    ? activationOf(muscles[selection.muscle.i], view.s, view.series)
     : null;
   const band = raw === null ? null : bandOf(raw);
   const peak = selection.muscle
-    ? peakBandOf(muscles[selection.muscle.i])
+    ? peakBandOf(
+        muscles[selection.muscle.i],
+        SQUAT_MOVEMENT.timeline.directions
+      )
     : null;
 
   // Built at the press, from the live view: the camera is read from the

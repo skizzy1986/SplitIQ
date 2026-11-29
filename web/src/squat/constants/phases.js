@@ -2,6 +2,11 @@
 // manifest's rep.ph codes (0 brace, 1 lowering, 2 bottom, 3 drive, 4 lockout).
 // `goto` is the rep time (s) the source page jumped to from the guide heading;
 // 'bottom' resolves to rep.t_bottom.
+//
+// DIRECTION_NAMES are the two halves of the rep, before the turn and from it,
+// in the order of the manifest's two activation series.
+export const DIRECTION_NAMES = ['lowering', 'drive'];
+
 export const PHASES = [
   {
     index: 0,

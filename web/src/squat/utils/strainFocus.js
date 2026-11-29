@@ -3,7 +3,7 @@ import { TOP_N } from '../constants/activationBands.js';
 import { activationOf, bandOf } from './activation.js';
 
 /**
- * The `n` regions working hardest at depth `s` going `direction`, each named
+ * The `n` regions working hardest at position `x` along `series`, each named
  * by its leading muscle. Regions, not muscles: 116 muscles share 51 curves,
  * so a muscle top-3 is mostly tie artefacts (HERO_STAGE_SPEC.md, Gate 2 #1).
  *
@@ -11,12 +11,12 @@ import { activationOf, bandOf } from './activation.js';
  * lower manifest index; regions sort by that weight, ties to region order.
  * A muscle with no estimate (no `act`, a tendon) is never a leader.
  */
-export function topActivated(muscles, s, direction, n = TOP_N) {
+export function topActivated(muscles, x, series, n = TOP_N) {
   if (!muscles?.length || n <= 0) return [];
   const lead = new Map();
   muscles.forEach((m, i) => {
     if (m.tendon) return;
-    const value = activationOf(m, s, direction);
+    const value = activationOf(m, x, series);
     const region = REGION_OF[i];
     if (value === null || region === undefined) return;
     const cur = lead.get(region);

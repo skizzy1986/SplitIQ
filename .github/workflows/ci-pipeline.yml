@@ -48,6 +48,8 @@ jobs:
             pipeline:
               - 'pipeline/squat-anatomy/**'
               - '.github/workflows/ci-pipeline.yml'
+              # the skinning fixture the pipeline writes and the web tests read (row/skinfixture.py)
+              - 'web/src/anatomy/utils/__tests__/fixtures/cycle/**'
 
   test:
     name: Pipeline tests

@@ -7,3 +7,8 @@
 # src/squat/constants/dataAsset.js; reformatting it changes the hash (and
 # triples its size) without changing a value. See docs/squat/PROVENANCE.md.
 src/squat/assets/
+
+# The skinning fixture the pipeline writes (python -m row fixture). Its
+# manifest is pinned by sha256 in cycle-expected.json and compared byte for
+# byte by the pipeline's tests; none of the four files is edited by hand.
+src/anatomy/utils/__tests__/fixtures/cycle/

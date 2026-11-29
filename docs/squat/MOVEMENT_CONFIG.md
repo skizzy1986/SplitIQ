@@ -11,9 +11,15 @@ Rules the tests hold it to (`web/src/movements/squat/__tests__/movement.test.js`
 - Plain data only: objects, arrays and primitives. No functions, no React, no logic.
 - It imports from `squat/constants/` and nowhere else.
 - The top level and every wrapper object it builds are frozen.
-- `SquatApp.jsx` is its only consumer. The anatomy runtime (`web/src/anatomy/`) never
-  imports it. A movement's data is handed in as an argument, which ESLint and
+- Only the squat tool reads it: `SquatApp.jsx`, and four modules that take it as a
+  default argument so a test can hand them another movement (`useAnatomyViewState`,
+  `PhasePills` in `TimeControls.jsx`, `PhasesPane` in `GuidePanes.jsx`, `peakBandOf`
+  in `utils/activation.js`). The anatomy runtime (`web/src/anatomy/`) never imports
+  it. A movement's data is handed in as an argument, which ESLint and
   `anatomy/__tests__/layering.test.js` both enforce.
+- No shipped file outside `squat/constants/` and `movements/squat/` imports
+  `phases.js`. The phases and the names of the rep's two halves reach the page
+  through this config (R14, #442).
 
 ## Fields
 
@@ -23,7 +29,8 @@ Rules the tests hold it to (`web/src/movements/squat/__tests__/movement.test.js`
 | `route`       | `{ path }`, `'/squat'`                                            | `constants/page.js` `ROUTE_PATH`                                  | test only. `RouteRoot` and `utils/movementRoute.js` keep their own literal so the dashboard's first paint never loads the tool's chunk. A test pins that both agree. |
 | `page`        | `{ title, description }`                                          | `constants/page.js`                                               | `SquatApp.jsx` (document title, meta description)                                                                                                                    |
 | `dataAsset`   | `{ bin, manifest }`: file names, byte counts, sha256s             | `constants/dataAsset.js` `DATA_ASSET`                             | via its module today (`useAnatomyData`, the decode worker)                                                                                                           |
-| `phases`      | the five phases: `index`, `id`, `name`, `heading`, `mode`, `goto` | `constants/phases.js` `PHASES`                                    | via its module today                                                                                                                                                 |
+| `phases`      | the five phases: `index`, `id`, `name`, `heading`, `mode`, `goto` | `constants/phases.js` `PHASES`                                    | `useAnatomyViewState` (code count and names), `PhasePills`, `PhasesPane`, `SquatApp.jsx` (the phase strip)                                                           |
+| `timeline`    | `{ directions }`: the rep's two halves, `['lowering', 'drive']`   | `constants/phases.js` `DIRECTION_NAMES`                           | `useAnatomyViewState` (the half a frame is in, as the readout's word), `SquatApp.jsx` (which half a muscle peaks in)                                                 |
 | `muscles`     | `{ regionNames, regionOf, synonyms }`                             | `constants/muscleRegions.js`, `constants/muscleSynonyms.js`       | via its modules today                                                                                                                                                |
 | `activation`  | `{ bands, heatStops, topN }`                                      | `constants/activationBands.js` `ACT_BANDS`, `HEAT_STOPS`, `TOP_N` | via its module today                                                                                                                                                 |
 | `guide`       | `{ panes, phasesIntro, phaseGuide, metricsIntro, measuredPane }`  | `constants/guide.js`                                              | via its module today                                                                                                                                                 |
@@ -38,6 +45,29 @@ Rules the tests hold it to (`web/src/movements/squat/__tests__/movement.test.js`
 "Via its module today" means the components still import the constant directly.
 The config makes the whole movement visible in one place now, and the readers move
 onto it field by field in later slices.
+
+## `phases` and `timeline`
+
+The runtime's rep timeline (`anatomy/utils/rep.js`) knows phase codes and which half
+of the rep a frame is in, and no words for either. `repInfo` takes the number of
+phases, and `directionAt` returns `0` before the turn (the first maximum of depth)
+and `1` from it. The words come from here:
+
+- `phases[code]` names a phase. `index` is the manifest's `rep.ph` code and equals
+  the entry's position in the list.
+- `timeline.directions[half]` names a half: `['lowering', 'drive']`, in the order of
+  the two activation series each muscle carries (`act[0]`, `act[1]`).
+
+`useAnatomyViewState` puts both on the view: `series` is the index and `direction` is
+the word, so the readout still reads `3.68 s · Lockout · 0% depth · drive`. The
+activation functions (`activationAt`, `activationOf`, `topActivated`) take a position
+and a series index. A cyclic movement has one series and passes `0`, which is the
+default.
+
+The phase chips work out their grid from the number of phases. Up to three share one
+row. From four they take two rows that always balance: the first half (rounded down)
+on top and the rest below, over `top × bottom` columns. For the squat's five that is
+six columns, the first two chips spanning three and the last three spanning two.
 
 ## `equipment.bar`
 
@@ -73,4 +103,3 @@ The config does not hold the share copy (`share.js`), the activation UI copy
 (`ACT_NOTE`, `STALE_LINK` and the rest), or `contrastPairs.js`. Those are UI and
 test data, not facts about the movement. Equipment lists, other implements, plate
 load as data and the hard-coded `thorax` for the static muscle sets are R13 (#441).
-Generalising phases is R14.

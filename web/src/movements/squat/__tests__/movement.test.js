@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { SQUAT_MOVEMENT } from '../movement.js';
 import {
   PAGE_DESCRIPTION,
@@ -7,7 +7,7 @@ import {
   ROUTE_PATH,
 } from '../../../squat/constants/page.js';
 import { DATA_ASSET } from '../../../squat/constants/dataAsset.js';
-import { PHASES } from '../../../squat/constants/phases.js';
+import { DIRECTION_NAMES, PHASES } from '../../../squat/constants/phases.js';
 import {
   REGION_NAMES,
   REGION_OF,
@@ -75,6 +75,7 @@ describe('SQUAT_MOVEMENT', () => {
     for (const key of [
       'route',
       'page',
+      'timeline',
       'muscles',
       'activation',
       'guide',
@@ -102,6 +103,7 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.page.description).toBe(PAGE_DESCRIPTION);
     expect(M.dataAsset).toBe(DATA_ASSET);
     expect(M.phases).toBe(PHASES);
+    expect(M.timeline.directions).toBe(DIRECTION_NAMES);
     expect(M.muscles.regionNames).toBe(REGION_NAMES);
     expect(M.muscles.regionOf).toBe(REGION_OF);
     expect(M.muscles.synonyms).toBe(MUSCLE_SYNONYMS);
@@ -121,6 +123,41 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.velocity).toBe(MV_TABLE);
     expect(M.attribution).toBe(ATTRIBUTION);
     expect(M.equipment.bar).toBe(BARBELL);
+  });
+
+  it('names the two halves of the rep, in the order of the activation series', () => {
+    expect(Object.isFrozen(SQUAT_MOVEMENT.timeline)).toBe(true);
+    expect(Object.keys(SQUAT_MOVEMENT.timeline)).toEqual(['directions']);
+    expect(SQUAT_MOVEMENT.timeline.directions).toEqual(['lowering', 'drive']);
+  });
+
+  // #442: the phases reach the page through this config. Tests may still
+  // import the constant, to pin the data itself.
+  it('is the only way shipped code outside the constants reads the phases', () => {
+    const SPECIFIER = /(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"]+)['"]/g;
+    const PHASES_FILE = join(ROOT, 'src/squat/constants/phases.js');
+    const ALLOWED = ['src/squat/constants/', 'src/movements/squat/'];
+    const files = readdirSync(join(ROOT, 'src'), {
+      recursive: true,
+      withFileTypes: true,
+    })
+      .filter((entry) => entry.isFile() && /\.(js|jsx|mjs)$/.test(entry.name))
+      .map((entry) => join(entry.parentPath, entry.name))
+      .filter((file) => !/__tests__|\.test\./.test(file));
+    expect(files.length).toBeGreaterThan(100);
+    const importers = files
+      .filter((file) =>
+        [...readFileSync(file, 'utf8').matchAll(SPECIFIER)].some(
+          ([, specifier]) =>
+            specifier.startsWith('.') &&
+            resolve(dirname(file), specifier) === PHASES_FILE
+        )
+      )
+      .map((file) => relative(ROOT, file).split(sep).join('/'));
+    expect(importers).toEqual(['src/movements/squat/movement.js']);
+    expect(
+      importers.every((file) => ALLOWED.some((dir) => file.startsWith(dir)))
+    ).toBe(true);
   });
 
   it('carries the bar the scene drew before the extraction', () => {

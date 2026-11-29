@@ -5,8 +5,8 @@
 /**
  * Null unless the rep is usable: dt finite and positive, s and ph the same
  * length (≥ 2), every code an integer in [0, phaseCount), every code present.
- * `bottom` is the first maximum of s, so the direction can never disagree
- * with the pose; `starts[code]` is the first frame carrying that code.
+ * `bottom` is the first maximum of s, so the half a frame is in can never
+ * disagree with the pose; `starts[code]` is the first frame carrying that code.
  */
 export function repInfo(rep, phaseCount) {
   if (!rep || typeof rep !== 'object') return null;
@@ -35,6 +35,7 @@ export const frameAt = (info, t) =>
 
 export const timeAt = (info, frame) => frame * info.dt;
 
-// By frame, not phase code: the bottom code spans both sides of the turn.
-export const directionAt = (info, frame) =>
-  frame < info.bottom ? 'lowering' : 'drive';
+// Which half of the rep a frame is in: 0 before the turn, 1 from it. An
+// index, because what the two halves are called is the movement's to say. By
+// frame, not phase code: the bottom code spans both sides of the turn.
+export const directionAt = (info, frame) => (frame < info.bottom ? 0 : 1);

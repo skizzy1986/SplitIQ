@@ -399,3 +399,74 @@ function muscleModeText(m, st) {
 - **Also included:** the femur_r frame matrix, every input (c1, c2, w, s1, s2, l1, l2, i0, lb_w, rest and stored positions), and a step-by-step trace of cm vertex 0 at S = 0.5 and 0.3125.
 - **The two cases you asked for:** cm vertex 0 has c1 ≠ c2 and w = 191 < 255. lb vertex 0 has w = 0, so it sits fully on frame i0+1 (thorax), which tests the weight direction once the trunk bends.
 - **How it was produced:** values come from the page's own `frameAt`, `curvesAt`, `evalBind`, `updateCurveSet` and `updateLBS`, run in headless Chromium through a read-only hook that exposes them. They are rounded to 6 dp. Use a tolerance of 1e-5 m.
+
+## 12. Dual-quaternion sets (`deform: 'dqs'`)
+
+Sections 0 to 11 describe the published squat page. This one is not from that page: it is the fourth way the runtime poses a mesh set, added for a clothed, skinned body (#757), and its source of truth is the pipeline's `core/dqs.py`. The web code is `web/src/anatomy/utils/dq.js`. A set is posed one way and never by one kind and then another: rigid, two-frame blend (§2), curve (§1) or dual quaternions.
+
+**What an influence is.** Each of a set's frames maps the set's rest space straight to the scene (`world = R(q)·v + p`, as in §3). There is no inverse bind matrix, no scale and no rest pose at runtime, and nothing is applied to the result afterwards. If a body part hangs off the trunk, the trunk is already inside that part's frames. `tests/test_dqs.py` holds the property that makes this safe: skinning in a local space and then applying a common frame equals skinning with the composed frames.
+
+**Representation.** For each frame, from its interpolated position `p` and unit quaternion `q = (x, y, z, w)`:
+
+- real part `r = q`;
+- dual part `d = ½ · (p, 0) ⊗ q`, the Hamilton product of the pure quaternion `(px, py, pz, 0)` with `q`:
+  - `d.x = ½ (px·w + py·z − pz·y)`
+  - `d.y = ½ (−px·z + py·w + pz·x)`
+  - `d.z = ½ (px·y − py·x + pz·w)`
+  - `d.w = −½ (px·x + py·y + pz·z)`
+
+**Storage.** Four slots per vertex in `<name>_bi` and `<name>_bw` (uint8, `nv·4` each). `bi` indexes the set's own `frames` list. `bw` are integers that sum to exactly 255. Slots are ordered by weight, largest first, and equal weights by the lower frame index. An unused slot has weight 0 and repeats slot 0's index. No frame appears twice among a vertex's non-zero slots. The pipeline writes slots through `pack_slots` (`row/skinfixture.py`), so data obeys the rule by construction, and its `dense()` refuses slots that break it. On the web, `checkInfluences` refuses a slot past the set's frames or weights that do not sum to 255; it does not check the order of the slots, so the runtime takes slot 0 as the pivot on trust.
+
+**Blend, for one vertex.**
+
+1. The **pivot** is slot 0's real part `r₀`. It is never searched for. By the storage order it is the largest weight, and among equal largest weights the lowest frame index, which is the frame `np.argmax` picks on the dense weights `core/dqs.py` is given. Where weights tie, any other rule draws a different body.
+2. For each slot with `bw[k] > 0`: `σ = −1` if `r₀ · r_k < 0`, else `+1`. A dot of exactly zero is `+1`. Accumulate `R += σ·(bw[k]/255)·r_k` and `D += σ·(bw[k]/255)·d_k`. This is what makes the stored sign of a quaternion irrelevant: `q` and `−q` are one rotation, and each influence joins the pivot's hemisphere.
+3. `n = |R|`, the 4-vector norm. `R ← R/n` and `D ← D/n`: both are divided by the real part's norm.
+
+**Apply**, to the rest point `v`, with `u = (R.x, R.y, R.z)`:
+
+- `t2 = 2 (u × v)`; rotated `= v + R.w·t2 + u × t2`;
+- translation `T = 2 · (D ⊗ R*)`, vector part, with `R* = (−R.x, −R.y, −R.z, R.w)`:
+  - `T.x = 2 (−D.w·R.x + D.x·R.w − D.y·R.z + D.z·R.y)`
+  - `T.y = 2 (−D.w·R.y + D.x·R.z + D.y·R.w − D.z·R.x)`
+  - `T.z = 2 (−D.w·R.z − D.x·R.y + D.y·R.x + D.z·R.w)`
+- posed `= rotated + T`.
+
+**Numbers.** Arithmetic is float64 (JS numbers). Rest positions are dequantised once into a Float32Array, and the output is a Float32Array. The per-frame dual quaternions are rebuilt each pose from the interpolated position and quaternion (`frameAt`'s optional `pq` output), never from the Float32 4×4.
+
+**Interpolation.** Frames interpolate between adjacent samples exactly as in §3: positions lerp, quaternions `slerpR128`, which takes the short way round when the stored signs differ. Dual-quaternion blending sees the interpolated position and quaternion of each frame.
+
+**Mirroring.** A `mirror: true` set is posed once with the right-side frames and drawn twice, the second time in the left group whose scale is (1, 1, −1), as in §5. It never needs a left frame. A `mirror: false` set is drawn once. If it needs a left-side influence, that is a stored frame `F_L = M·F_R·M` with `M = diag(1, 1, −1)`: `p → (px, py, −pz)` and `q → (−qx, −qy, qz, qw)`, written by the pipeline. The runtime does not know which frames are left ones.
+
+**Out of contract.** A vertex whose pivot and another influence are 180° apart to within about 1e-9 (`|r₀ · r_k| < 1e-9`). There the sign is rounding noise on both sides. The generator refuses a dataset whose smallest `|r₀ · r_k|` is not above 1e-6.
+
+### The cycle fixture
+
+`web/src/anatomy/utils/__tests__/fixtures/cycle/` holds four files written by `python -m row fixture` (from `pipeline/squat-anatomy/`) and never edited by hand, which is why the folder is in `web/.prettierignore`:
+
+| File | Holds |
+|---|---|
+| `cycle-manifest.json`, `cycle-body.bin`, `cycle-motion.bin` | A seeded, synthetic two-bin `cycle` dataset written by `core.datafile.write`: 5 samples, 10 frames, 270 vertices in five declared sets (`sk` and `sh` dual quaternions, `mu` rigid, `tr` two-frame blend, `cu` curve). |
+| `cycle-expected.json` | The posed vertices of every set and every frame matrix at positions 0, 0.125, 0.3, 0.5, 0.8125 and 1, rounded to 1e-9 m; the sha256 of the manifest and of each raw bin; the named cases and the mirrored pairs. |
+
+The expected positions are computed in float64 from the stored bytes: the validated Python port of this runtime (`row/spike/curveskin.py`) for frames, rigid, blend and curve sets, and `core/dqs.py` for the two dual-quaternion sets. It is pinned from both sides. `tests/row/test_row_skinfixture.py` regenerates the files and compares the manifest bytes and each bin's raw bytes exactly, and the expected values to 1e-9. `cycleFixture.test.js` poses the committed files with the web's own code and compares to 1e-5 m; the observed worst error is about 1.2e-7 m, so a figure that grows towards the tolerance means a convention has drifted. One fixture so proves the dual-quaternion maths, that JS reads what Python writes, the `cycle` manifest contract, and that a manifest which declares its sets needs no squat array or frame name.
+
+The stored inputs are seeded uniform draws, elementwise arithmetic and square roots only (no libm trig, no BLAS sums), so the manifest and the raw bins should be the same bytes on any machine.
+
+The frames: `root` is the identity at every sample; `trunk`, `chest` and `arm_r` are random; `arm_l` is the stored mirror of `arm_r`; `fore_r` is 170° from `arm_r` at every sample and stored in the other hemisphere at two of them; `flip` is one rotation stored with opposite signs at alternate samples; `ta`, `tb` and `tc` are rotations of 0°, 240° and 480° about one axis, so their quaternions are pairwise in opposite hemispheres whatever their signs.
+
+The first 24 vertices of `sk`, and four of `sh`, are named in `cycle-expected.json` (`cases`):
+
+| Case | What it proves |
+|---|---|
+| `identity_root` | One influence on the identity frame: posed equals rest, exactly |
+| `single_<frame>` (eight) | One influence on each other frame: the frame's rigid transform |
+| `two_influences`, `two_with_root`, `three_influences`, `four_influences` | The blend |
+| `smallest_weight` (254 / 1) | A slot with one unit of weight still counts |
+| `tie_102_102_51`, `tie_64_64_64_63`, `tie_85_85_85_chain` | Tied largest weights after quantisation |
+| `live_tie_85_85_85`, `live_tie_with_root` | Equal weights on `ta`, `tb`, `tc`: each choice of pivot gives a different blend. The generator refuses a dataset in which another pivot moves the vertex by 1 mm or less, so a wrong tie rule cannot pass |
+| `flip_secondary`, `flip_pivot`, `flip_tie` | Antipodal storage, through interpolation and through the sign rule |
+| `near_opposite_arm_pivot`, `near_opposite_fore_pivot` | Two frames 170° apart: the sign rule on both branches, clear of the excluded 180° |
+| `mirror_0_right` / `_left`, `mirror_1_right` / `_left` (in `sh`) | A vertex on `arm_r` and its mirror image on `arm_l` pose as mirror images |
+
+The rest of `sk` and `sh` are seeded random vertices with one to four influences. The rowing dataset (#759) adds its own fixture in the same shape, made by the same `expected()` over the real written data and read by the same test harness; this synthetic one stays as the pin on conventions and edge cases.

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { directionAt, frameAt, repInfo, timeAt } from '../rep.js';
+import { SQUAT_MOVEMENT } from '../../../movements/squat/movement.js';
 
 const manifest = JSON.parse(
   readFileSync(
@@ -53,10 +54,51 @@ describe('frameAt / timeAt', () => {
 });
 
 describe('directionAt', () => {
-  it('turns at the first maximum of depth', () => {
-    expect(directionAt(info, 0)).toBe('lowering');
-    expect(directionAt(info, 109)).toBe('lowering');
-    expect(directionAt(info, 110)).toBe('drive');
-    expect(directionAt(info, 184)).toBe('drive');
+  it('turns at the first maximum of depth: 0 before it, 1 from it', () => {
+    expect(directionAt(info, 0)).toBe(0);
+    expect(directionAt(info, 109)).toBe(0);
+    expect(directionAt(info, 110)).toBe(1);
+    expect(directionAt(info, 184)).toBe(1);
+  });
+
+  it("holds no vocabulary: the squat's config names the two halves", () => {
+    const { directions } = SQUAT_MOVEMENT.timeline;
+    expect(directions[directionAt(info, 0)]).toBe('lowering');
+    expect(directions[directionAt(info, 109)]).toBe('lowering');
+    expect(directions[directionAt(info, 110)]).toBe('drive');
+    expect(directions[directionAt(info, 184)]).toBe('drive');
+  });
+
+  it('reads a two-phase rep with its own two words', () => {
+    const config = {
+      phases: [{ name: 'Pull' }, { name: 'Return' }],
+      timeline: { directions: ['pulling', 'returning'] },
+    };
+    // The peak is held for two frames: the turn is at the first of them.
+    const pull = repInfo(
+      { dt: 0.1, s: [0, 0.5, 1, 1, 0.4, 0], ph: [0, 0, 0, 1, 1, 1] },
+      config.phases.length
+    );
+    expect(pull.bottom).toBe(2);
+    expect(pull.starts).toEqual([0, 3]);
+    const words = pull.s.map(
+      (_, frame) => config.timeline.directions[directionAt(pull, frame)]
+    );
+    expect(words).toEqual([
+      'pulling',
+      'pulling',
+      'returning',
+      'returning',
+      'returning',
+      'returning',
+    ]);
+  });
+
+  it('names no movement in its source', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'src/anatomy/utils/rep.js'),
+      'utf8'
+    );
+    expect(source).not.toMatch(/lowering|drive|squat/i);
   });
 });

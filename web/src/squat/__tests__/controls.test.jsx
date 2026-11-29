@@ -11,10 +11,12 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TimeControls, {
+  PhasePills,
   readoutText,
   valueText,
   WAITING_TEXT,
 } from '../components/TimeControls.jsx';
+import { PhasesPane } from '../components/GuidePanes.jsx';
 import CameraControls, {
   CAMERA_WAITING,
   cameraKey,
@@ -455,6 +457,150 @@ describe('viewReducer', () => {
       direction: 'drive',
     });
     expect(result.current.t).toBeCloseTo(2.44, 10);
+  });
+
+  it('gives the half of the rep as an index and as the config’s word', () => {
+    const { result } = renderHook(() => useAnatomyViewState(REP));
+    act(() => result.current.setFrame(109));
+    expect(result.current).toMatchObject({ series: 0, direction: 'lowering' });
+    act(() => result.current.setFrame(110));
+    expect(result.current).toMatchObject({ series: 1, direction: 'drive' });
+  });
+
+  it('starts on the first half before the data loads', () => {
+    const { result } = renderHook(() => useAnatomyViewState(null));
+    expect(result.current).toMatchObject({
+      ready: false,
+      phase: null,
+      series: 0,
+      direction: 'lowering',
+    });
+  });
+
+  // #442: the phases and the two halves come from the movement config, so
+  // the hook reads a movement that is not the squat.
+  it('reads a two-phase movement with its own words', () => {
+    const movement = {
+      phases: [{ name: 'Pull' }, { name: 'Return' }],
+      timeline: { directions: ['pulling', 'returning'] },
+    };
+    const rep = { dt: 0.1, s: [0, 0.5, 1, 0.4, 0], ph: [0, 0, 0, 1, 1] };
+    const { result } = renderHook(() =>
+      useAnatomyViewState(rep, undefined, movement)
+    );
+    expect(result.current).toMatchObject({
+      ready: true,
+      frames: 5,
+      phase: 'Pull',
+      series: 0,
+      direction: 'pulling',
+    });
+    act(() => result.current.setFrame(3));
+    expect(result.current).toMatchObject({
+      phaseCode: 1,
+      phase: 'Return',
+      series: 1,
+      direction: 'returning',
+    });
+    // The squat's five codes would not fit this rep, and the other way round.
+    const { result: squat } = renderHook(() => useAnatomyViewState(rep));
+    expect(squat.current.ready).toBe(false);
+  });
+});
+
+// #442: the chip grid is derived from the phase count, not written for five.
+describe('PhasePills', () => {
+  const phasesOf = (count) =>
+    Array.from({ length: count }, (_, i) => ({
+      index: i,
+      id: `p${i}`,
+      name: `Phase ${i + 1}`,
+    }));
+  const viewAt = (phaseCode) => ({
+    ready: true,
+    phaseCode,
+    jumpToPhase: vi.fn(),
+  });
+  const group = () => screen.getByRole('group', { name: 'Jump to phase' });
+  const spans = () =>
+    within(group())
+      .getAllByRole('button')
+      .map((chip) => chip.style.gridColumn);
+  // The strings handed to React, exactly: jsdom rewrites `0` as `0px` when a
+  // style is read back from the DOM. PhasePills has no hooks, so it can be
+  // called as a function.
+  const styles = (props) => {
+    const element = PhasePills(props);
+    return {
+      columns: element.props.style.gridTemplateColumns,
+      spans: element.props.children.map((chip) => chip.props.style.gridColumn),
+    };
+  };
+
+  it('lays the squat’s five out as it always has: 3 + 3 over 2 + 2 + 2', () => {
+    const five = ['span 3', 'span 3', 'span 2', 'span 2', 'span 2'];
+    expect(styles({ view: viewAt(0) })).toEqual({
+      columns: 'repeat(6, minmax(0, 1fr))',
+      spans: five,
+    });
+    render(<PhasePills view={viewAt(0)} />);
+    expect(group().style.gridTemplateColumns).toBe(
+      'repeat(6, minmax(0px, 1fr))'
+    );
+    expect(spans()).toEqual(five);
+    expect(
+      within(group())
+        .getAllByRole('button')
+        .map((chip) => chip.textContent)
+    ).toEqual(PHASES.map((p) => p.name));
+  });
+
+  it.each([
+    [2, 2, [1, 1]],
+    [3, 3, [1, 1, 1]],
+    [4, 4, [2, 2, 2, 2]],
+    [6, 9, [3, 3, 3, 3, 3, 3]],
+    [7, 12, [4, 4, 4, 3, 3, 3, 3]],
+  ])('lays out %i phases over %i columns', (count, columns, each) => {
+    const phases = phasesOf(count);
+    expect(styles({ view: viewAt(1), phases })).toEqual({
+      columns: `repeat(${columns}, minmax(0, 1fr))`,
+      spans: each.map((n) => `span ${n}`),
+    });
+    render(<PhasePills view={viewAt(1)} phases={phases} />);
+    expect(group().style.gridTemplateColumns).toBe(
+      `repeat(${columns}, minmax(0px, 1fr))`
+    );
+    expect(spans()).toEqual(each.map((n) => `span ${n}`));
+    // Each row is filled exactly: its chips' spans add up to the columns.
+    const top = count > 3 ? Math.floor(count / 2) : count;
+    const sum = (list) => list.reduce((a, b) => a + b, 0);
+    expect(sum(each.slice(0, top))).toBe(columns);
+    if (count > 3) expect(sum(each.slice(top))).toBe(columns);
+  });
+
+  it('presses the chip of the phase the frame is in, and jumps by code', () => {
+    const view = viewAt(1);
+    render(<PhasePills view={view} phases={phasesOf(2)} />);
+    const chipsNow = within(group()).getAllByRole('button');
+    expect(chipsNow.map((c) => c.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+    ]);
+    fireEvent.click(chipsNow[0]);
+    expect(view.jumpToPhase).toHaveBeenCalledWith(0);
+  });
+});
+
+describe('PhasesPane', () => {
+  it('lists the movement’s phases, or the ones it is given', () => {
+    const { unmount } = render(<PhasesPane kv={{}} wide />);
+    expect(screen.getAllByRole('article')).toHaveLength(PHASES.length);
+    unmount();
+    render(<PhasesPane kv={{}} wide={false} phases={PHASES.slice(0, 2)} />);
+    expect(
+      screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    ).toEqual(['01Setup and brace', '02Lowering (eccentric)']);
   });
 });
 

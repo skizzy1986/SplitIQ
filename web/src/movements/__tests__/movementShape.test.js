@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MOVEMENT_ROUTES } from '../../utils/movementRoute.js';
-import { foreignImports, importsOf } from './importsOf.js';
 
 // One shape for every movement config (#758): the squat's today, the row's
 // from #760. Each rule is a function that lists what a config gets wrong, so
@@ -322,6 +321,25 @@ const configs = await Promise.all(
     return [id, Object.values(mod)];
   })
 );
+
+// Every module specifier a source file loads statically: `import … from`,
+// a bare `import '…'`, and `export … from`, in either quote style.
+const IMPORT = /\bimport\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"\n]+)\1/g;
+const EXPORT_FROM =
+  /\bexport\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"\n]+)\1/g;
+export const importsOf = (src) =>
+  [...src.matchAll(IMPORT), ...src.matchAll(EXPORT_FROM)].map((m) => m[2]);
+
+// What a movement.js loads from outside its own constants folder.
+export function foreignImports(id, src) {
+  const specs = importsOf(src);
+  const out = specs
+    .filter((f) => !f.startsWith(`../../${id}/constants/`))
+    .map((f) => `imports ${f}`);
+  if (!specs.length) out.push('imports no constants');
+  if (/\bimport\s*\(/.test(src)) out.push('imports at run time');
+  return out;
+}
 
 // Every value a movement's constants modules export, by identity.
 async function constantsOf(id) {

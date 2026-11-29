@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { SQUAT_MOVEMENT } from '../movement.js';
-import { foreignImports } from '../../__tests__/importsOf.js';
 import { LAYER_IDS } from '../../../squat/utils/squatHash.js';
 import {
   PAGE_DESCRIPTION,
@@ -92,8 +91,21 @@ describe('SQUAT_MOVEMENT', () => {
     }
   });
 
+  // Every static load: `import … from`, a bare `import '…'` and
+  // `export … from`, in either quote style (movementShape.test.js holds the
+  // same check for every movement, with broken samples).
   it('imports nothing but the squat constants (no React, no logic)', () => {
-    expect(foreignImports('squat', SOURCE)).toEqual([]);
+    const specs = [
+      ...SOURCE.matchAll(
+        /\bimport\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"\n]+)\1/g
+      ),
+      ...SOURCE.matchAll(
+        /\bexport\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"\n]+)\1/g
+      ),
+    ].map((m) => m[2]);
+    expect(specs.length).toBeGreaterThan(0);
+    for (const f of specs) expect(f).toMatch(/^\.\.\/\.\.\/squat\/constants\//);
+    expect(SOURCE).not.toMatch(/\bimport\s*\(/);
   });
 
   // Until 5b and 5d the squat names its layers in three places: this config,

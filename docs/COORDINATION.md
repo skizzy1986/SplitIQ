@@ -2,10 +2,10 @@
 
 How Claude Code, Scott and the Grok bots stay out of each other's way. Read this
 before starting work. The official decision log is the private ops repo's
-`docs/ROADMAP.md` (D30, D31, D32). `VISION.md` still wins where docs disagree;
+`docs/ROADMAP.md` (D30 to D34). `VISION.md` still wins where docs disagree;
 see the VISION.md rule below.
 
-Last updated: 27 November 2026, 14:12 Perth (UTC+8). Re-query GitHub
+Last updated: 29 November 2026, 08:57 Perth (UTC+8). Re-query GitHub
 before treating the status section as live.
 
 ## Roadmap order (D31)
@@ -21,9 +21,13 @@ Scott confirmed this order on 25 November 2026 at 10:48 Perth:
   ([#814](https://github.com/skizzy1986/SplitIQ/pull/814)), once the #776 Supabase
   cut ([#779](https://github.com/skizzy1986/SplitIQ/pull/779)) had landed. Scott
   lifted the hold.
-- Hold [#757](https://github.com/skizzy1986/SplitIQ/issues/757)–[#761](https://github.com/skizzy1986/SplitIQ/issues/761)
-  and the squat H1 product work until the first gym-backed live slice is through.
-  Held, not dropped.
+- **D34** (Scott, 29 November): the hold on
+  [#757](https://github.com/skizzy1986/SplitIQ/issues/757)–[#761](https://github.com/skizzy1986/SplitIQ/issues/761)
+  is lifted. D31 had held them until the first gym-backed live slice was through.
+  Claude Code builds them in slice order, each through its own gates. #757 (the
+  anatomy runtime) comes first, as two PRs.
+- The squat H1 product work stays held until the first gym-backed live slice is
+  through. Held, not dropped.
 - **D33** (Scott, 27 November, 14:12 Perth) hands two rowing pieces to the Grok
   bots, plus a third later:
   - [#827](https://github.com/skizzy1986/SplitIQ/issues/827): the SplitIQ mark
@@ -152,6 +156,10 @@ in this file and open a PR. Do not silently edit `main`.
 As of 25 November 2026, 23:34 Perth (UTC+8), queried with `gh`. An item marked
 "as of 11:09" was not re-checked.
 
+- 29 November 2026, Perth: the hold on #757–#761 is lifted (D34, under Roadmap
+  order above). #757 is in build; its Gate 2 record is on the issue, and the
+  cycle manifest contract it sets for the row dataset is on
+  [#759](https://github.com/skizzy1986/SplitIQ/issues/759).
 - Gate 2 for the #819 package (hidden CP, base block, CP tests, adaptive
   calibration) cleared on 27 November 2026, Perth. The lane call is recorded in
   "#819 lane call (decision 14)" above. The first slices are this note and S0

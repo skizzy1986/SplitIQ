@@ -16,6 +16,7 @@ import { HEALTH_NETWORK_ONLY_ROUTE } from './scripts/healthRoute.mjs';
 import { I18N_CODE_ROUTE, I18N_GLOB_IGNORES } from './scripts/i18nChunks.mjs';
 import { resolveAppBuild } from './scripts/appBuild.mjs';
 import { cueCacheName, readVoiceCuesPin } from './scripts/fetch-voice-cues.mjs';
+import { pwaDisplayName } from './src/utils/testersBuild.js';
 
 // The ground was written down in five places — index.html twice, two PWA
 // manifests and the Android launch theme — each with a "keep in sync" comment
@@ -78,6 +79,8 @@ const sentryDefine = {
     : {}),
 };
 
+const pwaName = pwaDisplayName(process.env);
+
 export default defineConfig(({ command }) => ({
   plugins: [
     react(),
@@ -131,8 +134,8 @@ export default defineConfig(({ command }) => ({
         ],
       },
       manifest: {
-        name: 'SplitIQ',
-        short_name: 'SplitIQ',
+        name: pwaName,
+        short_name: pwaName,
         description: 'A training app where the movements explain themselves.',
         theme_color: GROUND,
         background_color: GROUND,

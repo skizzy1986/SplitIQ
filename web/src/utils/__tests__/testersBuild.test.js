@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEV_PROJECT_REF, isTestersBuild } from '../testersBuild.js';
+import {
+  DEV_PROJECT_REF,
+  PWA_NAME,
+  PWA_NAME_BETA,
+  isTestersBuild,
+  pwaDisplayName,
+} from '../testersBuild.js';
 
 describe('isTestersBuild', () => {
   it('is true for a build pointed at the dev project', () => {
@@ -46,5 +52,22 @@ describe('isTestersBuild', () => {
     ).toBe(true);
     expect(isTestersBuild({ VITE_TESTERS_BUILD: 'TRUE' })).toBe(true);
     expect(isTestersBuild({ VITE_TESTERS_BUILD: 'false' })).toBe(false);
+  });
+});
+
+describe('pwaDisplayName', () => {
+  it('is SplitIQ Beta on a testers build, and SplitIQ otherwise', () => {
+    expect(pwaDisplayName({ VITE_TESTERS_BUILD: 'true' })).toBe(PWA_NAME_BETA);
+    expect(
+      pwaDisplayName({
+        VITE_SUPABASE_URL: `https://${DEV_PROJECT_REF}.supabase.co`,
+      })
+    ).toBe(PWA_NAME_BETA);
+    expect(
+      pwaDisplayName({
+        VITE_SUPABASE_URL: 'https://swdrueaserjzhuxnzmeu.supabase.co',
+      })
+    ).toBe(PWA_NAME);
+    expect(pwaDisplayName({})).toBe(PWA_NAME);
   });
 });

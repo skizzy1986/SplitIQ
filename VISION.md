@@ -10,6 +10,12 @@
 > training their athletes choose to share; a generic deterministic planner is in;
 > and every surface reads at a simple depth or an expert one. Nothing on the cull
 > list comes back. Amended passages carry the date.
+>
+> **Amended 2026-11-29** (#866). The wording rule now distinguishes description,
+> verdict and instruction. Description is allowed everywhere; a verdict only in
+> opt-in voice cues; an instruction only as a plan step, or a general suggestion,
+> that shows its origin. A figure never produces either. No other limit is
+> widened.
 
 ## The one sentence
 
@@ -145,7 +151,42 @@ expert depth, and the user chooses which.
   not a second calculation.
 - **A metric says what it means before it says its number.** At the simple depth
   that is plain words that describe; at the expert depth it is the figure and how it
-  was derived. Neither depth turns a load figure into a verdict or an instruction.
+  was derived. Both depths use the same three kinds of wording, and treat them
+  differently:
+  - **Description** says what a number is, what happened, what it is compared
+    with and where the comparison comes from. A comparison with the user's own
+    plan, their own earlier results or a cited guideline is a description.
+    Description is allowed everywhere.
+  - **Verdict** says the athlete did well or badly, or ranks them: "good",
+    "behind", "on track", "fatigued", "fresh — good form", or a score or colour
+    that grades the person. A verdict never appears on screen or in a written
+    summary, on Today, Progress, the session page or in a model output, at
+    either depth. One exception: opt-in coaching voice cues, when the user has
+    switched them on, may grade a split or a piece (hit, miss, praise and
+    judgement) (Scott, 2026-11-25). Technique cues in those voice cues follow
+    the same rule as any figure: a cue that describes what the rower is doing
+    fires only from a measured trigger, a general tip that claims nothing about
+    this stroke may play now and then, and every cue or tip traces to a cited
+    source (Scott, 2026-11-25). A figure the app has modelled, such as load,
+    readiness or form, never produces a verdict.
+  - **Instruction** tells the user what to do. A **plan step** is allowed: a
+    target or session that the user's plan contains, whether the user wrote it,
+    a coach set it or the deterministic planner produced it, shown with where
+    it comes from. The origin explains the target and does not grade the person
+    ("Today: 40 minutes easy, at a pace where you can talk in full sentences.
+    Base weeks are mostly easy work.", with the source). With no plan, a general
+    suggestion that holds for anyone and claims nothing about this user may be
+    shown with its source. **A figure never produces an instruction:** load,
+    readiness, form or a model output never becomes "train as planned",
+    "prioritise recovery", "ease off" or "push". When a figure changes a plan,
+    the app offers a change, says what moved and why ("Resting heart rate is
+    above your usual this morning, and a shorter session is on offer"), and the
+    user accepts or declines.
+  - Every plan step and every general suggestion traces to the user's own plan
+    or to a cited sport-science or recognised coaching source. None of this is
+    an AI coach or an in-app LLM, and none of it is a prescription fitted to
+    one person: the text is written in source or by a planner that holds for
+    any user.
 - **Depth is a preference, not a tier.** Nothing is locked.
 - **The four destinations are the simple depth's structure on every screen size:**
   Today, Train, Progress, Body (`web/src/constants/destinations.js`). The desktop

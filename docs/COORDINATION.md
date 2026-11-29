@@ -2,10 +2,10 @@
 
 How Claude Code, Scott and the Grok bots stay out of each other's way. Read this
 before starting work. The official decision log is the private ops repo's
-`docs/ROADMAP.md` (D30 to D34). `VISION.md` still wins where docs disagree;
+`docs/ROADMAP.md` (D30 to D36). `VISION.md` still wins where docs disagree;
 see the VISION.md rule below.
 
-Last updated: 29 November 2026, 08:57 Perth (UTC+8). Re-query GitHub
+Last updated: 29 November 2026, 17:56 Perth (UTC+8). Re-query GitHub
 before treating the status section as live.
 
 ## Roadmap order (D31)
@@ -24,20 +24,29 @@ Scott confirmed this order on 25 November 2026 at 10:48 Perth:
 - **D34** (Scott, 29 November): the hold on
   [#757](https://github.com/skizzy1986/SplitIQ/issues/757)–[#761](https://github.com/skizzy1986/SplitIQ/issues/761)
   is lifted. D31 had held them until the first gym-backed live slice was through.
-  Claude Code builds them in slice order, each through its own gates. #757 (the
-  anatomy runtime) comes first, as two PRs.
-- The squat H1 product work stays held until the first gym-backed live slice is
-  through. Held, not dropped.
-- **D33** (Scott, 27 November, 14:12 Perth) hands two rowing pieces to the Grok
+  The slices go in order, each through its own gates. #757 (the anatomy
+  runtime) merged on 29 November as `d0557b3`
+  ([#854](https://github.com/skizzy1986/SplitIQ/pull/854)) and `719205b`
+  ([#878](https://github.com/skizzy1986/SplitIQ/pull/878)).
+- **D35** (Scott, 29 November): the Grok bots build
+  [#758](https://github.com/skizzy1986/SplitIQ/issues/758), the movement-neutral
+  tool shell. D33 had left that open until #757 settled the shared config
+  shape. The terms are in "#758 lane call (D35)" below. Claude Code keeps #759,
+  #760 and the rest of #761.
+- **D36** (Scott, 29 November): the rowing tool
+  ([#753](https://github.com/skizzy1986/SplitIQ/issues/753)) is finished before
+  the squat H1 product work starts. D31 had held that work until the first
+  gym-backed live slice was through. Held, not dropped.
+- **D33** (Scott, 27 November, 14:12 Perth) handed two rowing pieces to the Grok
   bots, plus a third later:
   - [#827](https://github.com/skizzy1986/SplitIQ/issues/827): the SplitIQ mark
     as vector paths, and the rower's skin, clothing and erg scene tokens. This is
-    the design part of #761.
+    the design part of #761. Merged on 28 November as `9cde25e`
+    ([#832](https://github.com/skizzy1986/SplitIQ/pull/832)).
   - [#828](https://github.com/skizzy1986/SplitIQ/issues/828): visual baselines
-    for `/squat` and `/row`.
+    for `/squat` and `/row`. Merged on 28 November as `a4b61a6`
+    ([#830](https://github.com/skizzy1986/SplitIQ/pull/830)).
   - Later, once the row page (#760) exists: its Spanish.
-
-  #827 and #828 need no unmerged rowing work and are not held.
 - `/row` is the second flagship movement after the live loop, per
   [#753](https://github.com/skizzy1986/SplitIQ/issues/753) (D30, which supersedes
   D2 and D5). Epics [#646](https://github.com/skizzy1986/SplitIQ/issues/646)
@@ -50,8 +59,8 @@ Scott confirmed this order on 25 November 2026 at 10:48 Perth:
 
 | Owner | Owns | Leaves alone |
 |---|---|---|
-| Claude Code | Pipeline slices [#755](https://github.com/skizzy1986/SplitIQ/issues/755)–[#761](https://github.com/skizzy1986/SplitIQ/issues/761), except #761's design part (#827); seat sensor [#731](https://github.com/skizzy1986/SplitIQ/issues/731)–[#738](https://github.com/skizzy1986/SplitIQ/issues/738) | Live erg, home, v10 design, and bundle headroom |
-| Grok bots (Orchestrator files the PRs; Live Session, Sound, Data & Modelling, Release, Product) | Live erg, home and v10 design, bundle headroom. Product owns input on `VISION.md`. From D33: [#827](https://github.com/skizzy1986/SplitIQ/issues/827) (the mark and the rower's scene tokens) and [#828](https://github.com/skizzy1986/SplitIQ/issues/828) (the tool visual baselines) | `pipeline/` (including the squat goldens and `pipeline/squat-anatomy/row/`), `hardware/seat-sensor/`; and the rowing slices' files: `web/src/anatomy/scene/`, `web/src/row/`, `web/src/movements/` and `web/scripts/movementAssets.mjs` |
+| Claude Code | Pipeline slices [#755](https://github.com/skizzy1986/SplitIQ/issues/755)–[#761](https://github.com/skizzy1986/SplitIQ/issues/761), except #758 (the tool shell, D35) and #761's design part (#827); seat sensor [#731](https://github.com/skizzy1986/SplitIQ/issues/731)–[#738](https://github.com/skizzy1986/SplitIQ/issues/738) | Live erg, home, v10 design, and bundle headroom; the #758 tool shell while the bots build it |
+| Grok bots (Orchestrator files the PRs; Live Session, Sound, Data & Modelling, Release, Product) | Live erg, home and v10 design, bundle headroom. Product owns input on `VISION.md`. From D33: [#827](https://github.com/skizzy1986/SplitIQ/issues/827) (the mark and the rower's scene tokens) and [#828](https://github.com/skizzy1986/SplitIQ/issues/828) (the tool visual baselines), both merged. From D35: [#758](https://github.com/skizzy1986/SplitIQ/issues/758) (the movement-neutral tool shell) | `pipeline/` (including the squat goldens and `pipeline/squat-anatomy/row/`), `hardware/seat-sensor/`; and the rowing slices' files: `web/src/anatomy/scene/`, `web/src/row/`, `web/src/movements/` and `web/scripts/movementAssets.mjs`, except what the #758 lane call below opens |
 | SplitIQ bot team, led by the Orchestrator (decision 14, #819) | The #819 package: hidden CP, base block, CP tests and adaptive calibration, as scoped in the ops Gate 2 brief. Slices S0–S9, S4b, S6b, SL, A1, A3r and A6 | Slice S2b (the live-erg lane builds it), `ErgLiveView.jsx`, `pm5Bluetooth.js` and `usePM5.js`; the held slices A2, A3m, A4 and the rest of A5 until series capture |
 | Scott only | Strava issues #632, #639, #644, #660–#666, #668, #669, #673 | — |
 
@@ -87,6 +96,37 @@ package is tracked on [#819](https://github.com/skizzy1986/SplitIQ/issues/819).
 - **Migrations 026 to 031 are dev only.** Each needs Scott's explicit yes before
   it is applied, and 026 and 031 never go to production.
 - **#646 owner:** the epic has no assignee, so the notice goes on #646 itself.
+
+## #758 lane call (D35)
+
+Recorded 29 November 2026, 17:56 Perth (UTC+8). D33 had kept
+[#758](https://github.com/skizzy1986/SplitIQ/issues/758) with Claude Code until
+#757 settled the config shape the squat and the row share. #757 merged on
+29 November, and Scott then gave #758 to the bots.
+
+- **Builder:** the Grok bot team builds #758: the movement-neutral tool shell
+  (`web/src/tool/`) and the shared config shape. Claude Code does not. One
+  extraction per PR, as the issue says, each with Gate 3 and Scott's explicit
+  yes before merge.
+- **Scoped exception, not a general change of lanes.** For #758 only, the bots
+  may change the rowing slices' web files that the slice's Gate 2 spec names:
+  files under `web/src/squat/`, `web/src/movements/`, `web/src/row/` and
+  `web/src/anatomy/`, and `web/scripts/movementAssets.mjs` if the spec needs
+  it. The spec names every file before any code is written.
+- **Still closed:** `pipeline/` and `hardware/seat-sensor/` in full, and the
+  squat's data files in `web/src/squat/assets/`. No budget raise without
+  Scott's OK in the PR body.
+- **The squat does not change.** The acceptance criteria on #758 hold after
+  every extraction, and so do the two pins #757 added
+  (`poseModel.characterisation.test.js` and
+  `sceneGraph.characterisation.test.js`). A pin's fixture is not re-captured
+  to make a refactor pass. The comments on #758 list what #757 left for this
+  slice, and the one item that touches a pin.
+- **Claude Code keeps** [#759](https://github.com/skizzy1986/SplitIQ/issues/759)
+  (the row dataset), [#760](https://github.com/skizzy1986/SplitIQ/issues/760)
+  (the row page) and the rest of
+  [#761](https://github.com/skizzy1986/SplitIQ/issues/761). #759 needs nothing
+  from #758. #760 depends on both, so it starts after both have merged.
 
 ## VISION.md
 
@@ -156,10 +196,23 @@ in this file and open a PR. Do not silently edit `main`.
 As of 25 November 2026, 23:34 Perth (UTC+8), queried with `gh`. An item marked
 "as of 11:09" was not re-checked.
 
-- 29 November 2026, Perth: the hold on #757–#761 is lifted (D34, under Roadmap
-  order above). #757 is in build; its Gate 2 record is on the issue, and the
-  cycle manifest contract it sets for the row dataset is on
-  [#759](https://github.com/skizzy1986/SplitIQ/issues/759).
+- 29 November 2026, 17:56 Perth: #757 is merged
+  ([#854](https://github.com/skizzy1986/SplitIQ/pull/854),
+  [#878](https://github.com/skizzy1986/SplitIQ/pull/878)). Its Gate 2 and
+  Gate 3 records are on the issue. The cycle manifest contract
+  it sets for the row dataset is two comments on
+  [#759](https://github.com/skizzy1986/SplitIQ/issues/759), and what it left
+  for later slices is a comment on each of #758, #760 and #761. #758 is the
+  bots' to build (D35); no spec, branch or PR exists for it yet.
+- Two open PRs edit this file and will need a rebase:
+  - Draft [#848](https://github.com/skizzy1986/SplitIQ/pull/848) (seat-sensor
+    firmware) edits the Claude Code row of "Who owns what" and labels its
+    decision D34. This file has used D34 for the rowing hold since
+    [#852](https://github.com/skizzy1986/SplitIQ/pull/852), and D35 and D36
+    are now taken too. Whoever rebases #848 keeps both edits to the row and
+    takes the number the ops log gives that decision.
+  - [#783](https://github.com/skizzy1986/SplitIQ/pull/783) carries a
+    25 November copy of the hold line. D34 and D36 are later decisions.
 - Gate 2 for the #819 package (hidden CP, base block, CP tests, adaptive
   calibration) cleared on 27 November 2026, Perth. The lane call is recorded in
   "#819 lane call (decision 14)" above. The first slices are this note and S0

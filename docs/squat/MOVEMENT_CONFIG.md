@@ -90,13 +90,19 @@ The manifest still owns two values, because the extraction measured them:
 shaft radius (it wins over `radius`). The bar's colour is the `anatomyBar` palette
 token, so it follows the theme.
 
-`createAnatomyScene({ equipment })` takes `{ bar? } | null`:
+`createAnatomyScene({ equipment })` takes `{ [kind]: spec } | null` and builds each
+kind, in key order, with the builder registered for it in
+`anatomy/scene/equipment/index.js`. The squat's is `{ bar }`, built by
+`equipment/barbell.js`:
 
-- **No bar** (`null`, or no `bar`): the scene builds no cylinders and no bar material.
-  The empty equipment group is still added, so the scene graph keeps its order.
+- **No bar** (`null`, `{}`, or `bar: null`): the scene builds no cylinders and no bar
+  material. The empty equipment group is still added, so the scene graph keeps its
+  order.
 - **A bar, but the manifest has no `meta.bar`**: the build throws
   `equipment.bar needs manifest meta.bar`. The scene tears down what it had built,
   and `useAnatomyScene` reports `errorKind: 'build'`.
+- **A kind with no builder**: the build throws `Unknown equipment "<kind>".`, the same
+  way.
 
 ## `stage`
 
@@ -128,5 +134,7 @@ takes the whole block or `null`:
 
 The config does not hold the share copy (`share.js`), the activation UI copy
 (`ACT_NOTE`, `STALE_LINK` and the rest), or `contrastPairs.js`. Those are UI and
-test data, not facts about the movement. Equipment lists, other implements, plate
-load as data and the hard-coded `thorax` for the static muscle sets are R13 (#441).
+test data, not facts about the movement. Plate load is not data. Another implement
+is a new builder in `anatomy/scene/equipment/` (the erg is #760). The mesh sets are
+not config: they come from the data (`meta.sets`, or the default table in
+`anatomy/utils/sets.js`), so the scene names no frame of the squat's (R13, #441).

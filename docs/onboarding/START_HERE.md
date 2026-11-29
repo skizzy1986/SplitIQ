@@ -18,7 +18,7 @@ Scott's project.
 2. **Accept the invitation.** Scott adds you, and GitHub emails you an invitation: click
    **Accept**. If the email doesn't arrive, open
    <https://github.com/skizzy1986/SplitIQ/invitations> while you're logged in.
-3. **Have a play.** The tool is live at <https://erg-dashboard-eight.vercel.app/squat>.
+3. **Have a play.** The tool is live at <https://splitiq.net/squat>.
    Drag the depth slider, spin the model and open the guide.
 
 ## Step 2: pick how you'd like to work

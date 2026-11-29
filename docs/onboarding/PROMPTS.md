@@ -23,7 +23,7 @@ ground rules.
 ```text
 I'm exploring my friend Scott's SplitIQ project as an invited, read-only collaborator. I'm an interested hobbyist, not a professional developer, and I'm new to GitHub.
 
-The project: github.com/skizzy1986/SplitIQ. I'm focused on the public /squat tool, a 3D coaching model of the high-bar back squat (live at https://erg-dashboard-eight.vercel.app/squat). It's built with React and three.js. The posing maths is in web/src/anatomy/, the squat UI and coaching content are in web/src/squat/, and the docs are in docs/onboarding/ and docs/squat/. Ideas for future movements are welcome: see docs/onboarding/NEW_MOVEMENT.md.
+The project: github.com/skizzy1986/SplitIQ. I'm focused on the public /squat tool, a 3D coaching model of the high-bar back squat (live at https://splitiq.net/squat). It's built with React and three.js. The posing maths is in web/src/anatomy/, the squat UI and coaching content are in web/src/squat/, and the docs are in docs/onboarding/ and docs/squat/. Ideas for future movements are welcome: see docs/onboarding/NEW_MOVEMENT.md.
 
 How to help me:
 - Explain things in plain words, define jargon the first time, and go one step at a time. I learn by asking questions, so encourage them.
@@ -43,7 +43,7 @@ Ground rules:
 
 **A quick tour**
 ```text
-I've opened the squat tool at https://erg-dashboard-eight.vercel.app/squat. Give me a short guided tour of what it shows and how it's built, a chapter at a time. Start with what a coach or athlete would use it for, then how it works under the hood. Check I'm following at the end of each chapter.
+I've opened the squat tool at https://splitiq.net/squat. Give me a short guided tour of what it shows and how it's built, a chapter at a time. Start with what a coach or athlete would use it for, then how it works under the hood. Check I'm following at the end of each chapter.
 ```
 
 **How does this work?**

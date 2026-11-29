@@ -87,7 +87,7 @@ Access level **Limited**, with the package-manager defaults, plus:
 | `deno.land`, `dl.deno.land` | The setup script's Deno install |
 | `de.sentry.io`, `*.ingest.de.sentry.io` | Sentry; the org is EU-region |
 | `api.vercel.com` | Vercel API |
-| `erg-dashboard-eight.vercel.app`, `*.vercel.app` | Production and preview deploys |
+| `splitiq.net`, `www.splitiq.net`, `*.vercel.app` | Production and preview deploys |
 
 ## Environment variables
 

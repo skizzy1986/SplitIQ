@@ -42,6 +42,8 @@ const CSS = 'assets/index-Ab12Cd34.css';
 const AUTH = at('AuthGate');
 const TOKENS = at('tokens');
 const APP = at('App');
+const OVERVIEW = at('OverviewView');
+const MOBILE = at('MobileApp');
 const ES = {
   'src/locales/es.po': at('i18n-es'),
   'src/locales/views/es.po': at('i18n-es-views'),
@@ -70,14 +72,28 @@ function fixture() {
       file: AUTH,
       isDynamicEntry: true,
       imports: ['index.html', '_tokens-Ab12Cd34.js'],
-      dynamicImports: ['src/App.jsx', 'src/locales/es.po'],
+      dynamicImports: [
+        'src/App.jsx',
+        'src/views/mobile/MobileApp.jsx',
+        'src/locales/es.po',
+      ],
     },
     '_tokens-Ab12Cd34.js': { file: TOKENS },
     'src/App.jsx': {
       file: APP,
       isDynamicEntry: true,
       imports: ['index.html'],
-      dynamicImports: ['src/locales/views/es.po'],
+      dynamicImports: ['src/views/OverviewView.jsx', 'src/locales/views/es.po'],
+    },
+    'src/views/OverviewView.jsx': {
+      file: OVERVIEW,
+      isDynamicEntry: true,
+      imports: ['src/App.jsx'],
+    },
+    'src/views/mobile/MobileApp.jsx': {
+      file: MOBILE,
+      isDynamicEntry: true,
+      imports: ['index.html'],
     },
     ...Object.fromEntries(
       Object.entries(ES).map(([key, file]) => [
@@ -120,6 +136,8 @@ function fixture() {
     [AUTH]: 'auth',
     [TOKENS]: 'tokens',
     [APP]: `t(${JSON.stringify(VIEWS_EN)})`,
+    [OVERVIEW]: 'overview',
+    [MOBILE]: 'mobile',
     ...Object.fromEntries(Object.values(ES).map((file) => [file, 'es'])),
     ...Object.fromEntries(MOVEMENTS.map(({ id }) => [TOOL[id], id])),
     [SHARED]: 'shared',
@@ -200,7 +218,19 @@ describe('check-bundle-size.mjs on a fixture build', () => {
 
     // The dashboard: no tool file and no Spanish in its figures.
     expect(files(json.entryAssets)).toEqual(sorted([MAIN, CSS, AUTH, TOKENS]));
-    expect(files(json.assets)).toEqual(sorted([MAIN, CSS, AUTH, TOKENS, APP]));
+    expect(files(json.desktopFirstAssets)).toEqual(
+      sorted([MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW])
+    );
+    expect(files(json.phoneFirstAssets)).toEqual(
+      sorted([MAIN, CSS, AUTH, TOKENS, MOBILE])
+    );
+    expect(json.desktopFirstBudgetKb).toBe(317);
+    expect(json.phoneFirstBudgetKb).toBe(376);
+    expect(json.budgetKb).toBe(475);
+    expect(json.dashEsBudgetKb).toBe(16.1);
+    expect(files(json.assets)).toEqual(
+      sorted([MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW, MOBILE])
+    );
     expect(files(json.dashEsAssets)).toEqual(sorted(Object.values(ES)));
 
     // Every movement, each from its own root: its first paint, and its total
@@ -286,5 +316,64 @@ describe('check-bundle-size.mjs on a fixture build', () => {
     expect(stderr).toContain(
       `✖ sw.js precaches movement-tool files: ${TOOL.row}. They belong in globIgnores.`
     );
+  });
+
+  it('fails when the phone first-load graph is over its budget, and names it', () => {
+    const fx = fixture();
+    const over = (376 + 1) * 1024;
+    fx.files[MOBILE] = incompressible(over);
+    expect(gzipSync(fx.files[MOBILE]).length).toBeGreaterThan(over);
+    const { status, stderr, json } = size(fx);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/✖ Phone first load is [\d.]+ KB over the 376 KB/);
+    expect(stderr).toContain('hard first-load budget');
+    expect(stderr).not.toContain('✖ Desktop first load');
+    expect(json.phoneFirst).toBeGreaterThan(376 * 1024);
+  });
+
+  it('fails when the desktop first-load graph is over its budget, and names it', () => {
+    const fx = fixture();
+    const over = (317 + 1) * 1024;
+    fx.files[OVERVIEW] = incompressible(over);
+    expect(gzipSync(fx.files[OVERVIEW]).length).toBeGreaterThan(over);
+    const { status, stderr, json } = size(fx);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/✖ Desktop first load is [\d.]+ KB over the 317 KB/);
+    expect(stderr).toContain('hard first-load budget');
+    expect(stderr).not.toContain('✖ Phone first load');
+    expect(json.desktopFirst).toBeGreaterThan(317 * 1024);
+  });
+
+  it('fails a total past 475 KB and says it returns to Scott', () => {
+    const fx = fixture();
+    // APP is in TOTAL and in the desktop first-load graph, so size it
+    // between the desktop budget and the total tripwire, then past both
+    // by going well over 475 KB. The tripwire message must still appear.
+    const over = (475 + 1) * 1024;
+    fx.files[APP] = incompressible(over);
+    const { status, stderr, json } = size(fx);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/✖ Total is [\d.]+ KB over the 475 KB/);
+    expect(stderr).toContain('returns to Scott');
+    expect(stderr).toContain(
+      'do not raise MAX_TOTAL_GZIP_KB in this PR under the old #504 procedure'
+    );
+    expect(stderr).not.toContain('raise MAX_TOTAL_GZIP_KB deliberately (#504)');
+    expect(json.total).toBeGreaterThan(475 * 1024);
+  });
+
+  it.each([
+    ['src/App.jsx', 'src/App.jsx'],
+    ['src/views/OverviewView.jsx', 'src/views/OverviewView.jsx'],
+    ['src/views/mobile/MobileApp.jsx', 'src/views/mobile/MobileApp.jsx'],
+  ])('fails when the %s first-load boot key is missing', (_label, key) => {
+    const fx = fixture();
+    delete fx.manifest[key];
+    const { status, stderr, json } = size(fx);
+    expect(status).toBe(1);
+    expect(stderr).toContain(`Boot key ${key} is not in the manifest.`);
+    // The report is written before later gates, but a missing boot key
+    // dies earlier, during the first-paint walk, so there is no JSON.
+    expect(json).toBeNull();
   });
 });

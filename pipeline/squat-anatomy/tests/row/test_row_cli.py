@@ -43,12 +43,25 @@ def test_missing_skin_exits_5(paths, tmp_path):
     _one_line(r, 5)
 
 
-def test_fetch_from_empty_mirror_exits_5(paths, tmp_path):
+@pytest.mark.parametrize('what', ['rowing', 'model'])
+def test_fetch_from_empty_mirror_exits_5(paths, tmp_path, what):
     env_root = tmp_path / 'root'
     env = {**os.environ, 'PYTHONPATH': str(paths.project), 'SQUAT_ROOT': str(env_root)}
-    r = subprocess.run([sys.executable, '-m', 'row', 'fetch', 'rowing', '--from-dir', str(tmp_path / 'empty')],
+    r = subprocess.run([sys.executable, '-m', 'row', 'fetch', what, '--from-dir', str(tmp_path / 'empty')],
                        cwd=tmp_path, env=env, capture_output=True, text=True)
     _one_line(r, 5)
+    assert not env_root.exists() or not [p for p in env_root.rglob('*') if p.is_file()]
+
+
+def test_fetch_model_of_a_wrong_file_exits_5_and_leaves_nothing(paths, tmp_path):
+    (tmp_path / 'mirror').mkdir()
+    (tmp_path / 'mirror' / 'LaiUhlrich2022.osim').write_text('<OpenSimDocument/>', encoding='utf-8')
+    env = {**os.environ, 'PYTHONPATH': str(paths.project), 'SQUAT_ROOT': str(tmp_path / 'root')}
+    r = subprocess.run([sys.executable, '-m', 'row', 'fetch', 'model', '--from-dir', str(tmp_path / 'mirror')],
+                       cwd=tmp_path, env=env, capture_output=True, text=True)
+    _one_line(r, 5)
+    assert 'does not match its pin' in r.stderr
+    assert [p for p in (tmp_path / 'root').rglob('*') if p.is_file()] == []
 
 
 def test_report_writes_only_under_out(paths, tmp_path):

@@ -1,10 +1,10 @@
-"""Fixtures for the rowing spike tests. A missing data set skips unless its own strict variable is set
-(not CI=true: CI does not fetch the rowing data or the skin, so keying on it would fail the job)."""
+"""Fixtures for the row's tests. A missing data set skips unless its own strict variable is set (not CI=true: CI
+does not fetch the rowing data, the skin or the model file, so keying on it would fail the job)."""
 import os
 
 import pytest
 
-from row.fetch import RowDataError, require_rowing, require_skin
+from row.fetch import RowDataError, require_model, require_rowing, require_skin
 
 
 def _need(env, fn, paths):
@@ -26,3 +26,8 @@ def need_rowing(paths):
 @pytest.fixture(scope='session')
 def need_skin(paths):
     return _need('ROW_STRICT_SKIN', require_skin, paths)
+
+
+@pytest.fixture(scope='session')
+def need_model(paths):
+    return _need('ROW_STRICT_MODEL', require_model, paths)

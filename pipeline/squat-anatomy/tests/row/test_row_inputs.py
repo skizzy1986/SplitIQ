@@ -1,20 +1,23 @@
-"""The spike's external pins, the checked download and the zip extraction (no network)."""
+"""The row's external pins, the checked download and the zip extraction (no network)."""
 import hashlib
+import io
 import re
 import subprocess
 import sys
 import zipfile
+from dataclasses import replace
 
 import pytest
 
 from row import inputs
-from row.fetch import RowDataError, download, extract_members, fetch_rowing
+from row.fetch import RowDataError, download, extract_members, fetch_model, fetch_rowing, require_model
 
 HEX64 = re.compile(r'^[0-9a-f]{64}$')
 
 
 def test_pins_are_sha256():
-    pins = [*inputs.ENGSTROM_FILES.values(), *inputs.SKIN_MEMBERS.values(), inputs.SKIN_SHA256, inputs.PARTS_SHA256]
+    pins = [*inputs.ENGSTROM_FILES.values(), *inputs.SKIN_MEMBERS.values(), inputs.SKIN_SHA256, inputs.PARTS_SHA256,
+            inputs.OSIM_SHA256]
     assert all(HEX64.match(p) for p in pins)
     assert len(inputs.ENGSTROM_FILES) == len(inputs.ENGSTROM_SUBJECTS) * 8 + 2
     assert set(inputs.SKIN_MEMBERS) == {f'{fj}.obj' for fj in [inputs.SKIN_FJ, *inputs.BONE_FJ.values()]}
@@ -91,13 +94,78 @@ def test_fetch_from_dir_missing_is_data_error(paths, tmp_path):
 def test_gitignore_keeps_the_data_out(paths):
     lines = (paths.project / '.gitignore').read_text(encoding='utf-8').splitlines()
     assert 'pipeline/ext/rowing/' in lines and 'pipeline/ext/skin/' in lines and 'out/' in lines
+    assert 'pipeline/ext/osim/' in lines and 'dist/row/' in lines
+
+
+def test_the_model_pin_names_one_file_at_one_commit():
+    assert re.fullmatch(r'[0-9a-f]{40}', inputs.OSIM_COMMIT) and inputs.OSIM_BYTES == 828_728
+    assert inputs.OSIM_URL == ('https://raw.githubusercontent.com/stanfordnmbl/opencap-core/'
+                               f'{inputs.OSIM_COMMIT}/opensimPipeline/Models/LaiUhlrich2022.osim')
+    assert inputs.OSIM_PATH.endswith('/' + inputs.OSIM_FILE)
+
+
+@pytest.fixture
+def toy_model(monkeypatch):
+    """A stand-in for the model file, pinned for the test."""
+    body = b'<OpenSimDocument Version="40000"/>\n'
+    monkeypatch.setattr(inputs, 'OSIM_SHA256', hashlib.sha256(body).hexdigest())
+    return body
+
+
+@pytest.mark.parametrize('where', [inputs.OSIM_PATH, inputs.OSIM_FILE], ids=['repository path', 'bare'])
+def test_fetch_model_from_a_mirror(paths, tmp_path, toy_model, where):
+    src = tmp_path / 'mirror' / where
+    src.parent.mkdir(parents=True)
+    src.write_bytes(toy_model)
+    p = replace(paths, data=tmp_path / 'root')
+    dest = fetch_model(p, from_dir=tmp_path / 'mirror', log=lambda *a: None)
+    assert dest == tmp_path / 'root' / 'ext' / 'osim' / inputs.OSIM_FILE and dest.read_bytes() == toy_model
+    assert require_model(p) == dest and not list((tmp_path / 'root').rglob('*.part'))
+    src.unlink()                                             # already in place and right: nothing is fetched again
+    assert fetch_model(p, from_dir=tmp_path / 'mirror', log=lambda *a: None) == dest
+
+
+def test_fetch_model_downloads_the_pinned_url_and_nothing_identifying(paths, tmp_path, toy_model):
+    calls = []
+
+    def opener(req, timeout):
+        calls.append((req.full_url, req.header_items()))
+        return io.BytesIO(toy_model)
+    p = replace(paths, data=tmp_path / 'root')
+    dest = fetch_model(p, opener=opener, log=lambda *a: None)
+    assert dest.read_bytes() == toy_model
+    assert calls == [(inputs.OSIM_URL, [('User-agent', 'pipeline-fetch/1.0')])]
+
+
+def test_fetch_model_refuses_a_file_that_is_not_the_pin(paths, tmp_path):
+    (tmp_path / 'mirror').mkdir()
+    (tmp_path / 'mirror' / inputs.OSIM_FILE).write_bytes(b'not the model')
+    p = replace(paths, data=tmp_path / 'root')
+    with pytest.raises(RowDataError, match='does not match its pin') as e:
+        fetch_model(p, from_dir=tmp_path / 'mirror', log=lambda *a: None)
+    assert e.value.kind == 'model' and [q for q in (tmp_path / 'root').rglob('*') if q.is_file()] == []
+    with pytest.raises(RowDataError, match='not found under'):
+        fetch_model(p, from_dir=tmp_path / 'empty', log=lambda *a: None)
+    with pytest.raises(RowDataError, match='run python -m row fetch model') as e:
+        require_model(p)
+    assert e.value.kind == 'model'
+
+
+def test_require_model_checks_the_pin(paths, tmp_path):
+    p = replace(paths, data=tmp_path / 'root')
+    dest = tmp_path / 'root' / 'ext' / 'osim' / inputs.OSIM_FILE
+    dest.parent.mkdir(parents=True)
+    dest.write_bytes(b'something else')
+    with pytest.raises(RowDataError, match='does not match its pin — rerun python -m row fetch model'):
+        require_model(p)
+    assert require_model(p, check_sha=False) == dest
 
 
 def test_no_network_at_import(paths):
     code = ('import socket\n'
             'def no(*a, **k): raise RuntimeError("network at import")\n'
             'socket.socket.connect = no; socket.create_connection = no\n'
-            'import row.cli, row.fetch, row.inputs\n')
+            'import row.cli, row.fetch, row.inputs, row.model.osim, row.model.register\n')
     r = subprocess.run([sys.executable, '-c', code], cwd=paths.project, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 

@@ -1,7 +1,8 @@
-"""python -m row spike {all|fk|rig|upper|poses|skin|render|report} | fetch {rowing|skin} | fixture [--out DIR]
+"""python -m row spike {all|fk|rig|upper|poses|skin|render|report} | fetch {rowing|skin|model} | fixture [--out DIR]
 
 Exit codes: 0 ok (a NO-GO verdict included: the report is the product); 2 usage; 3 a missing fixed input or
-cache, or a shipped squat bin that is not the golden data; 4 a missing STL; 5 missing or bad rowing data or skin.
+cache, or a shipped squat bin that is not the golden data; 4 a missing STL; 5 missing or bad rowing data, skin
+or model file.
 """
 import argparse
 import sys
@@ -28,7 +29,7 @@ def _parser():
     s.add_argument('--skin-dir', type=Path, help='default: pipeline/ext/skin')
     s.add_argument('--no-renders', action='store_true', help='skip the PNG and GLB renders')
     f = sub.add_parser('fetch', help='download and pin-check the external data')
-    f.add_argument('what', choices=('rowing', 'skin'))
+    f.add_argument('what', choices=('rowing', 'skin', 'model'))
     f.add_argument('--from-dir', type=Path, help='copy from a local mirror instead of the network (same sha checks)')
     x = sub.add_parser('fixture', help='write the skinning fixture the web runtime is tested against (#757)')
     x.add_argument('--out', type=Path, help=f'default: {FIXTURE_DIR}')
@@ -45,8 +46,9 @@ def main(argv=None):
                 print(f'{display(f)}  {f.stat().st_size} bytes')
             return 0
         if args.cmd == 'fetch':
-            from row.fetch import fetch_rowing, fetch_skin
-            (fetch_rowing if args.what == 'rowing' else fetch_skin)(paths, from_dir=args.from_dir)
+            from row import fetch
+            {'rowing': fetch.fetch_rowing, 'skin': fetch.fetch_skin, 'model': fetch.fetch_model}[args.what](
+                paths, from_dir=args.from_dir)
             return 0
         from row.spike.run import run
         run(paths, args.step, out=args.out or paths.project / 'out' / 'spike', rowing_dir=args.rowing_dir,

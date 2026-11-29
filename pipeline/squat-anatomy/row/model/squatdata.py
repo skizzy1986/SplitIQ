@@ -103,3 +103,13 @@ def load_shipped(paths, bin_path=None, manifest_path=None):
 
 def cache_path(paths, name):
     return cache(SimpleNamespace(paths=paths), paths.v3, name)  # cache() only reads ctx.paths
+
+
+def frame_stack(sh):
+    """Frame name -> (41, 4, 4) world transforms from frames3 (float64, as the squat was built), with the two
+    static foot frames repeated at every sample."""
+    F = sh.frames3
+    T = {n: np.stack([mat(F[i, j, :3], F[i, j, 3:]) for i in range(sh.ns)]) for j, n in enumerate(sh.fn)}
+    for k in ('calcn_r', 'toes_r'):
+        T[k] = np.repeat(sh.static[k][None], sh.ns, 0)
+    return T

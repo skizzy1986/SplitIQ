@@ -1,7 +1,7 @@
-"""Fetch the spike's external data: stdlib download -> .part -> sha256 check -> rename; zip members by name.
+"""Fetch the row's external data: stdlib download -> .part -> sha256 check -> rename; zip members by name.
 
 Downloaded files are untrusted data. They land in their own git-ignored directories (pipeline/ext/rowing,
-pipeline/ext/skin), are parsed as text or OBJ only, and are never executed.
+pipeline/ext/skin, pipeline/ext/osim), are parsed as text, OBJ or XML only, and are never executed.
 """
 import hashlib
 import http.client
@@ -18,7 +18,7 @@ UA = 'pipeline-fetch/1.0'
 
 
 class RowDataError(FileNotFoundError):
-    """Missing or bad rowing data or skin (CLI exit 5). kind is 'rowing' or 'skin'."""
+    """Missing or bad rowing data, skin or model file (CLI exit 5). kind is 'rowing', 'skin' or 'model'."""
 
     def __init__(self, msg, kind):
         self.kind = kind
@@ -33,6 +33,10 @@ def skin_dir(paths):
     return paths.data / 'ext' / 'skin'
 
 
+def model_dir(paths):
+    return paths.data / 'ext' / 'osim'
+
+
 def sha256_file(p):
     h = hashlib.sha256()
     with open(p, 'rb') as fh:
@@ -45,7 +49,8 @@ def _check(part, dest, sha, kind):
     got = sha256_file(part)
     if got != sha:
         part.unlink()
-        raise RowDataError(f'sha256 mismatch for {display(dest)}: got {got[:12]}…, pinned {sha[:12]}…', kind)
+        raise RowDataError(f'{display(dest)} does not match its pin (sha256 mismatch: got {got[:12]}…, pinned '
+                           f'{sha[:12]}…)', kind)
     part.replace(dest)
     return dest
 
@@ -187,6 +192,33 @@ def fetch_skin(paths, from_dir=None, opener=None, log=print):
     for p in out.values():
         log('ok', display(p))
     return root
+
+
+def fetch_model(paths, from_dir=None, opener=None, log=print):
+    """The pinned OpenSim model file, to pipeline/ext/osim/. A mirror may hold it at its repository path or bare."""
+    dest = model_dir(paths) / inputs.OSIM_FILE
+    if dest.is_file() and sha256_file(dest) == inputs.OSIM_SHA256:
+        return dest
+    if from_dir:
+        src = next((p for p in (Path(from_dir) / inputs.OSIM_PATH, Path(from_dir) / inputs.OSIM_FILE)
+                    if p.is_file()), None)
+        if src is None:
+            raise RowDataError(f'{inputs.OSIM_FILE} not found under {from_dir}', 'model')
+        copy_checked(src, dest, inputs.OSIM_SHA256, 'model')
+    else:
+        download(inputs.OSIM_URL, dest, inputs.OSIM_SHA256, 'model', opener=opener)
+    log('ok', display(dest))
+    return dest
+
+
+def require_model(paths, check_sha=True, root=None):
+    p = (Path(root) if root else model_dir(paths)) / inputs.OSIM_FILE
+    if not p.is_file():
+        raise RowDataError(f'missing model file {display(p)} — run python -m row fetch model', 'model')
+    if check_sha and sha256_file(p) != inputs.OSIM_SHA256:
+        raise RowDataError(f'model file {display(p)} does not match its pin — rerun python -m row fetch model',
+                           'model')
+    return p
 
 
 def require_rowing(paths, check_sha=True, root=None):

@@ -92,6 +92,11 @@ const debugEnabled = () => {
  * `buffer` is the data of a one-bin manifest; a manifest that locks its bins
  * is read from `buffers`, `{ [binId]: ArrayBuffer }`.
  *
+ * `stage` is where the movement stands, from its config, or null for the
+ * style's own numbers: `{ model: { centre, radius, boundsRadius }, camera:
+ * { target, defaultAzimuth, defaultPolar, defaultDistance }, light:
+ * { target, shadowCamera }, groundSize }`, all four parts or none.
+ *
  * `initialPose` ({radius, polar, azimuth}, e.g. from a shared link) is placed
  * instead of the home view before the first frame, so a linked view never
  * flashes the default first. `onUserCamera` fires on every camera move the
@@ -118,6 +123,7 @@ export function createAnatomyScene({
   initialPose = null,
   onUserCamera,
   equipment = null,
+  stage = null,
 }) {
   const meta = manifest.meta;
   // A manifest that locks its bins is read from its buffers by bin id.
@@ -158,6 +164,13 @@ export function createAnatomyScene({
   try {
     if (manifest.bins && !buffers)
       throw new Error('The manifest locks its bins: pass buffers by bin id.');
+    if (
+      stage &&
+      !(stage.model && stage.camera && stage.light && stage.groundSize)
+    )
+      throw new Error(
+        'The stage block needs model, camera, light and groundSize.'
+      );
     // Built inside the try, so a manifest the poser refuses tears down the
     // canvas like any other failed build.
     const poser = createPoser(manifest, data);
@@ -180,8 +193,17 @@ export function createAnatomyScene({
 
     const scene = new Scene();
     const cam = style.camera;
+    // Where the movement stands: its stage, or the style's own numbers
+    // under the same keys. Read once, here; a theme change re-applies only
+    // the style's light colours and intensities.
+    const stg = stage ?? {
+      model: style.model,
+      camera: cam,
+      light: style.lights.key,
+      groundSize: style.groundSize,
+    };
     const camera = new PerspectiveCamera(cam.fov, 1, cam.near, cam.far);
-    const target = new Vector3(...cam.target);
+    const target = new Vector3(...stg.camera.target);
 
     // ── lights ──────────────────────────────────────────────────────────
     const L = style.lights;
@@ -190,13 +212,13 @@ export function createAnatomyScene({
     const rim = new DirectionalLight();
     const fill = new DirectionalLight();
     key.position.set(...L.key.position);
-    key.target.position.set(...L.key.target);
+    key.target.position.set(...stg.light.target);
     rim.position.set(...L.rim.position);
     fill.position.set(...L.fill.position);
     key.castShadow = shadows;
     if (shadows) {
       key.shadow.mapSize.set(style.shadowMapSize, style.shadowMapSize);
-      Object.assign(key.shadow.camera, L.key.shadowCamera);
+      Object.assign(key.shadow.camera, stg.light.shadowCamera);
       key.shadow.camera.updateProjectionMatrix();
       key.shadow.bias = L.key.shadowBias;
       key.shadow.normalBias = L.key.shadowNormalBias;
@@ -291,7 +313,7 @@ export function createAnatomyScene({
     // rest positions, riding its frame. A muscle set is coloured per vertex.
     const colourSets = [];
     const posed = [];
-    const M = style.model;
+    const M = stg.model;
     const fixedBounds = new Sphere(new Vector3(...M.centre), M.boundsRadius);
     for (const set of poser.sets) {
       const { name, layer } = set;
@@ -335,7 +357,7 @@ export function createAnatomyScene({
     });
 
     // ── ground ─────────────────────────────────────────────────────
-    const groundGeo = new PlaneGeometry(style.groundSize, style.groundSize);
+    const groundGeo = new PlaneGeometry(stg.groundSize, stg.groundSize);
     geometries.push(groundGeo);
     const ground = new Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
@@ -437,14 +459,14 @@ export function createAnatomyScene({
     const homeView = () => ({
       radius: clampDistance(
         Math.max(
-          cam.defaultDistance,
+          stg.camera.defaultDistance,
           framingDistance(M.radius, cam.fov, aspect)
         ),
         cam.minDistance,
         cam.maxDistance
       ),
-      polar: cam.defaultPolar,
-      azimuth: cam.defaultAzimuth,
+      polar: stg.camera.defaultPolar,
+      azimuth: stg.camera.defaultAzimuth,
     });
     const currentView = () =>
       fromOffset(camera.position.clone().sub(controls.target).toArray());

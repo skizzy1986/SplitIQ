@@ -38,6 +38,7 @@ import { REFERENCES } from '../../squat/constants/references.js';
 import { MV_TABLE } from '../../squat/constants/velocityTable.js';
 import { ATTRIBUTION } from '../../squat/constants/attribution.js';
 import { BARBELL } from '../../squat/constants/barbell.js';
+import { SQUAT_STAGE } from '../../squat/constants/stage.js';
 
 export const SQUAT_MOVEMENT = Object.freeze({
   id: 'squat',
@@ -70,4 +71,5 @@ export const SQUAT_MOVEMENT = Object.freeze({
   velocity: MV_TABLE,
   attribution: ATTRIBUTION,
   equipment: Object.freeze({ bar: BARBELL }),
+  stage: SQUAT_STAGE,
 });

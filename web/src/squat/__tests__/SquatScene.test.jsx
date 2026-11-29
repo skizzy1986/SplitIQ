@@ -167,6 +167,7 @@ describe('SquatApp 3D stage', () => {
     // A dropped hand-off would default to no equipment: no bar, no error.
     expect(ctl.opts.equipment).toBe(SQUAT_MOVEMENT.equipment);
     expect(ctl.opts.equipment.bar).toBe(BARBELL);
+    expect(ctl.opts.stage).toBe(SQUAT_MOVEMENT.stage);
     expect(ctl.opts.palette).toEqual(scenePalette('light'));
     expect(screen.getByTestId('scene-host').querySelector('canvas')).toBe(
       ctl.canvas

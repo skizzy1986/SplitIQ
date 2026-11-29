@@ -402,6 +402,7 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
     onUserCamera: clearCam,
     focus: { top: topIdx, selected: selection.muscle?.i ?? null },
     equipment: SQUAT_MOVEMENT.equipment,
+    stage: SQUAT_MOVEMENT.stage,
   });
   // Where the model is not drawn, the readout must not sit over the notice
   // or the error on the stage: it moves into the controls.

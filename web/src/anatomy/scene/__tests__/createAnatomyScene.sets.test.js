@@ -2,17 +2,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { BufferGeometry } from 'three';
+import { BufferGeometry, DynamicDrawUsage } from 'three';
 import { createAnatomyScene } from '../createAnatomyScene.js';
 import { bodyPalette, scenePalette } from '../../utils/sceneColours.js';
 import { createPoser } from '../../utils/poseModel.js';
+import { fromOffset } from '../../utils/cameraMath.js';
 import { sceneStyle } from '../../constants/sceneStyle.js';
 import { DATA_ASSET } from '../../../squat/constants/dataAsset.js';
 import { SQUAT_MOVEMENT } from '../../../movements/squat/movement.js';
 
 // The scene built from data and config (#757): mesh sets from the
 // manifest's declarations (or the squat's default table), a manifest that
-// locks its bins, four layers, and equipment through its registry. The same seam as createAnatomyScene.test.js: jsdom has no
+// locks its bins, four layers, a stage, and equipment through its registry. The same seam as createAnatomyScene.test.js: jsdom has no
 // WebGL, so only the renderer is a recorder and the rest of three is real.
 const fake = vi.hoisted(() => ({ renderers: [] }));
 vi.mock('three', async (importOriginal) => {
@@ -512,4 +513,96 @@ describe('layers', () => {
     expect(drawn).toEqual([bytes(fresh.cmPos)]);
     ctl.dispose();
   });
+});
+
+describe('the stage', () => {
+  const ROWER = {
+    model: { centre: [0.3, 0.5, 0], radius: 1.4, boundsRadius: 2.2 },
+    camera: {
+      target: [0.3, 0.55, 0],
+      defaultAzimuth: 1.2,
+      defaultPolar: 1.25,
+      defaultDistance: 4.2,
+    },
+    light: {
+      target: [0.2, 0.4, 0],
+      shadowCamera: {
+        left: -2,
+        right: 2,
+        top: 1.8,
+        bottom: -0.4,
+        near: 0.4,
+        far: 12,
+      },
+    },
+    groundSize: 10,
+  };
+
+  // What the scene placed, as the renderer was handed it.
+  function staged(stage) {
+    const ctl = build({ stage });
+    drive();
+    const [scene, camera] = fake.renderers[0].render.mock.calls.at(-1);
+    let key;
+    let ground;
+    let posedGeo;
+    scene.traverse((o) => {
+      if (o.isDirectionalLight && o.castShadow) key = o;
+      if (o.geometry?.type === 'PlaneGeometry') ground = o;
+      if (
+        !posedGeo &&
+        o.geometry?.attributes.position?.usage === DynamicDrawUsage
+      )
+        posedGeo = o.geometry;
+    });
+    const cam = key.shadow.camera;
+    const out = {
+      pose: ctl.camera.pose(),
+      position: camera.position.toArray(),
+      keyTarget: key.target.position.toArray(),
+      shadow: [cam.left, cam.right, cam.top, cam.bottom, cam.near, cam.far],
+      ground: [
+        ground.geometry.parameters.width,
+        ground.geometry.parameters.height,
+      ],
+      bounds: [
+        ...posedGeo.boundingSphere.center.toArray(),
+        posedGeo.boundingSphere.radius,
+      ],
+    };
+    ctl.dispose();
+    fake.renderers.length = 0;
+    return out;
+  }
+
+  it('places the camera, its home view, the bounds, the key light and the ground from a stage', () => {
+    const got = staged(ROWER);
+    expect(got.pose.polar).toBeCloseTo(1.25, 9);
+    expect(got.pose.azimuth).toBeCloseTo(1.2, 9);
+    expect(got.pose.radius).toBeGreaterThanOrEqual(4.2);
+    // The camera orbits the stage's target.
+    const t = ROWER.camera.target;
+    const seen = fromOffset(got.position.map((v, i) => v - t[i]));
+    expect(seen.polar).toBeCloseTo(1.25, 9);
+    expect(seen.azimuth).toBeCloseTo(1.2, 9);
+    expect(got.keyTarget).toEqual(ROWER.light.target);
+    expect(got.shadow).toEqual([-2, 2, 1.8, -0.4, 0.4, 12]);
+    expect(got.ground).toEqual([10, 10]);
+    expect(got.bounds).toEqual([0.3, 0.5, 0, 2.2]);
+  });
+
+  it("the squat's stage stands the squat exactly where the style does", () => {
+    expect(staged(SQUAT_MOVEMENT.stage)).toEqual(staged(null));
+  });
+
+  it.each(['model', 'camera', 'light', 'groundSize'])(
+    'refuses a stage with no %s, and leaves nothing behind',
+    (part) => {
+      const { [part]: _gone, ...stage } = ROWER;
+      expectRefused(
+        { stage },
+        'The stage block needs model, camera, light and groundSize.'
+      );
+    }
+  );
 });

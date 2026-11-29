@@ -35,6 +35,8 @@ import { REFERENCES } from '../../../squat/constants/references.js';
 import { MV_TABLE } from '../../../squat/constants/velocityTable.js';
 import { ATTRIBUTION } from '../../../squat/constants/attribution.js';
 import { BARBELL } from '../../../squat/constants/barbell.js';
+import { SQUAT_STAGE } from '../../../squat/constants/stage.js';
+import { SCENE_STYLE } from '../../../anatomy/constants/sceneStyle.js';
 import {
   canonicalMovementUrl,
   movementForPath,
@@ -123,6 +125,42 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.velocity).toBe(MV_TABLE);
     expect(M.attribution).toBe(ATTRIBUTION);
     expect(M.equipment.bar).toBe(BARBELL);
+    expect(M.stage).toBe(SQUAT_STAGE);
+  });
+
+  // The squat's stage repeats the scene style's numbers, which stay the
+  // scene's default: the same literals, the one expression, bit for bit.
+  it.each(['dark', 'light'])(
+    'stands the squat where the %s scene style does, number for number',
+    (theme) => {
+      const st = SCENE_STYLE[theme];
+      const { target, defaultAzimuth, defaultPolar, defaultDistance } =
+        st.camera;
+      const style = {
+        model: st.model,
+        camera: { target, defaultAzimuth, defaultPolar, defaultDistance },
+        light: {
+          target: st.lights.key.target,
+          shadowCamera: st.lights.key.shadowCamera,
+        },
+        groundSize: st.groundSize,
+      };
+      const a = walk(SQUAT_MOVEMENT.stage, 'stage', []);
+      const b = walk(style, 'stage', []);
+      expect(a.map(([p]) => p)).toEqual(b.map(([p]) => p));
+      a.forEach(([path, v], i) => {
+        if (typeof v === 'number')
+          expect(Object.is(v, b[i][1]), path).toBe(true);
+      });
+      expect(a.filter(([, v]) => typeof v === 'number')).toHaveLength(21);
+    }
+  );
+
+  it('freezes the stage and every object in it', () => {
+    const S = SQUAT_MOVEMENT.stage;
+    for (const o of [S, S.model, S.camera, S.light, S.light.shadowCamera]) {
+      expect(Object.isFrozen(o)).toBe(true);
+    }
   });
 
   it('names the two halves of the rep, in the order of the activation series', () => {

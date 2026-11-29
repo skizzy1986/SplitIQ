@@ -82,6 +82,14 @@ const debugEnabled = () => {
  * Renders on demand only: a frame is requested by a setter, a resize, the
  * controls or a running camera tween, and none while the page is hidden.
  *
+ * The mesh sets are the poser's (anatomy/utils/sets.js): what the manifest
+ * declares in meta.sets, or the squat's default table, built in that order.
+ * Each is drawn in its layer (muscles, skin or clothes): a muscle set is
+ * coloured per vertex from meta.muscles, a skin or clothes set plainly from
+ * the palette key of the same name, which the palette must then have.
+ * `buffer` is the data of a one-bin manifest; a manifest that locks its bins
+ * is read from `buffers`, `{ [binId]: ArrayBuffer }`.
+ *
  * `initialPose` ({radius, polar, azimuth}, e.g. from a shared link) is placed
  * instead of the home view before the first frame, so a linked view never
  * flashes the default first. `onUserCamera` fires on every camera move the
@@ -97,6 +105,7 @@ export function createAnatomyScene({
   container,
   manifest,
   buffer,
+  buffers,
   palette,
   style,
   reducedMotion = false,
@@ -109,8 +118,9 @@ export function createAnatomyScene({
   equipment = null,
 }) {
   const meta = manifest.meta;
-  const A = (name) => viewArray(manifest, buffer, name);
-  const poser = createPoser(manifest, buffer);
+  // A manifest that locks its bins is read from its buffers by bin id.
+  const data = manifest.bins ? buffers : buffer;
+  const A = (name) => viewArray(manifest, data, name);
 
   // Every resource registers its own release as it is created, so dispose()
   // and a build that throws halfway run the same teardown, newest first:
@@ -144,6 +154,11 @@ export function createAnatomyScene({
   cleanups.push(() => canvas.remove());
 
   try {
+    if (manifest.bins && !buffers)
+      throw new Error('The manifest locks its bins: pass buffers by bin id.');
+    // Built inside the try, so a manifest the poser refuses tears down the
+    // canvas like any other failed build.
+    const poser = createPoser(manifest, data);
     const renderer = new WebGLRenderer({
       canvas,
       antialias: true,
@@ -202,6 +217,15 @@ export function createAnatomyScene({
     const boneMat = new MeshStandardMaterial({ ...style.material });
     const groundMat = new ShadowMaterial({ transparent: true });
     materials.push(muscleMat, boneMat, groundMat);
+    // A plain material for each other layer a set is drawn in (skin,
+    // clothes), coloured from the palette key of the same name.
+    const plain = {};
+    for (const set of poser.sets) {
+      if (set.layer !== 'muscles' && !plain[set.layer]) {
+        plain[set.layer] = new MeshStandardMaterial({ ...style.material });
+        materials.push(plain[set.layer]);
+      }
+    }
 
     // ── groups: right, mirrored left (z = 0 plane), axial ────────────
     const sideR = new Group();
@@ -216,8 +240,12 @@ export function createAnatomyScene({
       // The seam for a future clothed human, rigged to poser.frames.
       body: [new Group()],
     };
+    for (const layer in plain) {
+      layers[layer] = [new Group(), new Group(), new Group()];
+    }
     [sideR, sideL, axial].forEach((g, i) => {
       g.add(layers.skeleton[i], layers.muscles[i]);
+      for (const layer in plain) g.add(layers[layer][i]);
     });
     const equipmentGroup = new Group();
     scene.add(sideR, sideL, axial, equipmentGroup, layers.body[0]);
@@ -256,43 +284,41 @@ export function createAnatomyScene({
       }
     }
 
-    // ── muscle sets ────────────────────────────────────────────────
+    // ── mesh sets, in build order (sets.js: declared, or the default) ──
+    // A deforming set draws the buffer the poser writes; a rigid one its
+    // rest positions, riding its frame. A muscle set is coloured per vertex.
     const colourSets = [];
+    const posed = [];
     const M = style.model;
     const fixedBounds = new Sphere(new Vector3(...M.centre), M.boundsRadius);
-    const makeSet = (geo, mid, tw, mirrored, frame) => {
-      const col = new Float32Array(mid.length * 3);
-      geo.setAttribute('color', new BufferAttribute(col, 3));
-      colourSets.push({ geo, mid, tw, col });
-      addMesh(
-        geo,
-        muscleMat,
-        mirrored ? layers.muscles[0] : layers.muscles[2],
-        frame
-      );
-      if (mirrored) addMesh(geo, muscleMat, layers.muscles[1], frame);
-    };
-    const dynamic = (geo) => {
-      geo.attributes.position.setUsage(DynamicDrawUsage);
-      // Posed every frame: a fixed sphere instead of a recompute per pose.
-      geo.boundingSphere = fixedBounds;
-      return geo;
-    };
-    const cmGeo = dynamic(indexed(poser.cmPos, A('cm_idx')));
-    makeSet(cmGeo, A('cm_mid'), A('cm_tw'), true, null);
-    const lbGeo = dynamic(indexed(poser.lbPos, A('lb_idx')));
-    makeSet(lbGeo, A('lb_mid'), new Uint8Array(meta.lbs.nv), true, null);
-    for (const [nm, mirrored] of [
-      ['st', true],
-      ['sa', false],
-    ]) {
-      const mm = manifest[`${nm}_meta`];
-      const geo = indexed(
-        dequantise(A(`${nm}_pos`), mm.c, mm.s),
-        A(`${nm}_idx`)
-      );
-      geo.computeVertexNormals();
-      makeSet(geo, A(`${nm}_mid`), A(`${nm}_tw`), mirrored, 'thorax');
+    for (const set of poser.sets) {
+      const { name, layer } = set;
+      let geo;
+      if (set.pos) {
+        geo = indexed(set.pos, A(`${name}_idx`));
+        geo.attributes.position.setUsage(DynamicDrawUsage);
+        // Posed every frame: a fixed sphere instead of a recompute per pose.
+        geo.boundingSphere = fixedBounds;
+        posed.push({ geo, layer });
+      } else {
+        geo = indexed(
+          dequantise(A(`${name}_pos`), set.c, set.s),
+          A(`${name}_idx`)
+        );
+        geo.computeVertexNormals();
+      }
+      let mat = plain[layer];
+      if (layer === 'muscles') {
+        mat = muscleMat;
+        const mid = A(`${name}_mid`);
+        const col = new Float32Array(mid.length * 3);
+        geo.setAttribute('color', new BufferAttribute(col, 3));
+        const tw = set.tw ? A(`${name}_tw`) : new Uint8Array(set.nv);
+        colourSets.push({ geo, mid, tw, col });
+      }
+      const group = layers[layer];
+      addMesh(geo, mat, set.mirror ? group[0] : group[2], set.frame);
+      if (set.mirror) addMesh(geo, mat, group[1], set.frame);
     }
 
     // ── equipment (equipment/, one builder per kind) ─────────────
@@ -341,6 +367,10 @@ export function createAnatomyScene({
       fill.intensity = lt.fill.intensity * LIGHT_UNIT;
       boneMat.color.setRGB(...p.bone);
       for (const part of parts) part.paint(p);
+      for (const layer in plain) {
+        if (!p[layer]) throw new Error(`The palette has no "${layer}" colour.`);
+        plain[layer].color.setRGB(...p[layer]);
+      }
       groundMat.color.setRGB(...p.shadow);
       groundMat.opacity = style0.shadowOpacity;
     }
@@ -378,7 +408,7 @@ export function createAnatomyScene({
         mesh.matrix.fromArray(m);
         mesh.matrixWorldNeedsUpdate = true;
       }
-      for (const geo of [cmGeo, lbGeo]) {
+      for (const { geo } of posed) {
         geo.attributes.position.needsUpdate = true;
         geo.computeVertexNormals();
       }

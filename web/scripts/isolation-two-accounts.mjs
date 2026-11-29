@@ -39,7 +39,7 @@ const FORBIDDEN_READS = [
 
 export function projectRefFromUrl(url) {
   try {
-    return new URL(String(url ?? '')).hostname.split('.')[0] || '';
+    return new globalThis.URL(String(url ?? '')).hostname.split('.')[0] || '';
   } catch {
     return '';
   }
@@ -84,7 +84,7 @@ function headers(anonKey, jwt) {
 async function api(url, path, { anonKey, jwt, method = 'GET', body, prefer }) {
   const h = headers(anonKey, jwt);
   if (prefer) h.Prefer = prefer;
-  const res = await fetch(`${url}${path}`, {
+  const res = await globalThis.fetch(`${url}${path}`, {
     method,
     headers: h,
     body: body == null ? undefined : JSON.stringify(body),

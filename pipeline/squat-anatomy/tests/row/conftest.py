@@ -31,3 +31,10 @@ def need_skin(paths):
 @pytest.fixture(scope='session')
 def need_model(paths):
     return _need('ROW_STRICT_MODEL', require_model, paths)
+
+
+@pytest.fixture(scope='session')
+def shipped(paths):
+    """The shipped squat, loaded once: what is derived from it is cached on this one object."""
+    from row.model.squatdata import load_shipped
+    return load_shipped(paths)

@@ -4,7 +4,6 @@ import pytest
 from scipy.spatial.transform import Rotation as Rot
 
 from row.model import osim, register
-from row.model.squatdata import load_shipped
 
 
 def test_umeyama_recovers_a_similarity():
@@ -56,10 +55,9 @@ def test_pairing_keeps_path_order_and_stays_on_one_body():
 
 
 @pytest.fixture(scope='module')
-def fitted(paths, need_model):
+def fitted(shipped, need_model):
     om = osim.read(need_model())
-    sh = load_shipped(paths)
-    return sh, om, register.fit(sh, om)
+    return shipped, om, register.fit(shipped, om)
 
 
 @pytest.mark.osim_model

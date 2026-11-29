@@ -1,20 +1,22 @@
-"""python -m row: help, the one-line data errors (exit 5), and a report written only under --out."""
+"""python -m row: help, the one-line errors with their exit codes, and reports written only where asked."""
 import os
 import subprocess
 import sys
 
 import pytest
 
+from row import inputs
 from row.cli import main
 
 
-def _row(paths, *args, cwd=None):
-    env = {**os.environ, 'PYTHONPATH': str(paths.project)}
+def _row(paths, *args, cwd=None, env=None):
+    env = {**os.environ, 'PYTHONPATH': str(paths.project), **(env or {})}
     return subprocess.run([sys.executable, '-m', 'row', *args], cwd=cwd or paths.project, env=env, capture_output=True,
                           text=True)
 
 
-@pytest.mark.parametrize('args', [['--help'], ['spike', '--help'], ['fetch', '--help'], ['fixture', '--help']])
+@pytest.mark.parametrize('args', [['--help'], ['spike', '--help'], ['fetch', '--help'], ['fixture', '--help'],
+                                  ['stage', '--help'], ['list', '--help']])
 def test_help(paths, args):
     r = _row(paths, *args)
     assert r.returncode == 0 and 'usage' in r.stdout
@@ -24,6 +26,56 @@ def test_unknown_step_is_usage_error():
     with pytest.raises(SystemExit) as e:
         main(['spike', 'nope'])
     assert e.value.code == 2
+
+
+@pytest.mark.parametrize('args', [['stage', 'nope'], ['stage', 'paths', '--workers', '0'], ['stage']])
+def test_stage_usage_errors(args):
+    with pytest.raises(SystemExit) as e:
+        main(args)
+    assert e.value.code == 2
+
+
+def test_list_names_each_stage_its_cache_and_the_pinned_inputs(paths, tmp_path):
+    r = _row(paths, 'list', cwd=tmp_path)
+    assert r.returncode == 0 and r.stderr == ''
+    lines = r.stdout.splitlines()
+    assert lines[0].split() == ['stage', 'inputs', 'outputs', 'needs', 'runtime_s', 'ci']
+    assert lines[1].startswith('paths ') and 'pathmodel.json' in lines[1] and lines[1].endswith('no')
+    assert 'caches (committed under pipeline/row):' in lines
+    assert any(inputs.OSIM_COMMIT[:12] in ln and inputs.OSIM_SHA256[:12] in ln and 'fetch model' in ln for ln in lines)
+    assert any(inputs.ENGSTROM_COMMIT[:12] in ln for ln in lines) and any(inputs.SKIN_ZIP in ln for ln in lines)
+
+
+def _root_without_the_model(paths, tmp_path):
+    root = tmp_path / 'root'
+    root.mkdir()
+    (root / 'v3').symlink_to(paths.v3, target_is_directory=True)
+    return {'SQUAT_ROOT': str(root)}
+
+
+def test_stage_paths_without_the_model_file_exits_5(paths, tmp_path):
+    r = _row(paths, 'stage', 'paths', '--out-dir', str(tmp_path / 'out'), cwd=tmp_path,
+             env=_root_without_the_model(paths, tmp_path))
+    _one_line(r, 5)
+    assert 'missing model file' in r.stderr and 'run python -m row fetch model' in r.stderr
+    assert not (tmp_path / 'out').exists() and not (tmp_path / 'root' / 'row').exists()
+
+
+def test_stage_paths_refuses_a_squat_bin_that_is_not_the_golden_data(paths, tmp_path, monkeypatch, capsys):
+    import functools
+    import gzip
+
+    from row.stages import paths as stage
+    src = paths.repo / 'web' / 'src' / 'squat' / 'assets' / 'squat-anatomy.bin'
+    raw = bytearray(gzip.decompress(src.read_bytes()))
+    raw[700] ^= 1
+    bad = tmp_path / 'squat-anatomy.bin'
+    bad.write_bytes(gzip.compress(bytes(raw), mtime=0))
+    monkeypatch.setattr(stage, 'load_shipped', functools.partial(stage.load_shipped, bin_path=bad))
+    assert main(['stage', 'paths', '--out-dir', str(tmp_path / 'out')]) == 3
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1 and 'not the golden squat data' in err and 'Traceback' not in err
+    assert not (tmp_path / 'out').exists()
 
 
 def _one_line(r, code):

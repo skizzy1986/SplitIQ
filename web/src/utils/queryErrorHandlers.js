@@ -3,11 +3,11 @@ import { captureError } from './sentry.js';
 // React Query swallows nothing — it rethrows into the hook — but nothing was
 // listening either, so every failed Supabase read/write died in the cache with
 // no telemetry. These handlers are wired into the QueryClient's QueryCache and
-// MutationCache in main.jsx; they are the reason a broken query is now visible.
+// MutationCache in dashboardQueryClient.js; they are the reason a broken query
+// is now visible.
 //
-// They live here rather than in main.jsx because main.jsx is excluded from the
-// coverage denominator (it is the auth/bootstrap entry point and is not
-// unit-testable in jsdom), and this logic must be covered.
+// They live here, apart from the client that wires them, so this logic is
+// covered; neither is in main.jsx, which /squat and /row download.
 
 export function handleQueryError(error, query) {
   captureError(error, {

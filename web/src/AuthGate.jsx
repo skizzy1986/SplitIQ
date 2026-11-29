@@ -1,5 +1,8 @@
+// Must stay the first import: see dashboardNativeBoot.js.
+import './dashboardNativeBoot.js';
 import { useState, useEffect, useRef, useContext, lazy, Suspense } from 'react';
 import { supabase } from './supabaseClient.js';
+import DashboardProviders from './DashboardProviders.jsx';
 import { QueryClientContext } from '@tanstack/react-query';
 import { SessionOwnerContext } from './hooks/useSessionOwner.js';
 import {
@@ -368,7 +371,7 @@ function InstallButton() {
 // undefined = still checking, null = logged out, object = signed in.
 function Gate() {
   const [session, setSession] = useState(undefined);
-  // Login can render standalone; the signed-in app receives this client in main.
+  // Login can render standalone; DashboardProviders supplies this client.
   const queryClient = useContext(QueryClientContext);
   const ownerRef = useRef(undefined);
   const [authFailed, setAuthFailed] = useState(false);
@@ -491,8 +494,10 @@ function Gate() {
 // catalog arrives (see LanguageProvider).
 export default function AuthGate() {
   return (
-    <LanguageProvider product="dashboard">
-      <Gate />
-    </LanguageProvider>
+    <DashboardProviders>
+      <LanguageProvider product="dashboard">
+        <Gate />
+      </LanguageProvider>
+    </DashboardProviders>
   );
 }

@@ -48,7 +48,8 @@ describe('validateManifest', () => {
 
   // #886 Test Results Analyser finding 4: the kind is the caller's, not
   // always 'rep'. The cycle fixture locks two bins, which this one-bin binding
-  // still refuses (#760), so only the kind check is asserted for it.
+  // still refuses (#760). That refusal comes after the kind check, so the
+  // exact message shows 'cycle' got through it and nothing failed earlier.
   it('checks the timeline kind it is given', () => {
     const cycle = JSON.parse(
       readFileSync(
@@ -65,8 +66,8 @@ describe('validateManifest', () => {
     expect(() => validateManifest(cycle, null, 'rep')).toThrow(
       'The manifest is a cycle timeline, not rep.'
     );
-    expect(() => validateManifest(cycle, null, 'cycle')).not.toThrow(
-      /timeline/
+    expect(() => validateManifest(cycle, null, 'cycle')).toThrow(
+      'The manifest locks its bins.'
     );
   });
 

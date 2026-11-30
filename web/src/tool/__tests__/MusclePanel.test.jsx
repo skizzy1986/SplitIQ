@@ -396,6 +396,65 @@ describe('HeatmapLegend', () => {
   });
 });
 
+describe('HeatmapLegend reads the movement config', () => {
+  // Renamed and re-ided, but still three: the three swatches are the ramp's
+  // segments (HeatmapLegend.jsx:10-18), and a band count of the movement's own
+  // is #760's carry-over, not 5d's.
+  const BANDS = [
+    { id: 'quiet', name: 'Quiet', max: 0.3 },
+    { id: 'busy', name: 'Busy', max: 0.6 },
+    { id: 'flat-out', name: 'Flat out', max: 1 },
+  ];
+  const OTHER = {
+    ...SQUAT_MOVEMENT,
+    activation: {
+      ...SQUAT_MOVEMENT.activation,
+      bands: BANDS,
+      legend: 'A key of its own.',
+    },
+    copy: { ...SQUAT_MOVEMENT.copy, heatKeyTitle: 'Effort key' },
+  };
+
+  it('lists the bands, ids and caveat the config gives, in order', () => {
+    render(<HeatmapLegend movement={OTHER} />);
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((li) => li.textContent)).toEqual([
+      'Quiet',
+      'Busy',
+      'Flat out',
+    ]);
+    items.forEach((li, i) => {
+      expect(
+        within(li).getByTestId(`heat-swatch-${BANDS[i].id}`)
+      ).toBeInTheDocument();
+    });
+    for (const b of ACT_BANDS) {
+      expect(screen.queryByTestId(`heat-swatch-${b.id}`)).toBeNull();
+      expect(screen.queryByText(b.name)).toBeNull();
+    }
+    expect(screen.getByText('A key of its own.')).toBeInTheDocument();
+    expect(screen.queryByText(HEAT_LEGEND)).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Effort key' })
+    ).toBeInTheDocument();
+  });
+
+  it('still draws the three ramp segments, in order, under the new ids', () => {
+    render(<HeatmapLegend movement={OTHER} />);
+    const stops = [
+      'var(--color-anatomy-heat-low)',
+      'var(--color-anatomy-heat-mid)',
+      'var(--color-anatomy-heat-high)',
+      'var(--color-anatomy-heat-peak)',
+    ];
+    BANDS.forEach((b, i) => {
+      const bg = screen.getByTestId(`heat-swatch-${b.id}`).style.background;
+      expect(bg, b.id).toContain(stops[i]);
+      expect(bg, b.id).toContain(stops[i + 1]);
+    });
+  });
+});
+
 describe('ViewOptions heatmap switch', () => {
   const opts = (props = {}) =>
     render(

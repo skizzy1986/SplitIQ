@@ -858,6 +858,46 @@ describe('ViewOptions', () => {
   });
 });
 
+describe('ViewOptions reads the movement config', () => {
+  // A config unlike the squat's: one layer gone, one the squat does not offer,
+  // and names of its own. The switches must follow it, not a list of theirs.
+  const OTHER = {
+    ...SQUAT_MOVEMENT,
+    layers: { ...SQUAT_MOVEMENT.layers, available: ['skeleton', 'body'] },
+    copy: {
+      ...SQUAT_MOVEMENT.copy,
+      layerNames: { skeleton: 'Bones', body: 'Clothed figure' },
+    },
+  };
+
+  it('offers exactly the layers and names the config gives, then the heatmap', async () => {
+    const user = userEvent.setup();
+    const onLayer = vi.fn();
+    render(
+      <ViewOptions
+        movement={OTHER}
+        layers={{ skeleton: true, body: false }}
+        onLayer={onLayer}
+      />
+    );
+    const labels = screen
+      .getAllByRole('switch')
+      .map((s) => s.closest('label').textContent);
+    expect(labels).toEqual([
+      'Bones',
+      'Clothed figure',
+      SQUAT_MOVEMENT.copy.heatmapSwitch,
+    ]);
+    expect(screen.getByRole('switch', { name: 'Bones' })).toBeChecked();
+    expect(
+      screen.getByRole('switch', { name: 'Clothed figure' })
+    ).not.toBeChecked();
+    expect(screen.queryByRole('switch', { name: 'Muscles' })).toBeNull();
+    await user.click(screen.getByRole('switch', { name: 'Clothed figure' }));
+    expect(onLayer).toHaveBeenCalledWith('body', true);
+  });
+});
+
 describe('SceneError', () => {
   afterEach(() => {
     delete window.navigator.onLine;

@@ -98,15 +98,11 @@ describe('SQUAT_MOVEMENT', () => {
 
   // Since 5d the page's switches read this config's list (#758 D10), so the
   // squat names its layers in two places: this config and the share link's
-  // ids. They stay in step, and the switches keep no list of their own.
-  it('lists the same layers as the share link, and the switches read them from here', () => {
+  // ids. They stay in step. That the switches keep no list of their own is
+  // shown by rendering them from a changed config (controls.test.jsx, and
+  // MusclePanel.test.jsx for the heatmap key's bands), not by reading source.
+  it('lists the same layers as the share link, and names each of them', () => {
     expect(SQUAT_LAYERS.available).toEqual(LAYER_IDS);
-    const switches = readFileSync(
-      join(process.cwd(), 'src/tool/components/ViewOptions.jsx'),
-      'utf8'
-    );
-    expect(switches).not.toMatch(/const LAYERS = \[/);
-    expect(switches).toMatch(/movement\.layers\.available/);
     expect(Object.keys(SQUAT_MOVEMENT.copy.layerNames)).toEqual(
       SQUAT_LAYERS.available
     );

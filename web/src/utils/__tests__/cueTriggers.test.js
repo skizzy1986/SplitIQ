@@ -374,8 +374,19 @@ describe('cueTriggers: half, last 500 m, last minute (E6 to E8)', () => {
   });
 
   it('skips the half on a short segment', () => {
-    const out = run(twoByK, [[10000, 130, 600]]);
-    expect(named(out, 'half')).toHaveLength(0);
+    // 1800 m is under HALF_MIN_M, and 950 m leaves 850 m, clear of the near-end
+    // rule, so only the length rule keeps the half quiet here.
+    const short = createWorkout({
+      type: 'int',
+      ints: [iv(210, 0, { work: 1800 })],
+    });
+    expect(named(run(short, [[10000, 260, 950]]), 'half')).toHaveLength(0);
+    // The same mark on a 2000 m segment does fire, so the sample reaches the rule.
+    const twoK = createWorkout({
+      type: 'int',
+      ints: [iv(210, 0, { work: 2000 })],
+    });
+    expect(named(run(twoK, [[10000, 290, 1050]]), 'half')).toHaveLength(1);
   });
 
   it('fires the last minute for a timed piece', () => {
@@ -433,24 +444,52 @@ describe('cueTriggers: rate (E11)', () => {
 
 describe('cueTriggers: limits', () => {
   it('does not voice two P2/P3 cues inside the spacing, and never gates P0', () => {
-    const steps = [];
-    // Alternate over and under every 7 s so leave cues keep qualifying.
-    for (let t = 0; t <= 120000; t += 1000) {
-      const watts = Math.floor(t / 31000) % 2 === 0 ? 190 : 230;
-      steps.push(s(t, t / 1000, t / 100, WORK, { watts }));
-    }
-    const long = createWorkout({
-      type: 'int',
-      ints: [iv(210, 0, { work: 5000 })],
+    // Chatty voices every hit, and these 1000 m splits close 3 s apart on the
+    // wall clock, so only the spacing rule keeps hits from talking over each other.
+    const dist = createWorkout({
+      type: 'dist',
+      total: 12000,
+      split: 1000,
+      zone: 'UT2',
+      cp: 200,
     });
-    const voiced = drive(long, steps, 'chatty').filter(
-      (i) => i.voiced && i.priority >= 2
-    );
+    const { target } = bandForInterval(dist, 1);
+    const pace = Math.round(wattsToPace500(target) * 100);
+    const secs = 2 * wattsToPace500(target);
+    const steps = [s(0, 0, 0, WORK, { pace500: pace, watts: target })];
+    for (let k = 1; k <= 6; k++) {
+      steps.push(
+        s(9000 + k * 3000, secs * k, 1000 * k, WORK, {
+          pace500: pace,
+          watts: target,
+        })
+      );
+    }
+    const out = drive(dist, steps, 'chatty');
+    const hits = named(out, 'hit');
+    expect(hits).toHaveLength(6);
+    const voiced = out.filter((i) => i.voiced && i.priority >= 2);
+    expect(voiced.length).toBeGreaterThanOrEqual(2);
     for (let i = 1; i < voiced.length; i++) {
       expect(voiced[i].t - voiced[i - 1].t).toBeGreaterThanOrEqual(
         VOICE_SPACING_MS
       );
     }
+    // Some hits fell inside the spacing and went to tone only.
+    expect(hits.some((i) => !i.voiced)).toBe(true);
+
+    // P0: rest opens 2 s after the voiced target announce and still speaks.
+    const rest = drive(twoByK, [
+      s(0, 0, 0, WORK),
+      s(9000, 100, 400, WORK),
+      s(11000, 2 * wattsToPace500(210), 1000, REST),
+    ]);
+    const announce = named(rest, 'target');
+    expect(announce).toHaveLength(1);
+    expect(announce[0]).toMatchObject({ t: 9000, voiced: true });
+    expect(named(rest, 'rest')).toEqual([
+      expect.objectContaining({ t: 11000, priority: 0, voiced: true }),
+    ]);
   });
 
   it('gives the same intents for the same samples', () => {

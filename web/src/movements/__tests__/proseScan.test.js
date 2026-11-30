@@ -32,9 +32,9 @@ const YEAR = /\b(19|20)\d\d\b/;
 // unless it is still listed here; the configs-on-disk test below fails once a
 // listed subject arrives, so the PR adding it must take the rule off this
 // list. TODO(#758 5d): empty this list.
-export const PENDING = new Map([['activationCopyHasNoYear', '5d']]);
+const PENDING = new Map([['activationCopyHasNoYear', '5d']]);
 const ACTIVATION_COPY = ['note', 'basis', 'none', 'legend'];
-export const SUBJECTS = {
+const SUBJECTS = {
   shareClaimsNothingMeasured: (c) => Object.hasOwn(c, 'share'),
   activationCopyHasNoYear: (c) =>
     ACTIVATION_COPY.every((k) => Object.hasOwn(c.activation ?? {}, k)),

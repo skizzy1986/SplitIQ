@@ -348,10 +348,10 @@ function readImports(src) {
   visit(parse(src, { ecmaVersion: 'latest', sourceType: 'module' }));
   return { specs, runtime };
 }
-export const importsOf = (src) => readImports(src).specs;
+const importsOf = (src) => readImports(src).specs;
 
 // What a movement.js loads from outside its own constants folder.
-export function foreignImports(id, src) {
+function foreignImports(id, src) {
   const { specs, runtime } = readImports(src);
   const out = specs
     .filter((f) => !f.startsWith(`../../${id}/constants/`))

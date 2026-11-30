@@ -6,6 +6,7 @@ import {
   OFFLINE_MESSAGE,
   useAnatomyData,
 } from '../hooks/useAnatomyData.js';
+import { validateManifest } from '../utils/manifest.js';
 import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 import { createAnatomyWorker } from '../../squat/workers/createAnatomyWorker.js';
 import { summariseRep } from '../../squat/utils/repSummary.js';
@@ -14,6 +15,11 @@ const mocks = vi.hoisted(() => ({ captureError: vi.fn(), workers: [] }));
 vi.mock('../../utils/sentry.js', () => ({
   captureError: (...a) => mocks.captureError(...a),
 }));
+// The real check, watched, so a test can see which kind each call is given.
+vi.mock('../utils/manifest.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { validateManifest: vi.fn(real.validateManifest) };
+});
 vi.mock('../../squat/workers/createAnatomyWorker.js', () => ({
   createAnatomyWorker: () => {
     const w = {
@@ -47,6 +53,7 @@ const lastWorker = () => mocks.workers.at(-1);
 const send = (data) => act(() => lastWorker().onmessage({ data }));
 
 beforeEach(() => {
+  validateManifest.mockClear();
   mocks.captureError.mockReset();
   mocks.workers.length = 0;
   globalThis.fetch = okFetch();
@@ -84,6 +91,55 @@ describe('useAnatomyData', () => {
     expect(mocks.captureError).not.toHaveBeenCalled();
     // Released as soon as it delivered, not held until unmount.
     expect(lastWorker().terminate).toHaveBeenCalledTimes(1);
+  });
+
+  // #886 Reality Checker R2: the movement's kind reaches both checks.
+  it('checks the manifest against the kind it is given', async () => {
+    const { result } = renderHook(() =>
+      useAnatomyData({
+        ...URLS,
+        capabilities: CAPS,
+        data: SQUAT_MOVEMENT.data,
+        kind: 'cycle',
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
+      })
+    );
+    await waitFor(() => expect(result.current.stage).toBe('error'));
+    expect(result.current.manifest).toBeNull();
+    expect(mocks.workers).toHaveLength(0);
+    expect(mocks.captureError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'The manifest is a rep timeline, not cycle.',
+      }),
+      expect.objectContaining({ where: 'useAnatomyData', stage: 'manifest' })
+    );
+  });
+
+  it('passes the kind to the manifest check and to the buffer check', async () => {
+    const real = await vi.importActual('../utils/manifest.js');
+    validateManifest.mockImplementation(() => 1);
+    try {
+      const { result } = renderHook(() =>
+        useAnatomyData({
+          ...URLS,
+          capabilities: CAPS,
+          data: SQUAT_MOVEMENT.data,
+          kind: 'cycle',
+          createWorker: createAnatomyWorker,
+          summarise: summariseRep,
+        })
+      );
+      await waitFor(() => expect(mocks.workers).toHaveLength(1));
+      send({ type: 'done', buffer: BUFFER });
+      await waitFor(() => expect(result.current.stage).toBe('ready'));
+      expect(validateManifest.mock.calls).toEqual([
+        [manifest, null, 'cycle'],
+        [manifest, BUFFER, 'cycle'],
+      ]);
+    } finally {
+      validateManifest.mockImplementation(real.validateManifest);
+    }
   });
 
   it('reports a download failure, then recovers on retry', async () => {

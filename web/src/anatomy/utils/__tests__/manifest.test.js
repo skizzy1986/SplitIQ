@@ -212,7 +212,7 @@ describe('what the one-bin check imports', () => {
     expect(importsOf('src/anatomy/utils/entries.js')).toEqual([]);
   });
 
-  it("the squat's binding imports only manifest.js", () => {
+  it("the shell's binding imports only manifest.js", () => {
     expect(importsOf('src/tool/utils/manifest.js')).toEqual([
       '../../anatomy/utils/manifest.js',
     ]);

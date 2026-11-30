@@ -274,6 +274,24 @@ describe('the muscle section in the page', () => {
     }
   });
 
+  // #886 Claude Code finding 1: the page passes the real bands to both
+  // calls, so a band other than Low and a peak other than High read through.
+  it('names a current band above Low and a peak below High', async () => {
+    const user = userEvent.setup();
+    await openList();
+    await user.click(screen.getByRole('option', { name: 'Gluteus maximus' }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Rep time' }), {
+      target: { value: '2.20' },
+    });
+    expect(screen.getByTestId('muscle-band')).toHaveTextContent(
+      /Moderate at 100% depth, drive \(Bottom\)/
+    );
+    await user.click(screen.getByRole('option', { name: 'Gluteus medius' }));
+    expect(screen.getByTestId('muscle-peak')).toHaveTextContent(
+      'Peaks at Moderate in the drive.'
+    );
+  });
+
   it('typing in the filter adds NO history entry per keystroke', async () => {
     const user = userEvent.setup();
     await openList();

@@ -1,25 +1,37 @@
-"""Concept2 RowErg geometry for the five key poses, in model axes: the rower faces +x, the flywheel is at +x, +y up,
-z = 0 the mid-plane. Every value says whether it is published, estimated or inferred, and where it comes from
-(values without a study behind them are the #754 build spec's estimates, labelled so)."""
+"""Concept2 RowErg geometry, in model axes: the rower faces +x, the flywheel is at +x, +y up, z = 0 the mid-plane.
+
+Every entry says whether its value is published, estimated or inferred, and names its source by a key of
+row/references.py; ``note`` says what the dimension is and how it was reached. check() refuses an entry without a
+status or with a key the registry does not hold. An entry keyed spike754 is this project's own estimate: no
+published figure was found for it. The chain exit has no entry: its height is not published (Gate 1 research on
+#753), and whether it is measured or dropped is decided with the dataset's readouts.
+"""
+from row import references
+
+STATUSES = ('published', 'estimated', 'inferred')
 
 ERG = {
-    'seat_top_y': dict(value=0.36, unit='m', status='published', ref='Concept2 RowErg seat height (#754 spec, '
-                       'Gate 1 research)'),
-    'ischial_tissue': dict(value=0.015, unit='m', status='estimated', ref='soft tissue under the ischial '
-                           'tuberosities, sitting (#754 spec estimate)'),
-    'footplate_deg': dict(value=41.0, unit='°', status='estimated', ref='footstretcher angle, Soper & Hume as cited '
-                          'in the #754 spec; the RFP013 RANK→RTOE line is reported beside it'),
-    'ankle_x': dict(value=0.0, unit='m', status='inferred', ref='origin: the heel-down ankle centre'),
-    'ankle_y': dict(value=None, unit='m', status='inferred', ref='RFP013 RANK height at the finish (Engstrom et '
-                    'al. 2023 testtarget.txt); lab floor taken as the erg floor (A4)'),
-    'handle_r': dict(value=0.016, unit='m', status='estimated', ref='handle grip radius (#754 spec estimate)'),
-    'handle_y': dict(value=None, unit='m', status='inferred', ref='RFP013 median wrist-marker height over the '
-                     'drive, minus a 0.035 m marker-to-axis offset (estimated)'),
-    'grip_z': dict(value=0.19, unit='m', status='estimated', ref='third metacarpal 0.19 m from the mid-plane '
-                   '(#754 spec estimate)'),
-    'rail_len': dict(value=1.37, unit='m', status='published', ref='Concept2 RowErg rail (#754 spec, Gate 1 '
-                     'research)'),
-    'flywheel_dx': dict(value=0.55, unit='m', status='estimated', ref='chain exit ahead of the ankle (render only)'),
+    'seat_top_y': dict(value=0.36, unit='m', status='published', ref='concept2Specs',
+                       note='seat height, standard legs (36 cm)'),
+    'ischial_tissue': dict(value=0.015, unit='m', status='estimated', ref='spike754',
+                           note='soft tissue under the ischial tuberosities, sitting'),
+    'footplate_deg': dict(value=41.0, unit='°', status='estimated', ref='soperHume2005',
+                          note='footstretcher angle: the "currently used angle" of a Concept II study; the RFP013 '
+                               'RANK→RTOE line is reported beside it'),
+    'ankle_x': dict(value=0.0, unit='m', status='inferred', ref='spike754', note='origin: the heel-down ankle centre'),
+    'ankle_y': dict(value=None, unit='m', status='inferred', ref='engstromData',
+                    note='RFP013 RANK height at the finish (testtarget.txt); lab floor taken as the erg floor'),
+    'handle_r': dict(value=0.016, unit='m', status='estimated', ref='spike754', note='handle grip radius'),
+    'handle_len': dict(value=0.495, unit='m', status='published', ref='concept2Handle',
+                       note='handle length, 19.5 in, to the millimetre'),
+    'handle_y': dict(value=None, unit='m', status='inferred', ref='engstromData',
+                     note='RFP013 median wrist-marker height over the drive, minus a 0.035 m marker-to-axis offset '
+                          '(estimated)'),
+    'grip_z': dict(value=0.19, unit='m', status='estimated', ref='spike754',
+                   note='third metacarpal 0.19 m from the mid-plane'),
+    'rail_len': dict(value=1.37, unit='m', status='published', ref='concept2Specs', note='monorail (137 cm)'),
+    'flywheel_dx': dict(value=0.55, unit='m', status='estimated', ref='spike754',
+                        note='where renders end the chain, ahead of the ankle (render only)'),
 }
 
 
@@ -33,3 +45,14 @@ def erg(ankle_y, handle_y):
 
 def v(table, key):
     return table[key]['value']
+
+
+def check(table):
+    """Refuse an entry that does not say whether it is published, estimated or inferred, or whose reference key
+    row/references.py does not hold."""
+    for k, e in table.items():
+        if e.get('status') not in STATUSES:
+            raise ValueError(f'erg entry {k!r}: status {e.get("status")!r} is not one of {", ".join(STATUSES)}')
+        if e.get('ref') not in references.REFS:
+            raise ValueError(f'erg entry {k!r}: no reference {e.get("ref")!r} in row/references.py')
+    return table

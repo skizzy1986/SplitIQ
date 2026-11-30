@@ -45,10 +45,6 @@ import {
 } from '../../../utils/movementRoute.js';
 
 const ROOT = process.cwd();
-const SOURCE = readFileSync(
-  join(ROOT, 'src/movements/squat/movement.js'),
-  'utf8'
-);
 
 // Every value reachable from the config, with its path, for the plain-data walk.
 function walk(value, path, out) {
@@ -89,23 +85,6 @@ describe('SQUAT_MOVEMENT', () => {
     ]) {
       expect(Object.isFrozen(SQUAT_MOVEMENT[key]), key).toBe(true);
     }
-  });
-
-  // Every static load: `import … from`, a bare `import '…'` and
-  // `export … from`, in either quote style (movementShape.test.js holds the
-  // same check for every movement, with broken samples).
-  it('imports nothing but the squat constants (no React, no logic)', () => {
-    const specs = [
-      ...SOURCE.matchAll(
-        /\bimport\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"\n]+)\1/g
-      ),
-      ...SOURCE.matchAll(
-        /\bexport\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"\n]+)\1/g
-      ),
-    ].map((m) => m[2]);
-    expect(specs.length).toBeGreaterThan(0);
-    for (const f of specs) expect(f).toMatch(/^\.\.\/\.\.\/squat\/constants\//);
-    expect(SOURCE).not.toMatch(/\bimport\s*\(/);
   });
 
   // Until 5b and 5d the squat names its layers in three places: this config,

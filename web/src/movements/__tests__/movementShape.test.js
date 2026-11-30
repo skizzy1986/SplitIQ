@@ -38,8 +38,9 @@ const REQUIRED = [
   'body',
   'brand',
   'referencesDoc',
+  'share',
 ];
-const OPTIONAL = ['velocity', 'share', 'copy'];
+const OPTIONAL = ['velocity', 'copy'];
 const LAYER_IDS = ['muscles', 'skeleton', 'skin', 'clothes'];
 
 // Exact key sets, written out here rather than read from the scene style, so
@@ -456,6 +457,7 @@ const SAMPLE = f({
     defaults: f({ muscles: true, skeleton: true }),
     hashKey: 'hide',
   }),
+  share: f({ button: 'Copy link', copied: 'Link copied.' }),
   body: null,
   brand: null,
   referencesDoc: 'docs/x/REFERENCES.md',
@@ -474,6 +476,7 @@ const stageWith = (patch) => ({
 // [rule, the broken config, the problem it must report]
 const BROKEN = [
   ['keys', without(SAMPLE, 'stage'), 'missing stage'],
+  ['keys', without(SAMPLE, 'share'), 'missing share'],
   ['keys', { ...SAMPLE, colour: 'red' }, 'unknown key colour'],
   [
     'frozen',

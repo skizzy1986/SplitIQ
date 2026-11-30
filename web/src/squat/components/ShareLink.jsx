@@ -8,8 +8,9 @@ import {
   SHARE_FIELD_LABEL,
   SHARE_TITLE,
   SHARE_WAITING,
+  SQUAT_SHARE,
 } from '../constants/share.js';
-import { useShareLink } from '../hooks/useShareLink.js';
+import { useShareLink } from '../../tool/hooks/useShareLink.js';
 import { footerButton } from './StageControls.jsx';
 import { secondaryButton, srOnly } from './ui.js';
 
@@ -39,6 +40,7 @@ export default function ShareLink({ getLink, ready, wide }) {
     getLink,
     fieldRef,
     buttonRef,
+    share: SQUAT_SHARE,
   });
 
   const onKeyDown = (e) => {

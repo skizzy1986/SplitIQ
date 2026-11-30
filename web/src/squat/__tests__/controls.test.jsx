@@ -22,16 +22,17 @@ import CameraControls, {
   cameraKey,
 } from '../components/CameraControls.jsx';
 import ViewOptions, { LAYERS_WAITING } from '../components/ViewOptions.jsx';
-import { reloadPage } from '../utils/reloadPage.js';
+import { reloadPage } from '../../tool/utils/reloadPage.js';
 
-vi.mock('../utils/reloadPage.js', () => ({ reloadPage: vi.fn() }));
+vi.mock('../../tool/utils/reloadPage.js', () => ({ reloadPage: vi.fn() }));
 import SceneError, { SCENE_ERROR_MESSAGES } from '../components/SceneError.jsx';
 import {
   useAnatomyViewState,
   viewReducer,
-} from '../hooks/useAnatomyViewState.js';
+} from '../../tool/hooks/useAnatomyViewState.js';
 import { PHASES } from '../constants/phases.js';
 import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
+import { REP_TIMELINE } from '../../tool/timeline/rep.js';
 
 const REP = JSON.parse(
   readFileSync(
@@ -45,7 +46,7 @@ const LAST = REP.s.length - 1;
 // exercised end to end. `probe.view` exposes the hook's value to assertions.
 const probe = {};
 function Harness({ rep = REP, link }) {
-  const view = useAnatomyViewState(rep, link);
+  const view = useAnatomyViewState(rep, link, SQUAT_MOVEMENT, REP_TIMELINE);
   useLayoutEffect(() => {
     probe.view = view;
   });
@@ -189,12 +190,17 @@ describe('TimeControls', () => {
   it('starts with the link’s layers and heatmap, before the rep has loaded', () => {
     const { result, rerender } = renderHook(
       ({ rep }) =>
-        useAnatomyViewState(rep, {
-          arrival: 0,
-          t: 1,
-          hide: ['muscles'],
-          heat: true,
-        }),
+        useAnatomyViewState(
+          rep,
+          {
+            arrival: 0,
+            t: 1,
+            hide: ['muscles'],
+            heat: true,
+          },
+          SQUAT_MOVEMENT,
+          REP_TIMELINE
+        ),
       { initialProps: { rep: null } }
     );
     expect(result.current).toMatchObject({
@@ -364,44 +370,64 @@ describe('viewReducer', () => {
   const starts = [0, 29, 101, 116, 157];
 
   it('returns the same state for actions it cannot apply', () => {
-    expect(viewReducer(s0, { type: 'nope' })).toBe(s0);
-    expect(viewReducer(s0, { type: 'phase', code: 9, starts })).toBe(s0);
-    expect(viewReducer(s0, { type: 'phase', code: 1 })).toBe(s0);
-    expect(viewReducer(s0, { type: 'pause' })).toBe(s0);
-    expect(viewReducer(s0, { type: 'tick', last: LAST })).toBe(s0);
-    expect(viewReducer(s0, { type: 'layer', name: 'body', on: true })).toBe(s0);
+    expect(viewReducer(s0, { type: 'nope' }, REP_TIMELINE)).toBe(s0);
+    expect(
+      viewReducer(s0, { type: 'phase', code: 9, starts }, REP_TIMELINE)
+    ).toBe(s0);
+    expect(viewReducer(s0, { type: 'phase', code: 1 }, REP_TIMELINE)).toBe(s0);
+    expect(viewReducer(s0, { type: 'pause' }, REP_TIMELINE)).toBe(s0);
+    expect(viewReducer(s0, { type: 'tick', last: LAST }, REP_TIMELINE)).toBe(
+      s0
+    );
+    expect(
+      viewReducer(s0, { type: 'layer', name: 'body', on: true }, REP_TIMELINE)
+    ).toBe(s0);
   });
 
   it('clamps frames and steps', () => {
     expect(
-      viewReducer(s0, { type: 'frame', frame: 999, last: LAST }).frame
+      viewReducer(s0, { type: 'frame', frame: 999, last: LAST }, REP_TIMELINE)
+        .frame
     ).toBe(LAST);
     expect(
-      viewReducer(s0, { type: 'frame', frame: -3, last: LAST }).frame
+      viewReducer(s0, { type: 'frame', frame: -3, last: LAST }, REP_TIMELINE)
+        .frame
     ).toBe(0);
-    expect(viewReducer(s0, { type: 'step', delta: -9, last: LAST }).frame).toBe(
-      0
-    );
     expect(
-      viewReducer(s0, { type: 'link', frame: 999, last: LAST }).frame
+      viewReducer(s0, { type: 'step', delta: -9, last: LAST }, REP_TIMELINE)
+        .frame
+    ).toBe(0);
+    expect(
+      viewReducer(s0, { type: 'link', frame: 999, last: LAST }, REP_TIMELINE)
+        .frame
     ).toBe(LAST);
     // A link with no frame keeps the frame it has.
-    expect(viewReducer(s0, { type: 'link' }).frame).toBe(3);
+    expect(viewReducer(s0, { type: 'link' }, REP_TIMELINE).frame).toBe(3);
   });
 
   it('stops the tick on the last frame', () => {
     expect(
-      viewReducer({ ...playing, frame: LAST - 1 }, { type: 'tick', last: LAST })
+      viewReducer(
+        { ...playing, frame: LAST - 1 },
+        { type: 'tick', last: LAST },
+        REP_TIMELINE
+      )
     ).toMatchObject({ frame: LAST, playing: false });
-    expect(viewReducer(playing, { type: 'tick', last: LAST })).toMatchObject({
+    expect(
+      viewReducer(playing, { type: 'tick', last: LAST }, REP_TIMELINE)
+    ).toMatchObject({
       frame: 4,
       playing: true,
     });
     expect(
-      viewReducer(playing, { type: 'tick', delta: 6, last: LAST })
+      viewReducer(playing, { type: 'tick', delta: 6, last: LAST }, REP_TIMELINE)
     ).toMatchObject({ frame: 9, playing: true });
     expect(
-      viewReducer(playing, { type: 'tick', delta: 999, last: LAST })
+      viewReducer(
+        playing,
+        { type: 'tick', delta: 999, last: LAST },
+        REP_TIMELINE
+      )
     ).toMatchObject({ frame: LAST, playing: false });
   });
 
@@ -415,7 +441,8 @@ describe('viewReducer', () => {
           last: LAST,
           layers: { muscles: false, skeleton: true },
           heatmap: true,
-        }
+        },
+        REP_TIMELINE
       )
     ).toEqual({
       frame: 5,
@@ -430,23 +457,33 @@ describe('viewReducer', () => {
       { type: 'play', last: LAST },
       { type: 'phase', code: 2, starts },
     ]) {
-      expect(viewReducer(s0, a).moved).toBe(true);
+      expect(viewReducer(s0, a, REP_TIMELINE).moved).toBe(true);
     }
-    expect(viewReducer(playing, { type: 'pause' })).toMatchObject({
-      playing: false,
-      moved: true,
-    });
+    expect(viewReducer(playing, { type: 'pause' }, REP_TIMELINE)).toMatchObject(
+      {
+        playing: false,
+        moved: true,
+      }
+    );
   });
 
   it('toggles layers and the heatmap', () => {
     expect(
-      viewReducer(s0, { type: 'layer', name: 'skeleton', on: false }).layers
+      viewReducer(
+        s0,
+        { type: 'layer', name: 'skeleton', on: false },
+        REP_TIMELINE
+      ).layers
     ).toEqual({ muscles: true, skeleton: false });
-    expect(viewReducer(s0, { type: 'heatmap', on: 1 }).heatmap).toBe(true);
+    expect(
+      viewReducer(s0, { type: 'heatmap', on: 1 }, REP_TIMELINE).heatmap
+    ).toBe(true);
   });
 
   it('derives depth, phase and direction from the rep', () => {
-    const { result } = renderHook(() => useAnatomyViewState(REP));
+    const { result } = renderHook(() =>
+      useAnatomyViewState(REP, undefined, SQUAT_MOVEMENT, REP_TIMELINE)
+    );
     act(() => result.current.setFrame(122));
     expect(result.current).toMatchObject({
       ready: true,
@@ -461,7 +498,9 @@ describe('viewReducer', () => {
   });
 
   it('gives the half of the rep as an index and as the config’s word', () => {
-    const { result } = renderHook(() => useAnatomyViewState(REP));
+    const { result } = renderHook(() =>
+      useAnatomyViewState(REP, undefined, SQUAT_MOVEMENT, REP_TIMELINE)
+    );
     act(() => result.current.setFrame(109));
     expect(result.current).toMatchObject({ series: 0, direction: 'lowering' });
     act(() => result.current.setFrame(110));
@@ -469,7 +508,9 @@ describe('viewReducer', () => {
   });
 
   it('starts on the first half before the data loads', () => {
-    const { result } = renderHook(() => useAnatomyViewState(null));
+    const { result } = renderHook(() =>
+      useAnatomyViewState(null, undefined, SQUAT_MOVEMENT, REP_TIMELINE)
+    );
     expect(result.current).toMatchObject({
       ready: false,
       phase: null,
@@ -488,7 +529,7 @@ describe('viewReducer', () => {
     };
     const rep = { dt: 0.1, s: [0, 0.5, 1, 0.4, 0], ph: [0, 0, 0, 1, 1] };
     const { result } = renderHook(() =>
-      useAnatomyViewState(rep, undefined, movement)
+      useAnatomyViewState(rep, undefined, movement, REP_TIMELINE)
     );
     expect(result.current).toMatchObject({
       ready: true,
@@ -505,7 +546,9 @@ describe('viewReducer', () => {
       direction: 'returning',
     });
     // The squat's five codes would not fit this rep, and the other way round.
-    const { result: squat } = renderHook(() => useAnatomyViewState(rep));
+    const { result: squat } = renderHook(() =>
+      useAnatomyViewState(rep, undefined, SQUAT_MOVEMENT, REP_TIMELINE)
+    );
     expect(squat.current.ready).toBe(false);
   });
 
@@ -521,7 +564,7 @@ describe('viewReducer', () => {
       },
     };
     const { result } = renderHook(() =>
-      useAnatomyViewState(null, undefined, movement)
+      useAnatomyViewState(null, undefined, movement, REP_TIMELINE)
     );
     expect(result.current.layers).toEqual({
       muscles: true,
@@ -533,7 +576,8 @@ describe('viewReducer', () => {
       useAnatomyViewState(
         null,
         { arrival: 0, t: null, hide: ['clothes', 'muscles'], heat: false },
-        movement
+        movement,
+        REP_TIMELINE
       )
     );
     expect(hidden.current.layers).toEqual({

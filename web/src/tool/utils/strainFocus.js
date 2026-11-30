@@ -1,5 +1,3 @@
-import { REGION_OF } from '../constants/muscleRegions.js';
-import { TOP_N } from '../constants/activationBands.js';
 import { activationOf, bandOf } from './activation.js';
 
 /**
@@ -11,13 +9,13 @@ import { activationOf, bandOf } from './activation.js';
  * lower manifest index; regions sort by that weight, ties to region order.
  * A muscle with no estimate (no `act`, a tendon) is never a leader.
  */
-export function topActivated(muscles, x, series, n = TOP_N) {
+export function topActivated(muscles, x, series, regionOf, { bands, topN: n }) {
   if (!muscles?.length || n <= 0) return [];
   const lead = new Map();
   muscles.forEach((m, i) => {
     if (m.tendon) return;
     const value = activationOf(m, x, series);
-    const region = REGION_OF[i];
+    const region = regionOf[i];
     if (value === null || region === undefined) return;
     const cur = lead.get(region);
     if (!cur || value > cur.value) {
@@ -27,7 +25,7 @@ export function topActivated(muscles, x, series, n = TOP_N) {
   return [...lead.values()]
     .sort((a, b) => b.value - a.value || a.region - b.region)
     .slice(0, n)
-    .map((r) => ({ ...r, band: bandOf(r.value) }));
+    .map((r) => ({ ...r, band: bandOf(r.value, bands) }));
 }
 
 /** What the readout shows, as a string: equal keys mean an equal readout. */
@@ -35,11 +33,11 @@ export const focusKey = (list) =>
   list.map((r) => `${r.region}:${r.i}:${r.band.id}`).join('|');
 
 /** Every muscle (not tendon) in the listed regions: what the model lifts. */
-export function regionMuscles(muscles, list) {
+export function regionMuscles(muscles, list, regionOf) {
   const want = new Set(list.map((r) => r.region));
   const out = [];
   muscles?.forEach((m, i) => {
-    if (!m.tendon && want.has(REGION_OF[i])) out.push(i);
+    if (!m.tendon && want.has(regionOf[i])) out.push(i);
   });
   return out;
 }

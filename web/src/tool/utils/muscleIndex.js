@@ -1,6 +1,3 @@
-import { REGION_NAMES, REGION_OF } from '../constants/muscleRegions.js';
-import { MUSCLE_SYNONYMS } from '../constants/muscleSynonyms.js';
-
 // Below this, a query is too short to mean a region: "a" would otherwise pull
 // in abs, abductors and arms, and "hi" every hip region. Short queries still
 // match muscle names and roles, which is what someone two letters into a word
@@ -39,13 +36,13 @@ export const foldQuery = (s) =>
  * queries a coach types. A prefix test gives "glu" -> glutes and leaves
  * "gluteus medius" to the name match, which is where it belongs.
  */
-export function regionsMatching(q) {
+export function regionsMatching(q, { regionNames, synonyms }) {
   const out = new Set();
   if (!q || q.length < MIN_REGION_QUERY) return out;
-  REGION_NAMES.forEach((name, id) => {
+  regionNames.forEach((name, id) => {
     if (name.toLowerCase().includes(q)) out.add(id);
   });
-  for (const [word, id] of Object.entries(MUSCLE_SYNONYMS)) {
+  for (const [word, id] of Object.entries(synonyms)) {
     if (word.startsWith(q)) out.add(id);
   }
   return out;
@@ -55,9 +52,10 @@ export function regionsMatching(q) {
  * Groups `meta.muscles` into the eleven regions. `all` is manifest order, so
  * an entry's `i` is its index in the activation arrays.
  */
-export function buildMuscleIndex(muscles) {
+export function buildMuscleIndex(muscles, config) {
+  const { regionNames, regionOf } = config;
   const all = (muscles ?? []).map((m, i) => {
-    const region = REGION_OF[i];
+    const region = regionOf[i];
     // Unreachable while the manifest sha pin holds, which is exactly why it
     // throws: a silent `?? 0` would file an unmapped muscle under Hip
     // extensors, the one default that reads as a deliberate coaching claim.
@@ -70,22 +68,24 @@ export function buildMuscleIndex(muscles) {
       name: m.name,
       slug: slugify(m.name),
       region,
-      regionName: REGION_NAMES[region],
+      regionName: regionNames[region],
       role: m.role,
       hasAct: !!m.act,
     };
   });
-  return { all, regions: groupByRegion(all) };
+  return { all, config, regions: groupByRegion(all, regionNames) };
 }
 
 // A region with no items is dropped: the APG requires every role="group" in a
 // listbox to hold at least one option and to have an accessible name.
-function groupByRegion(items) {
-  return REGION_NAMES.map((name, id) => ({
-    id,
-    name,
-    items: items.filter((m) => m.region === id),
-  })).filter((g) => g.items.length);
+function groupByRegion(items, regionNames) {
+  return regionNames
+    .map((name, id) => ({
+      id,
+      name,
+      items: items.filter((m) => m.region === id),
+    }))
+    .filter((g) => g.items.length);
 }
 
 /**
@@ -95,14 +95,17 @@ function groupByRegion(items) {
 export function filterMuscles(index, query) {
   const q = foldQuery(query);
   if (!q) return { regions: index.regions, matches: index.all.length };
-  const regions = regionsMatching(q);
+  const regions = regionsMatching(q, index.config);
   const hits = index.all.filter(
     (m) =>
       foldQuery(m.name).includes(q) ||
       foldQuery(m.role).includes(q) ||
       regions.has(m.region)
   );
-  return { regions: groupByRegion(hits), matches: hits.length };
+  return {
+    regions: groupByRegion(hits, index.config.regionNames),
+    matches: hits.length,
+  };
 }
 
 /** The entry a `#m=` slug names, or null. */

@@ -1,11 +1,4 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
-import {
-  directionAt,
-  frameAt,
-  repInfo,
-  timeAt,
-} from '../../anatomy/utils/rep.js';
-import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 // What the 3D view is showing: a frame of the reference rep, whether it is
 // playing, which layers are on, and whether the activation heatmap is
@@ -24,9 +17,10 @@ const INITIAL = {
   heatmap: false,
 };
 
-const clampFrame = (n, last) => Math.max(0, Math.min(last, Math.round(n)));
-
-export function viewReducer(state, action) {
+// `timeline` is the adapter (tool/timeline/): how a tick, a play and a step
+// move the frame for this kind of movement.
+export function viewReducer(state, action, timeline) {
+  const clampFrame = timeline.clamp;
   switch (action.type) {
     // A link arriving: the whole view becomes the link. Never playing, and
     // not a user move, so nothing is written back over the link just opened.
@@ -52,7 +46,7 @@ export function viewReducer(state, action) {
     case 'step':
       return {
         ...state,
-        frame: clampFrame(state.frame + action.delta, action.last),
+        frame: timeline.step(state.frame, action.delta, action.last),
         playing: false,
         moved: true,
       };
@@ -64,7 +58,7 @@ export function viewReducer(state, action) {
     case 'play':
       return {
         ...state,
-        frame: state.frame >= action.last ? 0 : state.frame,
+        frame: timeline.play(state.frame, action.last),
         playing: true,
         moved: true,
       };
@@ -72,10 +66,10 @@ export function viewReducer(state, action) {
       return state.playing ? { ...state, playing: false, moved: true } : state;
     case 'tick': {
       if (!state.playing) return state;
-      const next = state.frame + (action.delta ?? 1);
-      return next >= action.last
-        ? { ...state, frame: action.last, playing: false }
-        : { ...state, frame: next };
+      return {
+        ...state,
+        ...timeline.tick(state.frame, action.delta ?? 1, action.last),
+      };
     }
     case 'layer':
       return state.layers[action.name] === undefined
@@ -106,19 +100,23 @@ const NO_LINK = { arrival: 0, t: null, hide: null, heat: false };
  * mean. `series` is the half the frame is in (0 before the turn, 1 from it)
  * and `direction` is that half's name.
  */
-export function useAnatomyViewState(
-  rep,
-  link = NO_LINK,
-  movement = SQUAT_MOVEMENT
-) {
-  const [state, dispatch] = useReducer(viewReducer, link, (l) => ({
+export function useAnatomyViewState(rep, link = NO_LINK, movement, timeline) {
+  const reducer = useCallback(
+    (s, a) => viewReducer(s, a, timeline),
+    [timeline]
+  );
+  const [state, dispatch] = useReducer(reducer, link, (l) => ({
     ...INITIAL,
     layers: layersOf(movement.layers, l.hide),
     heatmap: !!l.heat,
   }));
   const { phases, layers } = movement;
   const { directions } = movement.timeline;
-  const info = useMemo(() => repInfo(rep, phases.length), [rep, phases]);
+  const { frameAt, timeAt } = timeline;
+  const info = useMemo(
+    () => timeline.info(rep, phases),
+    [timeline, rep, phases]
+  );
 
   // Read in the effect below, which keys on the arrival alone.
   const latest = useRef(link);
@@ -145,7 +143,7 @@ export function useAnatomyViewState(
       }),
       ...(seekDue && { frame: frameAt(info, l.t ?? 0), last: info.last }),
     });
-  }, [info, layers, link.arrival]);
+  }, [info, layers, frameAt, link.arrival]);
 
   // setInterval, not rAF, and nothing runs while paused. Each tick advances by
   // the frames of elapsed time, not by one: a device that cannot render at
@@ -173,7 +171,7 @@ export function useAnatomyViewState(
     (sec) =>
       info &&
       dispatch({ type: 'frame', frame: frameAt(info, sec), last: info.last }),
-    [info]
+    [info, frameAt]
   );
   const step = useCallback(
     (delta) => info && dispatch({ type: 'step', delta, last: info.last }),
@@ -226,9 +224,9 @@ export function useAnatomyViewState(
       };
     }
     const frame = Math.min(state.frame, info.last);
-    const s = info.s[frame];
+    const s = timeline.position(info, frame);
     const phaseCode = info.ph[frame];
-    const series = directionAt(info, frame);
+    const series = timeline.series(info, frame);
     return {
       ...actions,
       ready: true,
@@ -245,6 +243,8 @@ export function useAnatomyViewState(
     };
   }, [
     info,
+    timeline,
+    timeAt,
     phases,
     directions,
     state,

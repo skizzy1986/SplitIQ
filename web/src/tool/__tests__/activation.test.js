@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACT_BANDS, HEAT_STOPS } from '../constants/activationBands.js';
+import {
+  ACT_BANDS,
+  HEAT_STOPS,
+} from '../../squat/constants/activationBands.js';
+import { DIRECTION_NAMES } from '../../squat/constants/phases.js';
 import { HEAT_POSITIONS } from '../../anatomy/utils/sceneColours.js';
 import {
   activationAt,
@@ -64,7 +68,7 @@ describe('activationAt', () => {
     const cycle = [{ name: 'c', act: [[0, 255, 0]] }];
     expect(activationAt(cycle, 0.5)[0]).toBeCloseTo(1, 6);
     expect(activationAt(cycle, 0.25, 0)[0]).toBeCloseTo(0.5, 6);
-    expect(peakBandOf(cycle[0], ['stroke'])).toEqual({
+    expect(peakBandOf(cycle[0], ['stroke'], ACT_BANDS)).toEqual({
       id: 'high',
       name: 'High',
       where: 'stroke',
@@ -97,28 +101,28 @@ describe('activationOf', () => {
 
 describe('bandOf', () => {
   it("cuts at 0.30 and 0.60, the model's own ramp stops", () => {
-    expect(bandOf(0).name).toBe('Low');
-    expect(bandOf(0.299).name).toBe('Low');
-    expect(bandOf(0.3).name).toBe('Moderate');
-    expect(bandOf(0.599).name).toBe('Moderate');
-    expect(bandOf(0.6).name).toBe('High');
-    expect(bandOf(1).name).toBe('High');
+    expect(bandOf(0, ACT_BANDS).name).toBe('Low');
+    expect(bandOf(0.299, ACT_BANDS).name).toBe('Low');
+    expect(bandOf(0.3, ACT_BANDS).name).toBe('Moderate');
+    expect(bandOf(0.599, ACT_BANDS).name).toBe('Moderate');
+    expect(bandOf(0.6, ACT_BANDS).name).toBe('High');
+    expect(bandOf(1, ACT_BANDS).name).toBe('High');
   });
 
   it('clamps out-of-range numbers rather than returning undefined', () => {
-    expect(bandOf(-1).name).toBe('Low');
-    expect(bandOf(42).name).toBe('High');
+    expect(bandOf(-1, ACT_BANDS).name).toBe('Low');
+    expect(bandOf(42, ACT_BANDS).name).toBe('High');
   });
 
   it('is null for anything that is not a finite number', () => {
     for (const v of [null, undefined, NaN, Infinity, '0.5']) {
-      expect(bandOf(v)).toBeNull();
+      expect(bandOf(v, ACT_BANDS)).toBeNull();
     }
   });
 
   it('only ever returns one of the three published bands', () => {
     for (let v = 0; v <= 1.0001; v += 0.01) {
-      expect(ACT_BANDS).toContain(bandOf(v));
+      expect(ACT_BANDS).toContain(bandOf(v, ACT_BANDS));
     }
   });
 });
@@ -126,7 +130,7 @@ describe('bandOf', () => {
 describe('peakBandOf', () => {
   it('reports the hardest point in the rep and which side of the turn', () => {
     // toy's drive series tops out at 204 (0.8), its lowering at 255 (1).
-    expect(peakBandOf(toy[0], NAMES)).toEqual({
+    expect(peakBandOf(toy[0], NAMES, ACT_BANDS)).toEqual({
       id: 'high',
       name: 'High',
       where: 'lowering',
@@ -139,36 +143,41 @@ describe('peakBandOf', () => {
             [250, 250],
           ],
         },
-        NAMES
+        NAMES,
+        ACT_BANDS
       )
     ).toMatchObject({ name: 'High', where: 'drive' });
   });
 
   it('names the earlier series on a tie, and scans every series', () => {
     const tie = { act: [[9, 200], [200, 9], [200]] };
-    expect(peakBandOf(tie, ['a', 'b', 'c']).where).toBe('a');
+    expect(peakBandOf(tie, ['a', 'b', 'c'], ACT_BANDS).where).toBe('a');
     const third = { act: [[1], [2], [3]] };
-    expect(peakBandOf(third, ['a', 'b', 'c']).where).toBe('c');
-    expect(peakBandOf({ act: [null, [200]] }, NAMES).where).toBe('drive');
+    expect(peakBandOf(third, ['a', 'b', 'c'], ACT_BANDS).where).toBe('c');
+    expect(peakBandOf({ act: [null, [200]] }, NAMES, ACT_BANDS).where).toBe(
+      'drive'
+    );
   });
 
   it("names the series in the movement config's words when given none", () => {
-    expect(peakBandOf(toy[0])).toEqual(peakBandOf(toy[0], NAMES));
-    expect(peakBandOf(GLUTE).where).toBe('drive');
+    expect(peakBandOf(toy[0], DIRECTION_NAMES, ACT_BANDS)).toEqual(
+      peakBandOf(toy[0], NAMES, ACT_BANDS)
+    );
+    expect(peakBandOf(GLUTE, DIRECTION_NAMES, ACT_BANDS).where).toBe('drive');
   });
 
   it('is null for a tendon and for junk', () => {
-    expect(peakBandOf(ITB, NAMES)).toBeNull();
-    expect(peakBandOf(null, NAMES)).toBeNull();
-    expect(peakBandOf({ act: [[], []] }, NAMES)).toBeNull();
-    expect(peakBandOf({ act: 'junk' }, NAMES)).toBeNull();
+    expect(peakBandOf(ITB, NAMES, ACT_BANDS)).toBeNull();
+    expect(peakBandOf(null, NAMES, ACT_BANDS)).toBeNull();
+    expect(peakBandOf({ act: [[], []] }, NAMES, ACT_BANDS)).toBeNull();
+    expect(peakBandOf({ act: 'junk' }, NAMES, ACT_BANDS)).toBeNull();
   });
 
   it('shows a glute at the bottom as the point of the peak line', () => {
     // At 10% depth the glute reads Low, but it peaks High in the drive — the
     // reason the peak line is on the card at all.
-    expect(bandOf(activationOf(GLUTE, 0.1, 0)).name).toBe('Low');
-    expect(peakBandOf(GLUTE, NAMES)).toMatchObject({
+    expect(bandOf(activationOf(GLUTE, 0.1, 0), ACT_BANDS).name).toBe('Low');
+    expect(peakBandOf(GLUTE, NAMES, ACT_BANDS)).toMatchObject({
       name: 'High',
       where: 'drive',
     });
@@ -177,7 +186,7 @@ describe('peakBandOf', () => {
   it('populates all three bands across the real data', () => {
     const counts = {};
     for (const m of MUSCLES) {
-      const p = peakBandOf(m, NAMES);
+      const p = peakBandOf(m, NAMES, ACT_BANDS);
       counts[p ? p.id : 'none'] = (counts[p ? p.id : 'none'] ?? 0) + 1;
     }
     expect(counts).toEqual({ low: 83, mod: 21, high: 12, none: 2 });

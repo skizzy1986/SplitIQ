@@ -26,16 +26,13 @@ const EMG_ACTIVATION = /EMG\s+activation|activation\s*\(?EMG/i;
 const MEASURED_ACTIVATION = /measured activation/i;
 const YEAR = /\b(19|20)\d\d\b/;
 
-// Two rules have no subject in any config yet: the squat's share copy reaches
-// its config in 5c and its activation copy (note, basis, none, legend) in 5d.
-// Until then content.test.js holds their real checks. A rule whose subject is
-// missing fails, unless it is still listed here; the configs-on-disk test
-// below fails once a listed subject arrives, so the PR adding it must take the
-// rule off this list. TODO(#758 5c, 5d): empty this list.
-export const PENDING = new Map([
-  ['shareClaimsNothingMeasured', '5c'],
-  ['activationCopyHasNoYear', '5d'],
-]);
+// One rule has no subject in any config yet: the squat's activation copy
+// (note, basis, none, legend) reaches its config in 5d. Until then
+// content.test.js holds its real check. A rule whose subject is missing fails,
+// unless it is still listed here; the configs-on-disk test below fails once a
+// listed subject arrives, so the PR adding it must take the rule off this
+// list. TODO(#758 5d): empty this list.
+export const PENDING = new Map([['activationCopyHasNoYear', '5d']]);
 const ACTIVATION_COPY = ['note', 'basis', 'none', 'legend'];
 export const SUBJECTS = {
   shareClaimsNothingMeasured: (c) => Object.hasOwn(c, 'share'),

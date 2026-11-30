@@ -41,6 +41,8 @@ import { ATTRIBUTION } from '../../squat/constants/attribution.js';
 import { BARBELL } from '../../squat/constants/barbell.js';
 import { SQUAT_STAGE } from '../../squat/constants/stage.js';
 import { SQUAT_LAYERS } from '../../squat/constants/layers.js';
+import { SQUAT_SHARE } from '../../squat/constants/share.js';
+import { SQUAT_COPY } from '../../squat/constants/copy.js';
 
 export const SQUAT_MOVEMENT = Object.freeze({
   id: 'squat',
@@ -75,6 +77,8 @@ export const SQUAT_MOVEMENT = Object.freeze({
   equipment: Object.freeze({ bar: BARBELL }),
   stage: SQUAT_STAGE,
   layers: SQUAT_LAYERS,
+  share: SQUAT_SHARE,
+  copy: SQUAT_COPY,
   // The squat page reads no body figures and carries no brand (#758).
   body: null,
   brand: null,

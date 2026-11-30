@@ -6,12 +6,15 @@ import {
   OFFLINE_MESSAGE,
   useAnatomyData,
 } from '../hooks/useAnatomyData.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
+import { createAnatomyWorker } from '../../squat/workers/createAnatomyWorker.js';
+import { summariseRep } from '../../squat/utils/repSummary.js';
 
 const mocks = vi.hoisted(() => ({ captureError: vi.fn(), workers: [] }));
 vi.mock('../../utils/sentry.js', () => ({
   captureError: (...a) => mocks.captureError(...a),
 }));
-vi.mock('../workers/createAnatomyWorker.js', () => ({
+vi.mock('../../squat/workers/createAnatomyWorker.js', () => ({
   createAnatomyWorker: () => {
     const w = {
       postMessage: vi.fn(),
@@ -52,7 +55,14 @@ beforeEach(() => {
 describe('useAnatomyData', () => {
   it('walks fetching → decoding → building → ready', async () => {
     const { result } = renderHook(() =>
-      useAnatomyData({ ...URLS, capabilities: CAPS })
+      useAnatomyData({
+        ...URLS,
+        capabilities: CAPS,
+        data: SQUAT_MOVEMENT.data,
+        kind: SQUAT_MOVEMENT.timeline.kind,
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
+      })
     );
     expect(result.current.stage).toBe('fetching');
     await waitFor(() => expect(mocks.workers).toHaveLength(1));
@@ -78,7 +88,14 @@ describe('useAnatomyData', () => {
 
   it('reports a download failure, then recovers on retry', async () => {
     const { result } = renderHook(() =>
-      useAnatomyData({ ...URLS, capabilities: CAPS })
+      useAnatomyData({
+        ...URLS,
+        capabilities: CAPS,
+        data: SQUAT_MOVEMENT.data,
+        kind: SQUAT_MOVEMENT.timeline.kind,
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
+      })
     );
     await waitFor(() => expect(mocks.workers).toHaveLength(1));
     send({ type: 'error', message: 'HTTP 500' });
@@ -100,7 +117,14 @@ describe('useAnatomyData', () => {
 
   it('fails a buffer too short for the manifest at the build step', async () => {
     const { result } = renderHook(() =>
-      useAnatomyData({ ...URLS, capabilities: CAPS })
+      useAnatomyData({
+        ...URLS,
+        capabilities: CAPS,
+        data: SQUAT_MOVEMENT.data,
+        kind: SQUAT_MOVEMENT.timeline.kind,
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
+      })
     );
     await waitFor(() => expect(mocks.workers).toHaveLength(1));
     send({ type: 'done', buffer: new ArrayBuffer(16) });
@@ -110,7 +134,14 @@ describe('useAnatomyData', () => {
 
   it('treats a crashed worker as an error', async () => {
     const { result } = renderHook(() =>
-      useAnatomyData({ ...URLS, capabilities: CAPS })
+      useAnatomyData({
+        ...URLS,
+        capabilities: CAPS,
+        data: SQUAT_MOVEMENT.data,
+        kind: SQUAT_MOVEMENT.timeline.kind,
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
+      })
     );
     await waitFor(() => expect(mocks.workers).toHaveLength(1));
     const preventDefault = vi.fn();
@@ -129,7 +160,14 @@ describe('useAnatomyData', () => {
       .spyOn(window.navigator, 'onLine', 'get')
       .mockReturnValue(false);
     const { result } = renderHook(() =>
-      useAnatomyData({ ...URLS, capabilities: CAPS })
+      useAnatomyData({
+        ...URLS,
+        capabilities: CAPS,
+        data: SQUAT_MOVEMENT.data,
+        kind: SQUAT_MOVEMENT.timeline.kind,
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
+      })
     );
     await waitFor(() => expect(result.current.stage).toBe('error'));
     expect(result.current.error).toBe(OFFLINE_MESSAGE);
@@ -141,7 +179,14 @@ describe('useAnatomyData', () => {
   it('fails on a manifest HTTP error', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 404 });
     const { result } = renderHook(() =>
-      useAnatomyData({ ...URLS, capabilities: CAPS })
+      useAnatomyData({
+        ...URLS,
+        capabilities: CAPS,
+        data: SQUAT_MOVEMENT.data,
+        kind: SQUAT_MOVEMENT.timeline.kind,
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
+      })
     );
     await waitFor(() => expect(result.current.stage).toBe('error'));
     expect(mocks.captureError.mock.calls[0][0].message).toMatch(/404/);
@@ -152,6 +197,10 @@ describe('useAnatomyData', () => {
       useAnatomyData({
         ...URLS,
         capabilities: { ...CAPS, decompression: false },
+        data: SQUAT_MOVEMENT.data,
+        kind: SQUAT_MOVEMENT.timeline.kind,
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
       })
     );
     await waitFor(() => expect(result.current.stage).toBe('unsupported'));
@@ -162,7 +211,14 @@ describe('useAnatomyData', () => {
 
   it('stops listening once unmounted', async () => {
     const { result, unmount } = renderHook(() =>
-      useAnatomyData({ ...URLS, capabilities: CAPS })
+      useAnatomyData({
+        ...URLS,
+        capabilities: CAPS,
+        data: SQUAT_MOVEMENT.data,
+        kind: SQUAT_MOVEMENT.timeline.kind,
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
+      })
     );
     await waitFor(() => expect(mocks.workers).toHaveLength(1));
     const w = lastWorker();
@@ -183,7 +239,14 @@ describe('useAnatomyData', () => {
       });
     });
     const { unmount } = renderHook(() =>
-      useAnatomyData({ ...URLS, capabilities: CAPS })
+      useAnatomyData({
+        ...URLS,
+        capabilities: CAPS,
+        data: SQUAT_MOVEMENT.data,
+        kind: SQUAT_MOVEMENT.timeline.kind,
+        createWorker: createAnatomyWorker,
+        summarise: summariseRep,
+      })
     );
     await waitFor(() => expect(signal).toBeDefined());
     expect(signal.aborted).toBe(false);

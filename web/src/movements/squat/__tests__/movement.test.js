@@ -17,6 +17,7 @@ import { MUSCLE_SYNONYMS } from '../../../squat/constants/muscleSynonyms.js';
 import {
   ACT_BANDS,
   HEAT_STOPS,
+  STALE_LINK,
   TOP_N,
 } from '../../../squat/constants/activationBands.js';
 import {
@@ -38,6 +39,8 @@ import { ATTRIBUTION } from '../../../squat/constants/attribution.js';
 import { BARBELL } from '../../../squat/constants/barbell.js';
 import { SQUAT_STAGE } from '../../../squat/constants/stage.js';
 import { SQUAT_LAYERS } from '../../../squat/constants/layers.js';
+import { SQUAT_SHARE } from '../../../squat/constants/share.js';
+import * as SHARE from '../../../squat/constants/share.js';
 import { SCENE_STYLE } from '../../../anatomy/constants/sceneStyle.js';
 import {
   canonicalMovementUrl,
@@ -135,6 +138,29 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.body).toBeNull();
     expect(M.brand).toBeNull();
     expect(M.referencesDoc).toBe('docs/squat/REFERENCES.md');
+    expect(M.share).toBe(SQUAT_SHARE);
+    expect(M.copy.staleLink).toBe(STALE_LINK);
+  });
+
+  // 5c (#758): the share strings by role, each the constant itself, and the
+  // one page string 5c needs in copy. Nothing else moves into copy yet.
+  it('carries the share strings by role, and only the stale-link line in copy', () => {
+    const S = SQUAT_MOVEMENT.share;
+    expect(S).toEqual({
+      title: SHARE.SHARE_TITLE,
+      button: SHARE.SHARE_BUTTON,
+      buttonLabel: SHARE.SHARE_BUTTON_LABEL,
+      waiting: SHARE.SHARE_WAITING,
+      copied: SHARE.SHARE_COPIED,
+      blocked: SHARE.SHARE_BLOCKED,
+      unavailable: SHARE.SHARE_UNAVAILABLE,
+      fieldLabel: SHARE.SHARE_FIELD_LABEL,
+      close: SHARE.SHARE_CLOSE,
+      copiedMs: SHARE.SHARE_COPIED_MS,
+    });
+    expect(Object.isFrozen(S)).toBe(true);
+    expect(SQUAT_MOVEMENT.copy).toEqual({ staleLink: STALE_LINK });
+    expect(Object.isFrozen(SQUAT_MOVEMENT.copy)).toBe(true);
   });
 
   // The squat's stage repeats the scene style's numbers, which stay the

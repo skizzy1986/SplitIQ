@@ -5,7 +5,7 @@ import {
   detectCapabilities,
   useCapabilities,
 } from '../hooks/useCapabilities.js';
-import { useMediaQuery } from '../hooks/useMediaQuery.js';
+import { useMediaQuery } from '../../tool/hooks/useMediaQuery.js';
 import { createAnatomyWorker } from '../workers/createAnatomyWorker.js';
 
 // A controllable matchMedia: one shared list of listeners per query.

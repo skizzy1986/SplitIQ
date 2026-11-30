@@ -25,14 +25,15 @@ squat/                     the Python package: python -m squat build | stage <na
   stages/                  balance3, lengths3, phase3, upper3, ik3, ik4, regcur (see docs/ARCHITECTURE.md)
   build.py                 assemble the page (written by core/repack.py)
 row/                       the rowing dataset (#759) and the rowing spike (#754); see below
-  model/, stages/          the muscle-path model, its fit and its gate; stage paths (see docs/ARCHITECTURE.md §5)
+  model/, stages/          the muscle-path model, its fit and its gate (stage paths, docs/ARCHITECTURE.md §5); the stroke's poses (stage stroke)
+  targets.py, references.py  the Gate 1 acceptance table as data, and the one registry of its sources
   spike/                   the #754 feasibility spike
 tests/                     pytest: golden rebuild, per-stage byte pins, numbers, inputs, no-exec guard, core isolation, data-file writer, the row's gate
 pipeline/                  data only: fixed inputs and cached stage outputs (override with SQUAT_ROOT)
   T_global.npy             BodyParts3D (mm) -> model (m) transform
   ext/stl/                 the 14 BodyParts3D STLs the pipeline reads (scripts/fetch_stl.sh refetches)
   v3/                      stage inputs and cached outputs (see docs/ARCHITECTURE.md)
-  row/                     the row's committed caches: pathmodel.json (see docs/ARCHITECTURE.md §5)
+  row/                     the row's committed caches: pathmodel.json (see docs/ARCHITECTURE.md §5), stroke.npz
 harness/                   headless Chromium (SwiftShader) render + evaluation scripts
 samples/squat_test.mot     synthetic OpenCap-style file for the importer
 docs/                      ARCHITECTURE, ROADMAP, PROMPTS, CHANGELOG, REFERENCES
@@ -111,6 +112,25 @@ python -m row stage paths --workers 2      # fit, place, gate -> pipeline/row/pa
 `stage paths` writes nothing to `pipeline/row/` unless its own gate passes; a failed candidate goes to `out/row/pathmodel.failed.json` beside `gate.json`, and the fit and placement tables to `out/row/paths.json`. The committed file is pinned by sha256 (`row/stages/__init__.py`). On the machine that wrote it a re-run gives the same bytes, with or without `--workers`. On another CPU the cylinders may differ in directions the squat's 41 samples cannot see, so a re-run there is judged by its generated points (within 0.05 mm of the committed model's) and by passing its own gate, and the committed bytes still rule.
 
 The model file is untrusted data like the other downloads: read as XML text only (a file that declares a DTD is refused), never executed, never committed. Tests that need it carry the `osim_model` marker and skip without it (`ROW_STRICT_MODEL=1` makes a missing file fail); `python -m pytest -m slow tests/row/test_row_pathfit.py` refits three curves (~8 min).
+
+### The stroke (stage `stroke`)
+
+`pipeline/row/stroke.npz` holds the stroke's leg and trunk poses: 49 samples around the cycle from the catch (19 intervals of drive, 29 of recovery, the last sample the catch again), with the measured targets they follow, the events and the timing of six rates. The joint curves are measured (Engstrom et al. 2023, the group mean of 11 rowers at 22 strokes a minute, each waveform closed by taking out a straight ramp); the trunk line is one subject's; the 3D pose is modelled: a least-squares solve on the joint model fitted to the squat (`row/model/fk.py`), the foot on the footplate and the ischial tuberosities on the seat, each sample started from the one before, and a second lap that must give the first again. `row/model/stroke.py` has the method.
+
+```bash
+python -m row fetch rowing                 # the Engstrom data, pinned commit + sha256 -> pipeline/ext/rowing/
+python -m row stage stroke                 # -> pipeline/row/stroke.npz (~10 s); exit 5 without the data, 7 if a pose does not close or repeat
+```
+
+CI has no rowing data and never runs the stage: its tests read the committed cache, pinned by sha256, and check it against the joint model (`tests/row/test_row_stroke.py`). With the data, `tests/row/test_row_stages.py` re-runs the stage and compares.
+
+What the data showed, where it is not what the coaching sequence says:
+
+- **The recovery is not arms, then body.** The events are read off the measured waveforms: `bodyOver` (the trunk line passes vertical going forward) falls at 0.619 of the cycle, when the group-mean elbow still reads 62°, and `armsOut` (elbow flexion 15° or less) not until 0.872, when the knee is already at 103°. The elbow angle carries per-subject offsets (at the catch it reads from −28° to +39° across the 11 rowers) and five of them never read 15° at all; when the trunk passes vertical the mean elbow has opened 54 % of its range. The measured rowers move arms and body together, so the two events are stored where they fall and only the drive's order (`trunkOpen` before `legsFlat`) is checked.
+- **The shin does not reach vertical at the catch** (about 83° from horizontal) and the model follows the measured knee, hip and ankle, with nothing added to pull it there.
+- **Drive time shortens a little with rate and recovery a lot:** `drive = 1.50647 − 0.019648 · spm`, a straight line through the three measured rates (21.9, 25.5 and 31.5); 24 and 28 strokes a minute are interpolated, 16, 20, 32 and 36 extrapolated. The stroke's shape is the 22 strokes-a-minute one at every rate.
+
+`row/targets.py` holds the Gate 1 acceptance table of #753 as data and `row/references.py` the one registry of its sources: a figure that its own table row does not print, or a source key that does not resolve, is refused by `tests/row/test_row_targets.py`. The erg's dimensions (`row/model/erg.py`) each say whether they are published, estimated or inferred and name a key of the same registry.
 
 ## Rowing spike (#754)
 

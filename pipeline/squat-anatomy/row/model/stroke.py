@@ -1,0 +1,349 @@
+"""The rowing stroke's leg and trunk poses (#759): 49 samples around the cycle from the catch, shaped by the
+measured 22 strokes-a-minute curves (Engstrom et al. 2023, group mean, n = 11), and the timing of six rates.
+
+Grid. 19 intervals of drive and 29 of recovery (the measured drive share at 22 is 0.393 of the cycle); sample 19
+is the finish and sample 48 the closing copy of the catch. Each measured waveform runs finish to finish over 101
+points and does not quite return to its start, so it is closed first by taking out a straight ramp.
+
+Poses. The knee is the data's. A least-squares solve on the fitted joint model (row/model/fk.py) finds the rest:
+hard conditions keep the foot on the footplate and the ischial tuberosities on the seat, and soft targets pull the
+hip, the ankle, the spinal flexion and the trunk line (iliac crest to acromion, one subject's markers) toward the
+data. The acromion follows the shoulder girdle's schedule sample by sample, as the measured shoulder marker rode
+the rower's girdle. Each sample starts from its predecessor; a second lap must reproduce the first.
+
+Events. The spec's six, read off the measured waveforms on the grid. On this data the recovery does not run
+arms, then body: the trunk line passes vertical going forward at u = 0.619 (bodyOver), when the group-mean elbow
+still reads 62°, and the elbow does not read 15° until u = 0.872 (armsOut). The elbow angle carries per-subject
+offsets (at the catch it reads from −28° to +39° across the 11 rowers) and five of them never read 15° at all; the
+rowers move arms and body together. So the two are stored where they fall, and only the drive's order is checked.
+
+Timing. Drive time is a straight line through the three measured rates; recovery is the rest of the period. The
+stroke's shape is the 22 strokes-a-minute one at every rate.
+
+Everything here that is not a measured waveform is modelled.
+"""
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.optimize import least_squares
+
+from core.geom import rot_about, tpts
+from row.model import fk
+from row.model.engstrom import LEGS_FLAT_KNEE, EngstromDataError
+from row.model.erg import v
+
+NS, DRIVE, RECOVERY = 49, 19, 29
+FRAMES = fk.OUT
+# q's twelve columns: the nine unknowns, the knee, two spare. The ankle is the readout (dorsiflexion +): the
+# joint model's hinge angle plus the squat's standing 5°.
+Q = ('pelvis_x', 'pelvis_y', 'pelvis_tilt', 'lumbar', 'hip', 'ankle', 'heel_lift', 'hip_add', 'hip_rot', 'knee',
+     'spare_0', 'spare_1')
+TARGETS = ('knee', 'hip', 'ankle', 'spinal', 'theta', 'elbow')
+EVENTS = ('catch', 'trunkOpen', 'legsFlat', 'finish', 'armsOut', 'bodyOver')
+RULES = dict(catch='0: the stroke starts at the catch',
+             trunkOpen='first position in the drive where the trunk line crosses vertical',
+             legsFlat='first position in the drive where knee flexion is 15° or less',
+             finish='19/48: the last sample of the drive',
+             armsOut='first position in the recovery where elbow flexion is 15° or less',
+             bodyOver='first position in the recovery where the trunk line crosses vertical going forward')
+ARMS_OUT_ELBOW = 15.0
+RATES = (16, 20, 24, 28, 32, 36)
+RATE_COLUMNS = ('spm', 'drive', 'recovery', 'at_finish', 'ratio')
+
+# The ankle (readout, dorsiflexion +): the pinned OpenSim model's coordinate limit in plantarflexion, and the
+# squat's own maximum. Below the squat's range the joint model is a pure hinge with its standing offsets.
+ANKLE_MIN_DEG, ANKLE_MAX_DEG = -50.0, 36.0
+# shoulder-girdle retraction (°), modelled: protracted at the catch, the squat's own angle at the finish
+GIRDLE_CATCH, GIRDLE_FINISH = -10.0, 12.015
+SIGMA = dict(hip=8.0, ankle=8.0, spinal=6.0, theta=3.0, heel=20.0, hip_ar=10.0)
+HARD = 1000.0
+PELVIS_Z = -0.0006        # the squat's pelvis z (it stays in the mid-plane)
+# pelvis x, y free; tilt; lumbar; hip flexion free; ankle; heel lift; hip adduction and rotation
+LO = np.array([-np.inf, -np.inf, -60, -25, -np.inf, ANKLE_MIN_DEG, 0, -45, -60])
+HI = np.array([np.inf, np.inf, 40, 55, np.inf, ANKLE_MAX_DEG, 40, 45, 60])
+MAX_NFEV = 4000
+CLOSURE_MM = 0.1          # a sample whose talus is further than this from its footplate target has not closed
+LAP_MM, LAP_DEG = 0.01, 0.01
+ON_LIMIT_DEG = 0.01
+
+
+class PoseSolveError(RuntimeError):
+    """A pose solve did not converge, close or repeat (CLI exit 7, one line)."""
+
+
+class StrokeRefused(ValueError):
+    """The stroke asks the ankle for more plantarflexion than is modelled (CLI exit 6, one line)."""
+
+
+# ---------------------------------------------------------------- the measured stroke on the grid
+
+def grid(catch):
+    """The source index (49,) of each sample in the 101-point finish-to-finish cycle, ``catch`` being the index
+    of the catch: the drive runs from it to 100, the recovery from 0 back to it."""
+    k = np.arange(NS)
+    return np.where(k <= DRIVE, catch + (100 - catch) * k / DRIVE, catch * (k - DRIVE) / RECOVERY)
+
+
+def gap(w):
+    """How far a finish-to-finish waveform misses its own start."""
+    return float(w[100] - w[0])
+
+
+def closed(w):
+    """The waveform with a straight ramp taken out, so that point 100 equals point 0."""
+    return w - np.arange(101) / 100 * (w[100] - w[0])
+
+
+def on_grid(w, idx):
+    return np.interp(idx, np.arange(101), closed(w))
+
+
+def targets(tg, idx):
+    """(49, 6) per sample: knee, hip, ankle (dorsiflexion: the data minus 90°), spinal flexion (lower plus upper
+    back), the one subject's trunk line and the elbow. ``tg``: row.model.engstrom.Targets."""
+    m = tg.mean
+    waves = (m['knee'], m['hip'], m['ankle'] - 90, m['lower_back'] + m['upper_back'], tg.theta, m['elbow'])
+    T = np.stack([on_grid(w, idx) for w in waves], axis=1)
+    T[-1] = T[0]
+    return T
+
+
+def _first(w, level, lo, hi, falling):
+    """Where w first passes ``level`` between samples lo and hi, in samples, by linear interpolation. Falling:
+    from above it to it or below; else from below it to it or above. None when it never does."""
+    for k in range(lo, hi):
+        a, b = w[k], w[k + 1]
+        if (a > level >= b) if falling else (a < level <= b):
+            return k + (a - level) / (a - b)
+    return None
+
+
+def events(T):
+    """The six events' cycle positions (6,), in EVENTS' order, from the targets on the grid. A rule that never
+    fires is an error, and so is a drive whose trunk opens after its legs are flat. The recovery's two are not
+    held to an order: on the measured stroke the body is over before the arms are out (the module's docstring)."""
+    knee, theta, elbow = T[:, 0], T[:, 4], T[:, 5]
+    at = dict(trunkOpen=_first(theta, 0.0, 0, DRIVE, False), legsFlat=_first(knee, LEGS_FLAT_KNEE, 0, DRIVE, True),
+              armsOut=_first(elbow, ARMS_OUT_ELBOW, DRIVE, NS - 1, True), bodyOver=_first(theta, 0.0, DRIVE, NS - 1, True))
+    for name, pos in at.items():
+        if pos is None:
+            raise EngstromDataError(f'{name} never happens: no {RULES[name].split("first ")[1]}')
+    if not at['trunkOpen'] < at['legsFlat']:
+        raise EngstromDataError(f'the drive\'s events are out of order: trunkOpen at sample {at["trunkOpen"]:.2f}, '
+                                f'legsFlat at {at["legsFlat"]:.2f}')
+    at.update(catch=0.0, finish=float(DRIVE))
+    u = np.array([at[e] for e in EVENTS]) / (NS - 1)
+    if u.max() >= 1:
+        raise EngstromDataError(f'{EVENTS[int(np.argmax(u))]} falls on the closing sample: outside the cycle')
+    return u
+
+
+def line(measured):
+    """drive = a + b · spm, by least squares on the measured rows (n, ≥ 2 columns: strokes a minute, drive s)."""
+    x, y = measured[:, 0], measured[:, 1]
+    b = float(((x - x.mean()) * (y - y.mean())).sum() / ((x - x.mean()) ** 2).sum())
+    return float(y.mean() - b * x.mean()), b
+
+
+def rates(a, b):
+    """(6, 5) per rate of RATES: strokes a minute, drive s, recovery s, the fraction of the period at which the
+    finish falls, and recovery over drive. Recovery is the rest of the period."""
+    spm = np.array(RATES, float)
+    drive = a + b * spm
+    recovery = 60 / spm - drive
+    return np.stack([spm, drive, recovery, drive * spm / 60, recovery / drive], axis=1)
+
+
+def basis(spm, measured):
+    """A rate inside the measured range is interpolated, one outside it extrapolated."""
+    return 'interpolated' if measured[:, 0].min() <= spm <= measured[:, 0].max() else 'extrapolated'
+
+
+def girdle():
+    """Shoulder-girdle retraction (°) at each sample (49,), modelled: linear in sample index along each phase."""
+    k = np.arange(NS)
+    g = np.where(k <= DRIVE, GIRDLE_CATCH + (GIRDLE_FINISH - GIRDLE_CATCH) * k / DRIVE,
+                 GIRDLE_FINISH - (GIRDLE_FINISH - GIRDLE_CATCH) * (k - DRIVE) / RECOVERY)
+    g[-1] = g[0]
+    return g
+
+
+# ---------------------------------------------------------------- the model on the erg
+
+@dataclass(frozen=True, eq=False)
+class Setup:
+    model: object            # row.model.fk.FkModel, fitted to the squat
+    starts: tuple            # the squat's standing and deepest samples as unknowns: where sample 0 starts from
+    hip_ar: np.ndarray       # the squat's standing hip adduction and rotation (°): the soft targets of the two
+    ankle_off: float         # readout ankle minus the joint model's hinge angle
+    foot: dict               # heel-down on the footplate: calcn (4x4), talus point, MTP axis point and direction
+    ischial: np.ndarray      # pelvis rest-space vertices of the ischial tuberosities
+    crest: np.ndarray        # iliac-crest landmark, pelvis rest space
+    fax_c: np.ndarray        # heel-to-toe axis in calcaneus-local space
+    epi: np.ndarray          # femoral epicondyle centre, femur-local (the knee point)
+    seat_y: float            # where the ischial tuberosities rest: seat top plus soft tissue
+    girdle: np.ndarray       # (49,) retraction (°)
+    acromion: np.ndarray     # (49, 3) the acromion in thorax rest space at each sample's girdle position
+
+
+def pitch(Tc, fax_c):
+    a = Tc[:3, :3] @ fax_c
+    return np.degrees(np.arctan2(a[1], a[0]))
+
+
+def acromion(base, girdle_model, gp0, retraction):
+    """The acromion in thorax rest space at a girdle retraction: of the top tenth of the scapula by height, the
+    vertex furthest to the side. The scapula is posed by the squat's girdle model, its five parameters scaled
+    together from the squat's own (gp0)."""
+    _, Rs = girdle_model.girdle(retraction / gp0[0] * np.asarray(gp0, float))
+    S = tpts(Rs, base.pr[base.pidr == 37])
+    up = S[S[:, 1] >= np.percentile(S[:, 1], 90)]
+    return up[np.argmax(up[:, 2])]
+
+
+def _heel_down(sh, model, T, ergt):
+    """The squat's static foot turned about world z through the MTP point to the footplate's pitch, then moved
+    so that the talus origin sits on the ankle point."""
+    Tc = sh.static['calcn_r']
+    mtp_w = Tc[:3, :3] @ model.mtp_p + Tc[:3, 3]
+    R = rot_about([0, 0, 1], np.radians(v(ergt, 'footplate_deg')), mtp_w)
+    talus0 = T['talus_r'][0, :3, 3]
+    t = R[:3, :3] @ talus0 + R[:3, 3]
+    M = np.eye(4)
+    M[:3, 3] = [v(ergt, 'ankle_x') - t[0], v(ergt, 'ankle_y') - t[1], 0]
+    H = M @ R
+    return dict(calcn=H @ Tc, talus=H[:3, :3] @ talus0 + H[:3, 3], mtp_p=H[:3, :3] @ mtp_w + H[:3, 3],
+                mtp_d=H[:3, :3] @ (Tc[:3, :3] @ model.mtp_d))
+
+
+def _start(coords, i, off):
+    q, q0 = coords.q(i), coords.q(0)
+    return np.array([q['pelvis'][0], q['pelvis'][1], q['pelvis'][3], q['lumbar'], q['hip'][0], q['ankle'] + off, 0.0,
+                     q0['hip'][1], q0['hip'][2]])
+
+
+def setup(sh, ctx, ergt):
+    """Everything the solve and the readouts need that is not the stroke itself: the joint model, the erg's
+    contact points and the body's landmarks. ``ctx``: the squat's Context (its readouts, girdle and base page; no
+    STL is read). ``ergt``: the erg table with its two data values filled in."""
+    model, coords, T = fk.fit(sh.frames3, sh.meta['readout'], sh.static, sh.fn, fk.foot_axis(sh, ctx.readouts.fax))
+    Pp = sh.bone('pelvisR')[0]
+    c0 = model.hip_c0
+    ilium = Pp[Pp[:, 0] < c0[0] + 0.08]
+    off = float(sh.meta['readout'][0]['ankle'] - coords.ankle[0])
+    gp0 = np.load(ctx.paths.require('v3/girdle_p.npy', 'fixed'))
+    sched = girdle()
+    acr = np.array([acromion(ctx.base, ctx.girdle, gp0, r) for r in sched])
+    acr[-1] = acr[0]
+    return Setup(model=model, starts=(_start(coords, 0, off), _start(coords, 40, off)), hip_ar=coords.q(0)['hip'][1:],
+                 ankle_off=off, foot=_heel_down(sh, model, T, ergt),
+                 ischial=Pp[(Pp[:, 1] < Pp[:, 1].min() + 0.03) & (Pp[:, 0] < c0[0])], crest=ilium[np.argmax(ilium[:, 1])],
+                 fax_c=sh.static['calcn_r'][:3, :3].T @ ctx.readouts.fax, epi=ctx.readouts.epi,
+                 seat_y=v(ergt, 'seat_top_y') + v(ergt, 'ischial_tissue'), girdle=sched, acromion=acr)
+
+
+def _coordinates(setup, u, knee):
+    return dict(pelvis=np.array([u[0], u[1], PELVIS_Z, u[2]]), lumbar=u[3], hip=np.array([u[4], u[7], u[8]]), knee=knee,
+                ankle=u[5] - setup.ankle_off, heel_lift=u[6])
+
+
+def frames(setup, q):
+    """World 4x4 per frame (name -> matrix) for one row of q. A pose that asks the ankle for more plantarflexion
+    than is modelled is refused: the joint model would go on turning the hinge, with nothing behind it."""
+    if q[5] < ANKLE_MIN_DEG:
+        raise StrokeRefused(f'the pose asks for {-q[5]:.1f}° of ankle plantarflexion; the ankle is modelled to '
+                            f'{-ANKLE_MIN_DEG:g}°')
+    return fk.fk(setup.model, _coordinates(setup, q[:9], q[9]))
+
+
+def trunk_line(F, setup, k):
+    """Iliac crest to acromion from vertical (°), + back, at sample k's girdle position."""
+    d = (F['thorax'][:3, :3] @ setup.acromion[k] + F['thorax'][:3, 3]
+         - F['pelvis_rest'][:3, :3] @ setup.crest - F['pelvis_rest'][:3, 3])
+    return float(np.degrees(np.arctan2(-d[0], d[1])))
+
+
+def hard(setup, u, knee):
+    """The hard conditions' misses at unknowns u, and the frames: the talus from its footplate target in x and y
+    (m), the foot's pitch from the target's (rad), the lowest ischial vertex from the seat (m), and the talus out
+    of the foot's plane (m). The heel lifts by turning the calcaneus about the MTP axis; the forefoot stays."""
+    F = fk.fk(setup.model, _coordinates(setup, u, knee))
+    f = setup.foot
+    L = rot_about(f['mtp_d'], -np.radians(u[6]), f['mtp_p'])
+    tal = F['talus_r'][:3, 3]
+    seat = (setup.ischial @ F['pelvis_rest'][:3, :3].T + F['pelvis_rest'][:3, 3])[:, 1].min() - setup.seat_y
+    return np.r_[tal[:2] - (L[:3, :3] @ f['talus'] + L[:3, 3])[:2],
+                 np.radians(pitch(F['calcn_r'], setup.fax_c) - pitch(L @ f['calcn'], setup.fax_c)), seat,
+                 tal[2] - f['talus'][2]], F
+
+
+def closure_mm(h):
+    """How far the talus is from its footplate target (mm): the first two of the hard misses."""
+    return float(np.linalg.norm(h[:2]) * 1e3)
+
+
+def residuals(u, setup, k, tg):
+    """Hard misses × 1000, then the soft ones in σ: hip, ankle, spinal flexion, trunk line, heel lift, and hip
+    adduction and rotation about the squat's standing values. ``tg``: the sample's row of targets."""
+    h, F = hard(setup, u, tg[0])
+    soft = np.r_[(u[4] - tg[1]) / SIGMA['hip'], (u[5] - tg[2]) / SIGMA['ankle'], (u[3] - tg[3]) / SIGMA['spinal'],
+                 (trunk_line(F, setup, k) - tg[4]) / SIGMA['theta'], u[6] / SIGMA['heel'],
+                 (u[7:9] - setup.hip_ar) / SIGMA['hip_ar']]
+    return np.r_[HARD * h, soft]
+
+
+def _solve(setup, k, tg, starts):
+    best = None
+    for u0 in starts:
+        r = least_squares(residuals, np.clip(u0, LO + 1e-9, HI - 1e-9), args=(setup, k, tg), bounds=(LO, HI),
+                          method='trf', x_scale='jac', max_nfev=MAX_NFEV)
+        if best is None or r.cost < best.cost:
+            best = r
+    if best.status <= 0:
+        raise PoseSolveError(f'the pose solve did not converge at sample {k} (optimiser status {best.status})')
+    return best.x
+
+
+def _lap(setup, T, starts):
+    out = []
+    for k in range(NS - 1):
+        out.append(_solve(setup, k, T[k], starts if k == 0 else [out[-1]]))
+    return np.array(out)
+
+
+def solve(setup, T, log=print):
+    """The stroke's poses for targets T (49, 6): q (49, 12), frames (49, 13, 4, 4) in FRAMES' order, and each
+    sample's closure (49,) in mm. Sample 0 starts from the squat's standing and deepest poses and every other
+    sample from its predecessor; then a second lap starts sample 0 from sample 47, and must give the first lap's
+    poses again. The second lap is the one kept; sample 48 is sample 0."""
+    k = int(np.argmin(T[:, 2]))
+    if T[k, 2] < ANKLE_MIN_DEG:
+        raise StrokeRefused(f'the data ask for {-T[k, 2]:.1f}° of ankle plantarflexion at sample {k}; the ankle is '
+                            f'modelled to {-ANKLE_MIN_DEG:g}°')
+    first = _lap(setup, T, setup.starts)
+    U = _lap(setup, T, [first[-1]])
+    q = np.zeros((NS, len(Q)))
+    q[:-1, :9], q[:-1, 9] = U, T[:-1, 0]
+    F = np.zeros((NS, len(FRAMES), 4, 4))
+    closure = np.zeros(NS)
+    lap_mm = lap_deg = 0.0
+    for k in range(NS - 1):
+        if U[k, 5] < ANKLE_MIN_DEG + ON_LIMIT_DEG:
+            raise StrokeRefused(f'the pose at sample {k} sits on the ankle\'s limit of {-ANKLE_MIN_DEG:g}° of '
+                                'plantarflexion')
+        h, Fk = hard(setup, U[k], T[k, 0])
+        closure[k] = closure_mm(h)
+        if closure[k] > CLOSURE_MM:
+            raise PoseSolveError(f'the pose solve did not close at sample {k} (closure {closure[k]:.3f} mm)')
+        F[k] = [Fk[n] for n in FRAMES]
+        F1 = hard(setup, first[k], T[k, 0])[1]
+        mm = max(np.abs(U[k, :2] - first[k, :2]).max(), max(np.linalg.norm(Fk[n][:3, 3] - F1[n][:3, 3]) for n in FRAMES)) * 1e3
+        deg = max(np.abs(U[k, 2:] - first[k, 2:]).max(), max(fk.ang(Fk[n][:3, :3] @ F1[n][:3, :3].T) for n in FRAMES))
+        if mm > LAP_MM or deg > LAP_DEG:
+            raise PoseSolveError(f'the pose solve did not repeat at sample {k} on its second lap '
+                                 f'({mm:.4f} mm, {deg:.4f}° from the first)')
+        lap_mm, lap_deg = max(lap_mm, mm), max(lap_deg, deg)
+    q[-1], F[-1], closure[-1] = q[0], F[0], closure[0]
+    log('pose solve: 48 samples twice round; largest closure %.4f mm (sample %d); the second lap within %.5f mm '
+        'and %.5f° of the first' % (closure.max(), int(np.argmax(closure)), lap_mm, lap_deg))
+    return q, F, closure

@@ -2,7 +2,7 @@
 
 Exit codes: 0 ok (a spike NO-GO verdict included: the report is the product); 2 usage; 3 a missing fixed input or
 cache, or a shipped squat bin that is not the golden data; 4 a missing STL; 5 missing or bad rowing data, skin
-or model file; 6 a gate, threshold or self-check failed (the report is written first).
+or model file; 6 a gate, threshold or self-check failed (the report is written first); 7 a solve did not converge.
 """
 import argparse
 import sys
@@ -14,10 +14,11 @@ from row.model.gate import GateError
 from row.model.pathfit import PlacementError
 from row.model.pathmodel import PathModelError
 from row.model.squatdata import ShippedDataError
+from row.model.stroke import PoseSolveError, StrokeRefused
 from core.paths import MissingInputError, display
 from squat.paths import Paths
 
-EXIT_MISSING, EXIT_STL, EXIT_DATA, EXIT_REFUSED = 3, 4, 5, 6
+EXIT_MISSING, EXIT_STL, EXIT_DATA, EXIT_REFUSED, EXIT_SOLVE = 3, 4, 5, 6, 7
 STEPS = ('all', 'fk', 'rig', 'upper', 'poses', 'skin', 'render', 'report')
 FIXTURE_DIR = 'web/src/anatomy/utils/__tests__/fixtures/cycle'
 
@@ -139,6 +140,9 @@ def main(argv=None):
     except (ShippedDataError, PathModelError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_MISSING
-    except (PlacementError, GateError) as e:
+    except (PlacementError, GateError, StrokeRefused) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_REFUSED
+    except PoseSolveError as e:
+        print(f'row: {e}', file=sys.stderr)
+        return EXIT_SOLVE

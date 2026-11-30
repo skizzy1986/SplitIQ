@@ -12,6 +12,7 @@ import numpy as np
 from row import inputs
 
 TRIAL = 'Neutral 22.c3d'
+RATE_TRIALS = ('Neutral 22.c3d', 'Neutral 26.c3d', 'Neutral 32.c3d')    # the three rates measured, neutral foot position
 JOINTS = {'RightKnee': 'knee', 'RightHip': 'hip', 'RightAnkle': 'ankle', 'RightElbow': 'elbow',
           'RightShoulder': 'shoulder', 'LowerBack': 'lower_back', 'UpperBack': 'upper_back'}
 LEGS_FLAT_KNEE = 15.0      # deg: the legs are flat once the knee is back under this
@@ -165,6 +166,30 @@ def load(root):
                    recovery_s=float(np.mean(recs)), rate_note='Neutral foot position, 22 strokes/min',
                    ankle_y=float(rank[0, 2]),
                    knee_peak_subjects=float(subj_knee.max(1).mean()), catch_subjects=float(subj_knee.argmax(1).mean()))
+
+
+def rate_row(root, trial):
+    """One trial's timing as measured: (strokes a minute, drive s, recovery s, subjects). Each subject's mean
+    drive and recovery from events.txt, then the mean over the subjects; the rate is 60 over their sum."""
+    drives, recs = [], []
+    for s in inputs.ENGSTROM_SUBJECTS:
+        d, r = events(root / 'Data' / s / 'events.txt', trial)
+        if not len(d):
+            raise EngstromDataError(f'{s}: no complete {trial} stroke in events.txt')
+        drives.append(d.mean())
+        recs.append(r.mean())
+    drive, rec = float(np.mean(drives)), float(np.mean(recs))
+    return 60 / (drive + rec), drive, rec, len(drives)
+
+
+def subject_sd(root, joint, trial=TRIAL):
+    """(101,) the spread of one joint across the subjects: the SD (n − 1) of their mean strokes at each point of
+    the cycle. The angles carry per-subject offsets, so it is wide: 24° for the elbow at the finish."""
+    name = next(f for f, k in JOINTS.items() if k == joint)
+    per = [strokes(root / 'Data' / s / f'{name}.txt', trial) for s in inputs.ENGSTROM_SUBJECTS]
+    if any(a.size == 0 or np.isnan(a).all() for a in per):
+        raise EngstromDataError(f'a subject has no {trial} strokes')
+    return np.std(np.stack([np.nanmean(a, 1) for a in per]), axis=0, ddof=1)
 
 
 def pose_targets(t, e):

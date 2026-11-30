@@ -3,23 +3,79 @@ itself (most of an hour) is replaced here by the committed model; tests/row/test
 on three curves."""
 import hashlib
 import json
+import warnings
 from pathlib import Path
 
 import pytest
+from _compare import compare
 
 from row import paths as rowpaths
 from row.cli import main
 from row.model import pathfit, pathmodel
+from row.model import stroke as stroke_model
 from row.stages import PINS, STAGES
 from row.stages import paths as stage
+from row.stages import stroke as stroke_stage
+from row.stages._io import quiet
 
 
 def test_registry():
-    assert list(STAGES) == ['paths']
+    assert list(STAGES) == ['paths', 'stroke']
     s = STAGES['paths']
     assert s.fn is stage.run and s.outputs == stage.OUTPUTS == ('pathmodel.json',) and s.ci is False
+    s = STAGES['stroke']
+    assert s.fn is stroke_stage.run and s.outputs == stroke_stage.OUTPUTS == ('stroke.npz',) and s.ci is False
+    assert s.needs == 'the rowing data'
     assert set(PINS) == {name for s in STAGES.values() for name in s.outputs}
     assert all(len(sha) == 64 and set(sha) <= set('0123456789abcdef') for sha in PINS.values())
+
+
+def test_each_committed_cache_is_the_bytes_its_pin_names(paths):
+    caches = rowpaths.caches(paths)
+    assert sorted(p.name for p in caches.iterdir()) == sorted(PINS)
+    for name, sha in PINS.items():
+        assert hashlib.sha256((caches / name).read_bytes()).hexdigest() == sha, name
+
+
+def _stamps(d):
+    return sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in d.iterdir())
+
+
+@pytest.mark.rowing_data
+def test_stage_stroke_rewrites_its_cache(paths, need_rowing, tmp_path):
+    """Byte for byte on the machine that wrote the cache. On another CPU the solve differs in its last bits, so
+    a sha mismatch falls back to tests/_compare.py, within tolerance, and a warning records the drift: the
+    squat's pattern (tests/test_stages.py). Nothing is written into pipeline/row/."""
+    need_rowing()
+    caches = rowpaths.caches(paths)
+    before = _stamps(caches)
+    lines = []
+    out = STAGES['stroke'].fn(paths, caches, tmp_path / 'out', log=lines.append)
+    assert list(out) == ['stroke.npz'] and _files(tmp_path / 'out') == ['stroke.npz']
+    if hashlib.sha256(out['stroke.npz'].read_bytes()).hexdigest() != PINS['stroke.npz']:
+        d, r = compare(out['stroke.npz'], caches / 'stroke.npz')
+        warnings.warn(f'stroke/stroke.npz: not bit-exact on this machine (max|diff| {d:.3e}, max rel {r:.3e}); '
+                      'matched within tolerance')
+    assert _stamps(caches) == before, 'stage stroke wrote into pipeline/row'
+    assert any(ln.startswith('events, in the order they fall: catch 0.0000, trunkOpen 0.26') for ln in lines)
+    assert any(ln.startswith('drive = 1.50647 -0.019648 * spm') for ln in lines)
+
+
+@pytest.mark.parametrize('error, code', [
+    (stroke_model.PoseSolveError('the pose solve did not close at sample 7 (closure 0.250 mm)'), 7),
+    (stroke_model.PoseSolveError('the pose solve did not repeat at sample 30 on its second lap (0.0400 mm, 0.0020° '
+                                 'from the first)'), 7),
+    (stroke_model.StrokeRefused('the data ask for 51.0° of ankle plantarflexion at sample 19; the ankle is modelled '
+                                'to 50°'), 6),
+])
+def test_a_stroke_that_is_refused_writes_nothing_and_says_why_in_one_line(error, code, tmp_path, monkeypatch, capsys):
+    def refuse(sh, ctx, root, log=print):
+        raise error
+    monkeypatch.setattr(stroke_stage, 'require_rowing', lambda paths: tmp_path)
+    monkeypatch.setattr(stroke_stage, 'compute', refuse)
+    assert main(['stage', 'stroke', '--out-dir', str(tmp_path / 'out')]) == code
+    out, err = capsys.readouterr()
+    assert out == '' and err == f'row: {error}\n' and not (tmp_path / 'out').exists()
 
 
 @pytest.fixture

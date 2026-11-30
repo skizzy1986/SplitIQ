@@ -83,6 +83,49 @@ def test_heel_lift_raises_the_heel(sh, fitted):
     assert h_up[1] > h_flat[1]
 
 
+def _foot_in_the_shank(sh, model, q, alpha):
+    """The foot's three frame origins and its bone vertices, seen from the tibia, at hinge angle alpha."""
+    F = fk.fk(model, {**q, 'ankle': alpha})
+    back = np.linalg.inv(F['tibia_r'])
+    pts = [F[n][:3, 3][None] for n in ('talus_r', 'calcn_r', 'toes_r')]
+    pts += [sh.bone(n)[0] @ F[n][:3, :3].T + F[n][:3, 3] for n in ('calcn_r', 'toes_r')]
+    return np.vstack(pts) @ back[:3, :3].T + back[:3, 3]
+
+
+def test_the_foot_is_continuous_down_to_fifty_degrees_of_plantarflexion(sh, fitted):
+    """The rowing finish takes the ankle 48° past anything in the squat (#759, D9). From inside the squat's range
+    down to the modelled limit, in steps of 0.5°, no step of any foot point leaves the mean of its two
+    neighbouring steps by 0.1 mm: a hinge turning smoothly gives a fiftieth of a millimetre, a jump in an offset
+    would show whole."""
+    from row.model import pathmodel, stroke
+    (model, coords, _), _ = fitted
+    # the hinge angle is 0 standing, where the readout says 5° of dorsiflexion: the limit of -50 is hinge angle -55
+    assert sh.meta['readout'][0]['ankle'] - coords.ankle[0] == pytest.approx(5.0, abs=1e-9) and abs(coords.ankle[0]) < 1e-9
+    alphas = np.arange(2.0, stroke.ANKLE_MIN_DEG - 5.25, -0.5)
+    assert alphas[4] == 0.0 and alphas[-1] == stroke.ANKLE_MIN_DEG - 5.0 == -55.0
+    X = np.array([_foot_in_the_shank(sh, model, coords.q(0), a) for a in alphas])
+    J = pathmodel.departure(X)
+    assert J.max() < 0.1, (J.max(), alphas[int(np.argmax(J))])
+    assert np.linalg.norm(X[-1] - X[4], axis=1).max() > 0.1                     # and the foot does turn: 10 cm at the toes
+
+
+def test_below_the_squats_range_the_talus_offset_and_the_subtalar_block_hold_their_standing_values(sh, fitted):
+    (model, coords, _), _ = fitted
+    # each offset is a spline in the hinge angle whose lowest knot is the squat's standing sample
+    assert model.talus_by == 'ankle'
+    assert all(abs(s.x[0] - coords.ankle[0]) < 1e-9 for s in (model.talus_t, model.sub_t, model.sub_r))
+    q = coords.q(0)
+    F0 = fk.fk(model, q)
+    for alpha in (-0.5, -5.0, -30.0, -55.0):
+        for s in (model.talus_t, model.sub_t, model.sub_r):
+            assert np.array_equal(s(alpha), s(s.x[0]))
+        F = fk.fk(model, {**q, 'ankle': alpha})
+        assert np.allclose(np.linalg.inv(F['talus_r']) @ F['calcn_r'], np.linalg.inv(F0['talus_r']) @ F0['calcn_r'], atol=1e-12)
+        # the talus origin stays where it stands in the shank; only the hinge turns
+        assert np.allclose(F['talus_r'][:3, 3], F0['talus_r'][:3, 3], atol=1e-12)
+        assert fk.ang(F0['talus_r'][:3, :3].T @ F['talus_r'][:3, :3]) == pytest.approx(-alpha, abs=1e-9)
+
+
 def test_extrapolation_lists_out_of_range(fitted):
     (model, coords, _), _ = fitted
     q = coords.q(0)

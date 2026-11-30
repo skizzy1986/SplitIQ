@@ -48,6 +48,25 @@ def committed_model(paths, shipped):
     return pathmodel.load(rowpaths.caches(paths) / 'pathmodel.json', shipped.cv)
 
 
+@pytest.fixture(scope='session')
+def stroke_cache(paths):
+    """The committed stroke (pipeline/row/stroke.npz) as a dict of arrays, in the file's order."""
+    import numpy as np
+
+    from row import paths as rowpaths
+    with np.load(rowpaths.caches(paths) / 'stroke.npz') as z:
+        return {k: z[k] for k in z.files}
+
+
+@pytest.fixture(scope='session')
+def stroke_setup(shipped, ctx, stroke_cache):
+    """The joint model on the erg, rebuilt from the erg values the committed stroke was solved on: it needs the
+    shipped squat and the fixed inputs, not the rowing data."""
+    from row.model import erg, stroke
+    value = dict(zip(erg.ERG, stroke_cache['erg']))
+    return stroke.setup(shipped, ctx, erg.erg(value['ankle_y'], value['handle_y']))
+
+
 _GATE_REPORTS = []      # the gate's report on the committed model, once a test of this session has asked for it
 
 

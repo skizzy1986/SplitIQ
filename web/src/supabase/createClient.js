@@ -9,9 +9,10 @@ import { AuthClient } from '@supabase/auth-js';
 import { PostgrestClient } from '@supabase/postgrest-js';
 import { FunctionsClient } from '@supabase/functions-js';
 
-// Identifies as the installed supabase-js so GoTrue / PostgREST see the same
-// X-Client-Info they already accept. Bump this when @supabase/supabase-js
-// is bumped in package.json.
+// Identifies as supabase-js so GoTrue / PostgREST see the same X-Client-Info
+// they already accept. Bump this when @supabase/auth-js, @supabase/postgrest-js
+// and @supabase/functions-js are bumped in package.json (#860): those are the
+// packages this facade imports, and they release together at one version.
 const SUPABASE_JS_VERSION = '2.119.0';
 
 const DEFAULT_AUTH_OPTIONS = {

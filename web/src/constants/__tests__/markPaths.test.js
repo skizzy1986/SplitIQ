@@ -59,6 +59,56 @@ describe('markPaths', () => {
     expect(Math.max(...nums)).toBeLessThan(174);
   });
 
+  // #838: the bound above lets the S drift or shrink anywhere inside the square.
+  // Pin its ink box exactly: walk the path (M, L, H, V, Q, Z, absolute) and take
+  // every on-curve point plus each quadratic's turning point, so the box is the
+  // outline's own, not its control points'.
+  it('draws the S with its ink box centred at (96.15, 81.6), 47.9 by 75.64', () => {
+    const t = mark.MARK_S_PATH.match(/[A-Za-z]|-?\d*\.?\d+/g);
+    const xs = [];
+    const ys = [];
+    let [x, y, i, cmd, segments] = [0, 0, 0, '', 0];
+    const num = () => Number(t[i++]);
+    // The turning point of one axis of a quadratic, if it falls inside (0, 1).
+    const turn = (p0, p1, p2, out) => {
+      const den = p0 - 2 * p1 + p2;
+      const s = den === 0 ? -1 : (p0 - p1) / den;
+      if (s > 0 && s < 1)
+        out.push((1 - s) ** 2 * p0 + 2 * (1 - s) * s * p1 + s * s * p2);
+    };
+    while (i < t.length) {
+      if (/[A-Za-z]/.test(t[i])) cmd = t[i++];
+      if (cmd === 'Z') {
+        cmd = '';
+        continue;
+      }
+      if (cmd === 'M' || cmd === 'L') [x, y] = [num(), num()];
+      else if (cmd === 'H') x = num();
+      else if (cmd === 'V') y = num();
+      else if (cmd === 'Q') {
+        const [cx, cy, ex, ey] = [num(), num(), num(), num()];
+        turn(x, cx, ex, xs);
+        turn(y, cy, ey, ys);
+        [x, y] = [ex, ey];
+      } else throw new Error(`unexpected command ${cmd}`);
+      if (cmd !== 'M') segments += 1;
+      xs.push(x);
+      ys.push(y);
+    }
+    // A path that walks nothing cannot pass (the S has 27 segments today).
+    expect(segments).toBeGreaterThan(0);
+    const [x0, x1, y0, y1] = [
+      Math.min(...xs),
+      Math.max(...xs),
+      Math.min(...ys),
+      Math.max(...ys),
+    ];
+    const r = (v) => Number(v.toFixed(2));
+    expect([r(x0), r(y0), r(x1), r(y1)]).toEqual([72.2, 43.78, 120.1, 119.42]);
+    expect([r((x0 + x1) / 2), r((y0 + y1) / 2)]).toEqual([96.15, 81.6]);
+    expect([r(x1 - x0), r(y1 - y0)]).toEqual([47.9, 75.64]);
+  });
+
   it('gives the wordmark a viewBox that matches its width and height', () => {
     expect(mark.WORDMARK_VIEWBOX).toBe(
       `0 0 ${mark.WORDMARK_WIDTH} ${mark.WORDMARK_HEIGHT}`

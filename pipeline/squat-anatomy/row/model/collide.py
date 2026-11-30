@@ -4,6 +4,9 @@ Depth per bone part (split by part id): a watertight part uses trimesh's contain
 an open part uses the closest point and the sign of its face normal (normals oriented outward by signed volume).
 An AABB prefilter keeps it fast.
 """
+import contextlib
+import logging
+
 import numpy as np
 import trimesh
 
@@ -16,17 +19,65 @@ DEEP, NOGO_DEEP, NOGO_FRAC = T_PEN / 1e3, NOGO_DEEP_MM / 1e3, NOGO_FRAC_PCT / 10
 # 3.3 GB. Each point is tested by its own two rays, so the points go in slices, each small enough that a call
 # stays under this many pairs even if every ray kept every face.
 CONTAINS_PAIRS = 1_000_000
+RECAST_SEED = 759                   # the fixed seed of _seeded
+
+
+@contextlib.contextmanager
+def _seeded():
+    """A point whose two rays disagree, neither in free space, trimesh casts again along a direction it draws from
+    its module's shared generator, seeded by the operating system (trimesh 5.2.0: ray/ray_util.py:105-118,
+    util.py:78-104, where random_generator() returns the module's _RANDOM_DEFAULT). Inside this block that
+    generator is a fresh one with a fixed seed, so such a point gets the same answer on every run; a point whose
+    rays agree is answered as before. The stroke's upper body has such points at every sample (the B2 report)."""
+    keep = trimesh.util._RANDOM_DEFAULT
+    trimesh.util._RANDOM_DEFAULT = np.random.default_rng(RECAST_SEED)
+    try:
+        yield
+    finally:
+        trimesh.util._RANDOM_DEFAULT = keep
 
 
 def contains(m, P, pairs=CONTAINS_PAIRS):
-    """Which of the points P (n, 3) lie inside the watertight mesh m: trimesh's contains(), fed in slices.
-    ``pairs=None`` hands all the points over in one call. Measured on the shipped squat's deepest sample, the two
-    give the same array for every bone part. They could differ only at a point whose two rays disagree: trimesh
-    casts those again along a direction it draws at random, once per call; that sample has no such point."""
+    """Which of the points P (n, 3) lie inside the watertight mesh m: trimesh's contains(), fed in slices, each
+    with the re-cast direction fixed (``_seeded``). ``pairs=None`` hands all the points over in one call. Measured
+    on the shipped squat's deepest sample, the two give the same array for every bone part."""
     if pairs is None:
-        return m.contains(P)
+        with _seeded():
+            return m.contains(P)
     step = max(1, pairs // (2 * len(m.faces)))
-    return np.concatenate([m.contains(P[a:a + step]) for a in range(0, len(P), step)])
+    out = []
+    for a in range(0, len(P), step):
+        with _seeded():
+            out.append(m.contains(P[a:a + step]))
+    return np.concatenate(out)
+
+
+class _Recasts(logging.Handler):
+    """Counts the points trimesh's contains() cast again along a direction drawn at random (ray/ray_util.py:105-118
+    in trimesh 5.2.0): those whose two rays disagreed with neither in free space. trimesh logs each batch at debug
+    level, "detected %d broken contains test, attempted to fix"."""
+
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.points = 0
+
+    def emit(self, record):
+        if str(record.msg).startswith('detected %d broken contains test'):
+            self.points += int(record.args[0])
+
+
+@contextlib.contextmanager
+def recasts():
+    """Inside the block, count re-cast points (``.points`` of what it yields) from trimesh's own debug record."""
+    log, handler = trimesh.constants.log, _Recasts()
+    level = log.level
+    log.addHandler(handler)
+    log.setLevel(logging.DEBUG)
+    try:
+        yield handler
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(level)
 
 
 def bone_parts(bones):

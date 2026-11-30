@@ -11,8 +11,8 @@ A source enters when a number or a label cites it. Two entries are this project'
 sources: ``gate1`` for the bands and tolerances the Gate 1 plan set, and ``spike754`` for erg dimensions the #754
 spike estimated because no published figure was found.
 
-Entries added after the record (the arm solve's shoulder rotation, spec-759 errata row 14) quote the source
-itself, read in full by this project; each says so in its locator.
+Entries added after the record (the arm solve's shoulder rotation, spec-759 errata row 14; the upper body's
+attachments, §2.9) quote the source itself, read in full by this project; each says so in its locator.
 """
 
 READ = ('FULL TEXT', 'FULL PAGE', 'data', 'ABSTRACT')
@@ -217,6 +217,103 @@ REFS = {
             ('Table I, active', 'ER 67 ± 17 107 ± 19 103 ± 14 113 ± 11 IR N/A –73 ± 18 –65 ± 11 –41 ± 14'),
             ('Table I, passive', 'ER 72 ± 17 118 ± 21 117 ± 15 120 ± 12 IR N/A –90 ± 22 –75 ± 20 –49 ± 19'),
             ('Table I, note', 'Data are presented as mean ± SD.'),
+        )),
+    'gray1918': dict(
+        citation='Gray (1918), Anatomy of the Human Body, 20th edition, thoroughly revised and re-edited by Warren H. '
+                 'Lewis, Philadelphia: Lea & Febiger (public domain)',
+        locator='archive.org/details/anatomyofhumanbo1918gray: its full OCR text, read in full by this project on '
+                '2026-12-01, not from the #753 record. Quoted as the text reads, whitespace collapsed and words broken '
+                'at a line end joined; one quote per muscle of row/model/upper.py:ATTACH',
+        read='FULL TEXT',
+        quotes=(
+            ('Trapezius (descending part)', 'It arises from the external occipital protuberance and the medial third '
+                                            'of the superior nuchal line of the occipital bone … the superior fibers are '
+                                            'inserted into the posterior border of the lateral third of the clavicle'),
+            ('Rhomboid major', 'The Rhomboideus major (Fig. 409) arises by tendinous fibers from the spinous processes '
+                               'of the second, third, fourth, and fifth thoracic vertebrae and the supraspinal ligament, '
+                               'and is inserted into a narrow tendinous arch, attached above to the lower part of the '
+                               'triangular surface at the root of the spine of the scapula'),
+            ('Rhomboid minor', 'from the spinous processes of the seventh cervical and first thoracic vertebrae. It is '
+                               'inserted into the base of the triangular smooth surface at the root of the spine of the '
+                               'scapula'),
+            ('Subclavius', 'It arises by a short, thick tendon from the first rib and its cartilage at their junction, in '
+                           'front of the costoclavicular ligament; the fleshy fibers proceed obliquely upward and '
+                           'lateralward, to be inserted into the groove on the under surface of the clavicle between the '
+                           'costoclavicular and conoid ligaments.'),
+            ('Scalenus anterior', 'It arises from the anterior tubercles of the transverse processes of the third, '
+                                  'fourth, fifth, and sixth cervical vertebrae, and descending, almost vertically, is '
+                                  'inserted by a narrow, flat tendon into the scalene tubercle on the inner border of the '
+                                  'first rib'),
+            ('Teres major', 'which arises from the oval area on the dorsal surface of the inferior angle of the scapula '
+                            '… end in a flat tendon, about 5 cm. long, which is inserted into the crest of the lesser '
+                            'tubercle of the humerus.'),
+            ('Teres minor', 'The Teres minor (Fig. 412) is a narrow, elongated muscle, which arises from the dorsal '
+                            'surface of the axillary border of the scapula for the upper two-thirds of its extent … the '
+                            'upper ones end in a tendon which is inserted into the lowest of the three impressions on the '
+                            'greater tubercle of the humerus'),
+            ('Infraspinatus', 'The Infraspinatus (Fig. 412) is a thick triangular muscle, which occupies the chief part '
+                              'of the infraspinatous fossa; it arises by fleshy fibers from its medial two-thirds … is '
+                              'inserted into the middle impression on the greater tubercle of the humerus.'),
+            ('Supraspinatus', 'The Supraspinatus (Fig. 412) occupies the whole of the supraspinatous fossa, arising from '
+                              'its medial two-thirds, and from the strong supraspinatous fascia. … is inserted into the '
+                              'highest of the three impressions on the greater tubercle of the humerus'),
+            ('Coracobrachialis', 'It arises from the apex of the coracoid process, in common with the short head of the '
+                                 'Biceps brachii, and from the intermuscular septum between the two muscles; it is '
+                                 'inserted by means of a flat tendon into an impression at the middle of the medial '
+                                 'surface and border of the body of the humerus'),
+            ('Biceps brachii (long head)', 'The long head arises from the supraglenoid tuberosity at the upper margin of '
+                                           'the glenoid cavity … a flattened tendon, which is inserted into the rough '
+                                           'posterior portion of the tuberosity of the radius'),
+            ('Biceps brachii (short head)', 'from the apex of the coracoid process, in common with the Coracobrachialis. '
+                                            '… a flattened tendon, which is inserted into the rough posterior portion of '
+                                            'the tuberosity of the radius'),
+            ('Triceps brachii (long head)', 'The long head arises by a flattened tendon from the infraglenoid tuberosity '
+                                            'of the scapula … Some of the fibers are directed downward to the olecranon, '
+                                            'while others converge to the tendon of insertion.'),
+            ('Triceps brachii (medial head)', 'The medial head arises from the posterior surface of the body of the '
+                                              'humerus, below the groove for the radial nerve … Some of the fibers are '
+                                              'directed downward to the olecranon'),
+            ('Anconeus', 'It arises by a separate tendon from the back part of the lateral epicondyle of the humerus ; its '
+                         'fibers diverge and are inserted into the side of the olecranon, and upper fourth of the dorsal '
+                         'surface of the body of the ulna.'),
+            ('Flexor carpi radialis', 'It arises from the medial epicondyle by the common tendon … The tendon is inserted '
+                                      'into the base of the second metacarpal bone'),
+            ('Flexor digitorum superficialis (radial head)', 'The radial head arises from the oblique line of the radius, '
+                                                             'extending from the radial tuberosity to the insertion of the '
+                                                             'Pronator teres. … the tendon divides and is inserted into '
+                                                             'the sides of the second phalanx about its middle.'),
+            ('Pronator teres (humeral head)', 'The humeral head, the larger and more superficial, arises immediately '
+                                              'above the medial epicondyle … ends in a flat tendon, which is inserted '
+                                              'into a rough impression at the middle of the lateral surface of the body '
+                                              'of the radius.'),
+            ('Pronator teres (ulnar head)', 'The ulnar head is a thin fasciculus, which arises from the medial side of '
+                                            'the coronoid process of the ulna … inserted into a rough impression at the '
+                                            'middle of the lateral surface of the body of the radius.'),
+            ('Supinator', 'The two planes arise in common — the superficial one by tendinous and the deeper by muscular '
+                          'fibers— from the lateral epicondyle of the humerus … The superficial fibers surround the '
+                          'upper part of the radius, and are inserted into the lateral edge of the radial tuberosity and '
+                          'the oblique line of the radius'),
+            ('Abductor pollicis longus', 'It arises from the lateral part of the dorsal surface of the body of the ulna '
+                                         '… and is inserted into the radial side of the base of the first metacarpal '
+                                         'bone.'),
+            ('Extensor pollicis longus', 'It arises from the lateral part of the middle third of the dorsal surface of '
+                                         'the body of the ulna below the origin of the Abductor pollicis longus … and is '
+                                         'finally inserted into the base of the last phalanx of the thumb.'),
+            ('External oblique', 'It arises, by eight fleshy digitations, from the external surfaces and inferior '
+                                 'borders of the lower eight ribs … Those from the lowest ribs pass nearly vertically '
+                                 'downward, and are inserted into the anterior half of the outer lip of the iliac crest'),
+            ('Internal oblique', 'It arises, by fleshy fibers, from the lateral half of the grooved upper surface of the '
+                                 'inguinal ligament, from the anterior two-thirds of the middle lip of the iliac crest, '
+                                 'and from the posterior lamella of the lumbodorsal fascia. … The most posterior fibers '
+                                 'pass almost vertically upward, to be inserted into the inferior borders of the '
+                                 'cartilages of the three lower ribs'),
+            ('Quadratus lumborum', 'It arises by aponeurotic fibers from the iliolumbar ligament and the adjacent portion '
+                                   'of the iliac crest for about 5 cm., and is inserted into the lower border of the last '
+                                   'rib for about half its length'),
+            ('Iliocostalis thoracis', 'The Iliocostalis dorsi (Musculus accessorius) arises by flattened tendons from the '
+                                      'upper borders of the angles of the lower six ribs … and are inserted into the '
+                                      'upper borders of the angles of the upper six ribs and into the back of the '
+                                      'transverse process of the seventh cervical vertebra.'),
         )),
     'gate1': dict(
         citation='SplitIQ #753, the Gate 1 packet of 2026-11-24, section 3, "Acceptance numbers": the bands and '

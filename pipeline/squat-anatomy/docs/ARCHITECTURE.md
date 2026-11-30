@@ -140,7 +140,7 @@ Reads the committed `pathmodel.json` and the shipped squat, and fits nothing. Si
 | Muscle length against `mlen3` | 0.5 % | 0.217 % |
 | `sig` | 0.005 | 0.0035 |
 
-Two checks say directly what the six imply. **The switch table:** every shipped switch is regenerated between the same two samples. **The margin check:** every cylinder's centre is moved 0.10 mm each way along its own x and y; no point may move more than 1 mm (a flipped switch moves one 23 mm or more; measured 0.13 mm). So no sample sits near enough to a switch to flip on another CPU's arithmetic.
+Two checks say directly what the six imply. **The switch table:** every shipped switch is regenerated between the same two samples. **The margin check:** every cylinder's centre is moved 0.10 mm each way along its own x and y, and no point may then move more than 1 mm (a flipped switch moves one 23 mm or more). On the committed model the largest point move is 0.13 mm, against that limit of 1. This is what it measures and no more: no switch flips when a cylinder's centre is 0.10 mm from where it is. It does not vary the radii.
 
 ### What is pinned, and what a re-run may differ by
 

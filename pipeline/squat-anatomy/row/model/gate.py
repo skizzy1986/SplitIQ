@@ -4,8 +4,8 @@ judge them against what /squat ships. python -m row gate; CI runs it from the co
 Nothing here fits, draws a random number or reads a model file: the result is a function of the committed bytes.
 Six metrics with the limits of #754's Q2, on all 41 samples and with no exclusions, so a wrap switch has to fall
 between the same two samples as in the shipped data. Two more checks say so directly: every shipped switch is
-regenerated between its own two samples, and no switch sits near enough to a sample to flip on another machine
-(the margin check: every cylinder moved 0.10 mm, no point may move 1 mm).
+regenerated between its own two samples, and no switch flips when a cylinder's centre is moved 0.10 mm along its
+own x or y (the margin check: no point may then move 1 mm; it does not vary the radii).
 """
 import collections
 

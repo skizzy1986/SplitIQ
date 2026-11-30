@@ -307,7 +307,7 @@ function offOrigin(page, urls) {
 }
 
 const supabaseHits = (urls) =>
-  urls.filter((u) => /(^|\.)supabase\.co(:\d+)?$/.test(new URL(u).hostname));
+  urls.filter((u) => /(^|\.)supabase\.co$/.test(new URL(u).hostname));
 
 // Headless Chromium has no GPU; WebGL falls back to SwiftShader only when this
 // flag allows it. The same flag squat.spec.js launches with. Playwright refuses

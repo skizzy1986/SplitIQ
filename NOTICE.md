@@ -21,7 +21,7 @@ screen that can show the anatomy.
 The same applies to the pipeline that generates them, `pipeline/squat-anatomy/`.
 Its geometry-bearing stage outputs (`pipeline/v3/base.html`, `*.npy`, `*.npz`, `*.pkl`),
 and the rowing path model `pipeline/row/pathmodel.json`, whose via points are taken
-from them, are BodyParts3D-derived and shared under CC BY-SA 2.1 JP. The source
+from the squat data, are BodyParts3D-derived and shared under CC BY-SA 2.1 JP. The source
 BodyParts3D STLs aren't committed; `scripts/fetch_stl.sh` fetches them from the public
 BodyParts3D repository. The pipeline's own code is covered by the root `LICENSE`,
 except `core/wrap.py` (see the next section).
@@ -40,8 +40,9 @@ Lai 2017, Uhlrich 2022), read from `stanfordnmbl/opencap-core` at a pinned
 commit; the model file is not redistributed. What is committed from it, in
 `pipeline/squat-anatomy/pipeline/row/pathmodel.json`, is 24 wrap cylinders: each
 one's position, axis and radius after fitting to the squat data, and, carried
-from the model unfitted, its name, its side, the part of the path it applies to
-and its length (scaled to the bone).
+from the model unfitted, its name, the bone it sits on, its side, the part of the
+path it applies to, its length (scaled to the bone) and a flag on the cylinders
+of a muscle that the model wraps over two objects.
 
 The wrapping routine in `pipeline/squat-anatomy/core/wrap.py` is a modified port
 of OpenSim 4.6 (`WrapCylinder.cpp`, `GeometryPath.cpp`, `WrapMath.cpp`),

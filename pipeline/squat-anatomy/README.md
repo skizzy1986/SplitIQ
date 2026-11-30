@@ -36,6 +36,7 @@ pipeline/                  data only: fixed inputs and cached stage outputs (ove
 harness/                   headless Chromium (SwiftShader) render + evaluation scripts
 samples/squat_test.mot     synthetic OpenCap-style file for the importer
 docs/                      ARCHITECTURE, ROADMAP, PROMPTS, CHANGELOG, REFERENCES
+licenses/                  the Apache License 2.0 text and OpenSim's NOTICE, for core/wrap.py
 scripts/fetch_stl.sh       fetch any BodyParts3D STL by FMA id without cloning the whole repo
 CLAUDE.md                  working rules for Claude Code sessions in this repo
 ```

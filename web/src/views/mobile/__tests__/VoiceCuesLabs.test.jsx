@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+// Settings now renders the Training and Advanced sections, which need a
+// QueryClient; they are not under test here (same mocks as MobileSettings.labs).
+vi.mock('../../TrainingSettingsSection.jsx', () => ({ default: () => null }));
+vi.mock('../../AdvancedSettingsSection.jsx', () => ({ default: () => null }));
 vi.mock('../../../supabaseClient.js', () => ({
   supabase: { auth: { signOut: vi.fn() } },
 }));

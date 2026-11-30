@@ -17,7 +17,7 @@ const DOC = readFileSync(
   'utf8'
 );
 
-export const REQUIRED = [
+const REQUIRED = [
   'id',
   'route',
   'page',
@@ -39,7 +39,7 @@ export const REQUIRED = [
   'brand',
   'referencesDoc',
 ];
-export const OPTIONAL = ['velocity', 'share', 'copy'];
+const OPTIONAL = ['velocity', 'share', 'copy'];
 const LAYER_IDS = ['muscles', 'skeleton', 'skin', 'clothes'];
 
 // Exact key sets, written out here rather than read from the scene style, so
@@ -72,7 +72,7 @@ function walk(value, path, out = []) {
   return out;
 }
 
-export const RULES = {
+const RULES = {
   keys(c) {
     const out = [];
     for (const k of REQUIRED)

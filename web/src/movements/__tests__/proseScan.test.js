@@ -48,7 +48,7 @@ const noSubject = (rule, c, ctx) =>
     : [`${rule} has no subject in this config`];
 
 // `ctx` is { manifest, docExists, pending? }.
-export const RULES = {
+const RULES = {
   // The muscle card renders each role sentence beside "not EMG".
   rolesNeverCiteEmg(c, { manifest }) {
     return manifest.meta.muscles

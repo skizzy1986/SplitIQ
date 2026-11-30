@@ -11,6 +11,23 @@ from row.spike.thresholds import NOGO_DEEP_MM, NOGO_FRAC_PCT, T_PEN
 
 DEEP, NOGO_DEEP, NOGO_FRAC = T_PEN / 1e3, NOGO_DEEP_MM / 1e3, NOGO_FRAC_PCT / 100   # metres, fraction
 
+# trimesh's contains() casts two rays per point and builds its arrays over every ray-and-triangle pair its broad
+# phase keeps: 7.5 million for the squat's deepest sample against the femur, which made one judgement peak at
+# 3.3 GB. Each point is tested by its own two rays, so the points go in slices, each small enough that a call
+# stays under this many pairs even if every ray kept every face.
+CONTAINS_PAIRS = 1_000_000
+
+
+def contains(m, P, pairs=CONTAINS_PAIRS):
+    """Which of the points P (n, 3) lie inside the watertight mesh m: trimesh's contains(), fed in slices.
+    ``pairs=None`` hands all the points over in one call. Measured on the shipped squat's deepest sample, the two
+    give the same array for every bone part. They could differ only at a point whose two rays disagree: trimesh
+    casts those again along a direction it draws at random, once per call; that sample has no such point."""
+    if pairs is None:
+        return m.contains(P)
+    step = max(1, pairs // (2 * len(m.faces)))
+    return np.concatenate([m.contains(P[a:a + step]) for a in range(0, len(P), step)])
+
 
 def bone_parts(bones):
     """(name, trimesh, watertight) per bone part."""
@@ -30,9 +47,10 @@ def bone_parts(bones):
     return out
 
 
-def depth(V, parts, force_sign=False):
+def depth(V, parts, force_sign=False, pairs=CONTAINS_PAIRS):
     """Per-vertex penetration depth (m, 0 = outside every bone) and the part each deepest value is in.
-    force_sign: use the open-mesh method (closest point + face-normal sign) on watertight parts too (for checks)."""
+    force_sign: use the open-mesh method (closest point + face-normal sign) on watertight parts too (for checks).
+    pairs: the slice size of contains(); None tests each part's points in one call (for checks: it is the 3.3 GB)."""
     d = np.zeros(len(V))
     who = np.full(len(V), -1)
     for k, (name, m, wt) in enumerate(parts):
@@ -41,7 +59,7 @@ def depth(V, parts, force_sign=False):
         if not len(c):
             continue
         if wt and not force_sign:
-            inside = m.contains(V[c])
+            inside = contains(m, V[c], pairs)
             c = c[inside]
             if not len(c):
                 continue

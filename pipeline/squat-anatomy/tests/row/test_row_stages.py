@@ -11,21 +11,26 @@ from _compare import compare
 
 from row import paths as rowpaths
 from row.cli import main
-from row.model import pathfit, pathmodel
+from row.model import armrow, pathfit, pathmodel
 from row.model import stroke as stroke_model
 from row.stages import PINS, STAGES
+from row.stages import armik as armik_stage
 from row.stages import paths as stage
 from row.stages import stroke as stroke_stage
 from row.stages._io import quiet
+from squat.inputs import STL_BUILD
 
 
 def test_registry():
-    assert list(STAGES) == ['paths', 'stroke']
+    assert list(STAGES) == ['paths', 'stroke', 'armik']
     s = STAGES['paths']
     assert s.fn is stage.run and s.outputs == stage.OUTPUTS == ('pathmodel.json',) and s.ci is False
     s = STAGES['stroke']
     assert s.fn is stroke_stage.run and s.outputs == stroke_stage.OUTPUTS == ('stroke.npz',) and s.ci is False
     assert s.needs == 'the rowing data'
+    s = STAGES['armik']
+    assert s.fn is armik_stage.run and s.outputs == armik_stage.OUTPUTS == ('armik.npz',) and s.ci is False
+    assert s.needs == 'the STLs' and 'stroke.npz' in s.inputs
     assert set(PINS) == {name for s in STAGES.values() for name in s.outputs}
     assert all(len(sha) == 64 and set(sha) <= set('0123456789abcdef') for sha in PINS.values())
 
@@ -76,6 +81,51 @@ def test_a_stroke_that_is_refused_writes_nothing_and_says_why_in_one_line(error,
     assert main(['stage', 'stroke', '--out-dir', str(tmp_path / 'out')]) == code
     out, err = capsys.readouterr()
     assert out == '' and err == f'row: {error}\n' and not (tmp_path / 'out').exists()
+
+
+def _rerun(name, paths, tmp_path, lines):
+    """One stage re-run from the committed caches into tmp_path: byte for byte on the machine that wrote the
+    cache, else within tests/_compare.py's tolerance with a warning. Nothing is written into pipeline/row/."""
+    caches = rowpaths.caches(paths)
+    before = _stamps(caches)
+    out = STAGES[name].fn(paths, caches, tmp_path / 'out', log=lines.append)
+    for cache in STAGES[name].outputs:
+        if hashlib.sha256(out[cache].read_bytes()).hexdigest() != PINS[cache]:
+            d, r = compare(out[cache], caches / cache)
+            warnings.warn(f'{name}/{cache}: not bit-exact on this machine (max|diff| {d:.3e}, max rel {r:.3e}); '
+                          'matched within tolerance')
+    assert _files(tmp_path / 'out') == sorted(STAGES[name].outputs)
+    assert _stamps(caches) == before, f'stage {name} wrote into pipeline/row'
+
+
+@pytest.mark.slow
+@pytest.mark.stl
+def test_stage_armik_rewrites_its_cache(paths, need_stl, tmp_path):
+    """About an hour: the grip from five cold starts, then the chain carried round (errata row 15)."""
+    need_stl(STL_BUILD)
+    lines = []
+    _rerun('armik', paths, tmp_path, lines)
+    assert sum(ln.startswith('  grip start') for ln in lines) == 5 and any(ln.startswith('lap 1: ') for ln in lines)
+    assert any(ln.endswith('carried all the way round') for ln in lines)
+
+
+def test_an_arm_solve_that_is_refused_leaves_its_partial_solution_and_one_line(tmp_path, monkeypatch, capsys):
+    import numpy as np
+    found = dict(status=0, pen=0.1834, snug=1.8174, elbow=111.1, target=124.7, knuckle=0.211)
+
+    def refuse(sh, ctx, z, log=print):
+        e = armrow.IkNotConverged(19, found)
+        e.partial = dict(x=np.zeros((49, 21)), status=np.where(np.arange(49) == 19, 1, 0))
+        raise e
+    monkeypatch.setattr(armik_stage, 'compute', refuse)
+    monkeypatch.setattr(rowpaths, 'out', lambda paths: tmp_path / 'reports')
+    assert main(['stage', 'armik', '--out-dir', str(tmp_path / 'out')]) == 7
+    out, err = capsys.readouterr()
+    assert out == '' and err == ('row: the arm solve did not converge at sample 19: status 0, penetration 0.1834, '
+                                 'snug 1.8174, elbow 111.1 against 124.7, knuckle 0.211\n')
+    assert not (tmp_path / 'out').exists() and _files(tmp_path / 'reports') == ['armik-partial.npz']
+    with np.load(tmp_path / 'reports' / 'armik-partial.npz') as z:
+        assert z['x'].shape == (49, 21) and z['status'].sum() == 1
 
 
 @pytest.fixture

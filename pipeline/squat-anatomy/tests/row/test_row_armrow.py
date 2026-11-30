@@ -1,0 +1,439 @@
+"""The rowing arm solve (row/model/armrow.py): the signed clearance and its bound, a cost with no shoulder and no
+body term, both caps passed, a capped solve refused, the two readout conventions, the shoulder's axial rotation in
+Z-X-Y with its measured range (spec-759 errata row 14), the carried chain and the grip's rule (row 15), the hand
+closed on the handle (row 16), and the committed solve."""
+import dataclasses
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from scipy.optimize import OptimizeResult
+from scipy.spatial.transform import Rotation as Rot
+
+from core.arm import Arm
+from row import references
+from row import thresholds as th
+from row.model import armrow, erg, stroke
+from row.stages import armik
+from squat.inputs import STL_BUILD
+
+
+@pytest.fixture(scope='module')
+def arm_stroke(shipped, ctx, stroke_cache, need_stl):
+    """The solve's inputs, rebuilt from the committed stroke (the arm reads six STLs)."""
+    need_stl(STL_BUILD)
+    return armik.setup(shipped, ctx, stroke_cache)
+
+
+@pytest.fixture(scope='module')
+def x_squat(paths):
+    return np.load(paths.v3 / 'armik4_x.npy')
+
+
+# ---------------------------------------------------------------- the signed clearance (no data)
+
+def _box(x0, x1, y0, y1, z0, z1):
+    return np.array([[x, y, z] for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)], float)
+
+
+def test_the_trunk_front_is_read_at_the_handle_height_near_the_mid_plane():
+    body = np.vstack([_box(0.10, 0.30, 0.72, 0.78, -0.15, 0.15),          # the body at handle height
+                      _box(0.10, 0.45, 0.90, 1.00, -0.15, 0.15),          # further forward, but above the band
+                      _box(0.10, 0.50, 0.72, 0.78, 0.25, 0.30)])          # and beside it, beyond 0.20 m
+    assert armrow.body_front(body, 0.75) == 0.30
+    assert armrow.body_front(body, 0.78 + armrow.BAND_Y - 1e-4) == 0.30       # the band's edge still sees the box
+    assert armrow.body_front(body, 0.93) == 0.45
+    with pytest.raises(ValueError, match='no body vertex'):
+        armrow.body_front(body, 0.40)
+
+
+def test_a_handle_20_mm_inside_a_box_body_reads_minus_20_mm():
+    front, r = armrow.body_front(_box(0.10, 0.30, 0.72, 0.78, -0.15, 0.15), 0.75), 0.016
+    assert armrow.clearance(front - 0.020 + r, r, front) == pytest.approx(-0.020, abs=1e-15)
+    assert armrow.clearance(front + r, r, front) == pytest.approx(0.0, abs=1e-15)          # touching
+    assert armrow.clearance(armrow.lower_bound(front, r), r, front) == pytest.approx(armrow.CLEARANCE, abs=1e-15)
+    assert armrow.CLEARANCE == 0.005 and (armrow.BAND_Y, armrow.BAND_Z) == (0.04, 0.20)
+
+
+# ---------------------------------------------------------------- the shoulder's axial rotation (no data)
+
+def _yxy(plane, elev, er):
+    """The humerus's frame in the thorax's from ISB angles as core.arm.Arm.isb_angles reads them back: Y(plane),
+    X(-elevation), Y(-er)."""
+    return Rot.from_euler('YXY', [plane, -elev, -er], degrees=True).as_matrix()
+
+
+def _isb(R):
+    """core.arm.Arm.isb_angles itself, run on a humerus frame R given in the thorax's."""
+    return Arm.isb_angles(SimpleNamespace(hum_frame=lambda Th: (R, None, None), TF=np.eye(3)), None)
+
+
+def _wrap(a):
+    return (a + 180) % 360 - 180
+
+
+def test_the_axial_rotation_is_the_clinical_rotation_with_the_arm_at_the_side():
+    """Arm at the side, elbow bent: Z-X-Y's third angle is the forearm's turn from straight ahead, + outward."""
+    for phi in (-70.0, -20.0, 0.0, 35.0, 67.0):
+        R = Rot.from_euler('y', -phi, degrees=True).as_matrix()       # the anterior axis turned outward by phi
+        assert armrow.zxy_axial(R) == pytest.approx(phi, abs=1e-9)
+        forearm = R[:, 0]                                               # flexing the elbow swings it onto this
+        assert np.degrees(np.arctan2(forearm[2], forearm[0])) == pytest.approx(phi, abs=1e-9)
+
+
+@pytest.mark.parametrize('elev', [10.0, 60.0, 90.0, 118.9, 170.0])
+@pytest.mark.parametrize('er', [-72.2, -41.0, 0.0, 60.0, 113.0])
+def test_on_the_sagittal_plane_zxy_is_isb_yxy_less_90_in_flexion_and_plus_90_in_extension(elev, er):
+    """The conversion of the source's sagittal-plane figures: exact at any elevation on that plane."""
+    for plane, shift in ((90.0, -90.0), (-90.0, 90.0)):
+        R = _yxy(plane, elev, er)
+        back = _isb(R)
+        assert (back['plane'], back['elev'], back['er']) == pytest.approx((plane, elev, er), abs=1e-9)
+        assert _wrap(armrow.zxy_axial(R) - (er + shift)) == pytest.approx(0.0, abs=1e-9)
+        # and Z-X-Y's first two angles are the flexion (or extension) and no adduction
+        assert Rot.from_matrix(R).as_euler('ZXY', degrees=True)[:2] == pytest.approx(
+            (elev if plane > 0 else -elev, 0.0), abs=1e-9)
+
+
+def test_zxy_keeps_one_zero_where_isb_yxy_turns_its_zero_by_180_degrees():
+    """The arm swung in the sagittal plane from flexion to extension with no turn about its own axis: Z-X-Y reads
+    the same axial rotation all the way, ISB Y-X-Y jumps by 180 degrees where the arm passes the trunk."""
+    reads = [(armrow.zxy_axial(R), _isb(R)['er']) for R in (Rot.from_euler('ZXY', [f, 0.0, -25.0], degrees=True)
+                                                             .as_matrix() for f in np.arange(119.0, -36.0, -5.0))]
+    zxy, yxy = np.array(reads).T
+    assert np.abs(zxy - 25.0).max() < 1e-9
+    assert _wrap(yxy[0] - yxy[-1]) == pytest.approx(180.0, abs=1e-6) or _wrap(yxy[0] - yxy[-1]) == pytest.approx(
+        -180.0, abs=1e-6)
+
+
+def test_the_axial_range_is_the_sources_measured_figures():
+    """External: the arm at the side, where the source's angle is Z-X-Y's. Internal: the sagittal plane at 90
+    degrees, from the source's zero there (the forearm level across the body), which Z-X-Y reads as -90."""
+    assert armrow.LIMITS['axial'] == armrow.AXIAL == (-131.0, 67)
+    assert set(armrow.LIMITS) == {'axial', 'elev', 'plane', 'elbow'}
+    assert {k: armrow.LIMITS[k] for k in ('elev', 'plane', 'elbow')} == dict(elev=(0, 120), plane=(-100, 110),
+                                                                             elbow=(0, 145))
+    # the source's zero in the sagittal plane at 90 degrees: the forearm level, pointing across the body
+    R = _yxy(90.0, 90.0, 0.0)
+    assert R[:, 0] == pytest.approx((0.0, 0.0, -1.0), abs=1e-12)
+    assert armrow.zxy_axial(R) == pytest.approx(armrow.AXIAL_SAGITTAL, abs=1e-9)
+    q = dict(references.resolve('mccully2005')['quotes'])
+    assert q['Table I, active'].startswith('ER 67 ± 17 ') and ' –41 ± 14' in q['Table I, active']
+    assert 'only external rotation was assessed with the arm at the side' in q['the arm at the side']
+
+
+# ---------------------------------------------------------------- the cost and the caps
+
+@pytest.mark.stl
+def test_the_cost_has_no_shoulder_and_no_body_term(arm_stroke, x_squat):
+    assert armrow.TERMS == ('pen', 'snug', 'wrist', 'limits', 'elbow', 'grip', 'knuckle', 'reg')
+    p = armrow.problem(arm_stroke, 0, x_squat)
+    assert not {f.name for f in dataclasses.fields(p)} & {'body', 'front', 'shoulder'}     # nothing to read them from
+    t, info = armrow.terms(x_squat, 0.2, p)
+    assert tuple(t) == armrow.TERMS and tuple(info) == armrow.INFO
+    assert armrow.cost(np.r_[x_squat, 0.2], p) == pytest.approx(sum(t.values()), rel=1e-15)
+    # the elbow's term is the data's angle: 2e2 rad(e - target)^2
+    assert t['elbow'] == pytest.approx(2e2 * np.radians(info['elbow'] - p.elbow) ** 2)
+    # frozen fingers: 8 unknowns give the same cost as all 22
+    assert armrow.cost(np.r_[x_squat[:7], 0.2], p, x_squat[7:]) == armrow.cost(np.r_[x_squat, 0.2], p)
+    # the limited axial rotation is Z-X-Y's, read from the arm's own ISB humerus frame
+    Th = p.arm.transforms(x_squat)['hum'] @ p.arm.Tcur[0]
+    H, _, _ = p.arm.hum_frame(Th)
+    assert info['axial'] == armrow.zxy_axial(p.arm.TF.T @ H) == armrow.axial(p.arm, Th)
+
+
+@pytest.mark.stl
+def test_the_knuckle_and_grip_terms_read_the_third_knuckle_from_the_mid_plane(arm_stroke, x_squat):
+    p = armrow.problem(arm_stroke, 0, x_squat)
+    t, info = armrow.terms(x_squat, 0.2, p)
+    z = info['knuckle']
+    assert z > p.knuckle_max == pytest.approx(0.495 / 2 - 0.04)     # the squat's hands are wide on the bar: off it
+    assert t['knuckle'] == pytest.approx(1e4 * (z - p.knuckle_max) ** 2) and t['grip'] == pytest.approx(5e2 * (z - 0.19) ** 2)
+    inside = dataclasses.replace(p, knuckle_max=z + 0.01)
+    assert armrow.terms(x_squat, 0.2, inside)[0]['knuckle'] == 0.0
+
+
+@pytest.mark.stl
+@pytest.mark.parametrize('stage, options', [('grip', dict(maxfun=100000, maxiter=5000)),
+                                            ('sample', dict(maxfun=20000, maxiter=2000))])
+def test_both_caps_are_passed_to_every_solve(arm_stroke, x_squat, monkeypatch, stage, options):
+    seen = []
+
+    def spy(fun, z0, args, method, bounds, options):
+        seen.append((method, dict(options), len(z0), bounds[-1]))
+        return OptimizeResult(x=np.asarray(z0, float), fun=fun(z0, *args), status=0, nfev=1, nit=0)
+    monkeypatch.setattr(armrow, 'minimize', spy)
+    assert armrow.GRIP_OPTIONS == dict(maxfun=100000, maxiter=5000)
+    assert armrow.SAMPLE_OPTIONS == dict(maxfun=20000, maxiter=2000)
+    p = armrow.problem(arm_stroke, 0, x_squat)
+    hb = armrow.handle_bounds(arm_stroke, 0)
+    if stage == 'grip':
+        armrow.grip(p, x_squat, hb, arm_stroke.hip_x[0], log=lambda *a: None)
+        assert len(seen) == 5 and all(n == 22 for _, _, n, _ in seen)
+    else:
+        armrow._solve(np.r_[x_squat[:7], 0.2], p, [(None, None)] * 7 + [hb], armrow.SAMPLE_OPTIONS, x_squat[7:])
+        assert len(seen) == 1 and seen[0][2] == 8
+    assert all(m == 'L-BFGS-B' and o == options and b == hb for m, o, _, b in seen)
+    assert hb[0] == pytest.approx(arm_stroke.front[0] + arm_stroke.handle_r + 0.005)
+
+
+@pytest.mark.stl
+def test_a_solve_forced_onto_its_evaluation_cap_is_refused(arm_stroke, x_squat):
+    lines = []
+    with pytest.raises(armrow.IkNotConverged) as e:
+        armrow.solve(arm_stroke, x_squat, stroke.DRIVE, log=lines.append, grip_options=dict(maxfun=20, maxiter=5000))
+    assert e.value.sample == 0 and e.value.found['status'] == 1
+    assert str(e.value).startswith('the arm solve did not converge at sample 0: status 1, penetration ')
+    for word in (' snug ', ' elbow ', ' against ', ' knuckle '):
+        assert word in str(e.value)
+    assert e.value.partial['grip_runs'].shape == (5, 6) and (e.value.partial['grip_runs'][:, 0] == 1).all()
+    assert len([ln for ln in lines if ln.startswith('  grip start')]) == 5
+
+
+def _fake_grips(costs, met=None):
+    """Five grip-stage results with the given costs; ``met`` names the starts that meet every level at the catch."""
+    met = range(len(costs)) if met is None else met
+    out = []
+    for i, c in enumerate(costs):
+        t = dict(pen=0.0, snug=0.0 if i in met else 1.0)
+        out.append((OptimizeResult(x=np.full(22, float(i)), fun=c, status=0, nfev=1, nit=1), t,
+                    dict(elbow=7.7, knuckle=0.19)))
+    return out
+
+
+def test_the_grip_is_the_lowest_cost_start_that_can_be_carried_all_the_way_round(monkeypatch):
+    """Errata row 15's rule, fixed before any stroke was solved: of the starts meeting every level at the catch,
+    lowest cost first, the first whose chain goes round. A start that misses a level at the catch is never
+    carried."""
+    st = SimpleNamespace(elbow=np.full(49, 7.7), elbow_sd=np.full(49, 23.0), knuckle_max=0.2075, front=np.zeros(49),
+                         handle_r=0.016, hip_x=np.zeros(49), arms=[None] * 49, thorax=np.zeros((49, 4, 4)),
+                         handle_y=0.75, grip_z=0.19)
+    tried = []
+
+    def chain(st_, g, drive, options, log):
+        i = int(g[0].x[0])
+        tried.append(i + 1)
+        if i in fail:
+            raise armrow.IkNotConverged(13, dict(status=0, pen=0.2, snug=1.0, elbow=60.0, target=40.0, knuckle=0.2))
+        return dict(x=np.zeros((49, 21)))
+    monkeypatch.setattr(armrow, '_chain', chain)
+    monkeypatch.setattr(armrow, 'problem', lambda st_, k, ref: SimpleNamespace(elbow=7.7))
+    lines = []
+    costs = [3.9, 2.9, 1.7, 2.4, 2.3]
+    for met, fail, picked, order in ((None, (), 3, [3]), (None, (2, 4), 4, [3, 5, 4]), ((0, 1), (), 2, [2])):
+        tried.clear()
+        monkeypatch.setattr(armrow, 'grip', lambda *a, _m=met, **k: _fake_grips(costs, _m))
+        out = armrow.solve(st, np.zeros(21), stroke.DRIVE, log=lines.append)
+        assert out['grip_start'] == picked and tried == order
+        assert out['grip_runs'].shape == (5, 6) and out['grip_x'][0] == picked - 1
+    tried.clear()
+    monkeypatch.setattr(armrow, 'grip', lambda *a, **k: _fake_grips(costs))
+    fail = (0, 1, 2, 3, 4)
+    with pytest.raises(armrow.IkNotConverged) as e:
+        armrow.solve(st, np.zeros(21), stroke.DRIVE, log=lines.append)
+    assert tried == [3, 5, 4, 2, 1] and e.value.sample == 13 and e.value.partial['grip_runs'].shape == (5, 6)
+
+
+@pytest.mark.stl
+def test_a_carry_steps_the_trunk_so_the_handle_moves_at_most_5_mm_against_the_hand(arm_stroke, armik_cache,
+                                                                                   monkeypatch):
+    """Errata row 15: the number of steps from the handle's miss at the next sample's trunk, everything moved a
+    fraction of the way at each step, and the last step the per-sample solve, pulled toward the sample before."""
+    seen = []
+
+    def solve(z0, p, bounds, options, fingers=None):
+        seen.append((p, bounds))
+        return (OptimizeResult(x=np.asarray(z0, float), status=0, nfev=1, nit=0, fun=0.0), dict(pen=0.0, snug=0.0),
+                dict(elbow=p.elbow, knuckle=0.19))
+    monkeypatch.setattr(armrow, '_solve', solve)
+    st, a, b = arm_stroke, 12, 13
+    za = np.r_[armik_cache['x'][a, :7], armik_cache['handle_x'][a]]
+    fingers = armik_cache['grip']
+    miss = abs(armrow._implied(st.thorax[a], za[-1], st.thorax[b], st.handle_y)[1] - st.handle_y)
+    z, r, t, info, p, n, band = armrow.carry(st, a, b, za, fingers)
+    assert not band
+    assert armrow.STEP == 0.005 and n == len(seen) == max(1, int(np.ceil(miss / armrow.STEP))) and n > 1
+    turn = [np.arctan2(q.T_thorax[1, 0], q.T_thorax[0, 0]) for q, _ in seen]
+    ta, tb = (np.arctan2(T[1, 0], T[0, 0]) for T in (st.thorax[a], st.thorax[b]))
+    assert turn[:-1] == pytest.approx([ta + (s + 1) / n * (tb - ta) for s in range(n - 1)], abs=1e-12)
+    assert [q.elbow for q, _ in seen[:-1]] == pytest.approx(
+        [st.elbow[a] + (s + 1) / n * (st.elbow[b] - st.elbow[a]) for s in range(n - 1)], abs=1e-12)
+    last, bounds = seen[-1]
+    assert np.array_equal(last.T_thorax, st.thorax[b]) and last.elbow == st.elbow[b] and last.arm is st.arms[b]
+    assert np.array_equal(last.ref, np.r_[za[:7], fingers]) and bounds[-1] == armrow.handle_bounds(st, b)
+
+
+def test_the_elbow_band_is_used_only_where_the_handle_ends_on_its_bound_with_a_level_missed(monkeypatch):
+    """Errata row 17: the per-sample solve run again with the elbow term flat inside one SD, from the same start,
+    only when it ended with the handle on its trunk bound and a level missed; never on its own."""
+    st = SimpleNamespace(thorax=np.repeat(np.eye(4)[None], 49, 0), handle_y=0.75, arms=[None] * 49, front=np.zeros(49),
+                         hip_x=np.zeros(49), handle_r=0.016, grip_z=0.19, knuckle_max=0.2075, elbow=np.full(49, 120.0),
+                         elbow_sd=np.full(49, 24.0))
+    lo = armrow.handle_bounds(st, 19)[0]
+    calls = []
+
+    def solve(z0, p, bounds, options, fingers=None):
+        calls.append((z0.copy(), p))
+        on, missed = plan[len(calls) - 1]
+        x = np.r_[np.full(7, len(calls)), lo + (0.0 if on else 0.01)]
+        return (OptimizeResult(x=x, status=0, nfev=1, nit=1, fun=0.0), dict(pen=0.2 if missed else 0.0, snug=0.0),
+                dict(elbow=p.elbow, knuckle=0.19))
+    monkeypatch.setattr(armrow, '_solve', solve)
+    for plan, used in (([(True, True), (False, False)], True), ([(True, False)], False), ([(False, True)], False)):
+        calls.clear()
+        z, r, t, info, p, n, band = armrow.carry(st, 18, 19, np.r_[np.zeros(7), lo], np.zeros(14))
+        assert n == 1 and band is used and len(calls) == (2 if used else 1)
+        assert [c.band for _, c in calls] == ([0.0, 24.0] if used else [0.0]) and p.band == (24.0 if used else 0.0)
+        assert z[0] == len(calls)                                   # the result kept is the last solve's
+        if used:
+            assert np.array_equal(calls[0][0], calls[1][0])         # both from the same start
+    assert armrow.ON_BOUND == 1e-6 and armrow.IK_ELBOW_SD == 1.0
+
+
+@pytest.mark.stl
+def test_the_elbow_term_is_flat_inside_its_band_and_as_written_without_one(arm_stroke, x_squat):
+    p = armrow.problem(arm_stroke, 0, x_squat)
+    t, info = armrow.terms(x_squat, 0.2, p)
+    e = info['elbow'] - p.elbow
+    assert p.band == 0.0 and t['elbow'] == 2e2 * np.radians(e) ** 2
+    inside = armrow.terms(x_squat, 0.2, dataclasses.replace(p, band=abs(e) + 1.0))[0]
+    assert inside['elbow'] == 0.0
+    beyond = armrow.terms(x_squat, 0.2, dataclasses.replace(p, band=abs(e) - 1.0))[0]
+    assert beyond['elbow'] == pytest.approx(2e2 * np.radians(1.0) ** 2, rel=1e-9)
+    assert {k: v for k, v in inside.items() if k != 'elbow'} == {k: v for k, v in t.items() if k != 'elbow'}
+
+
+# ---------------------------------------------------------------- converged
+
+def test_converged_means_status_penetration_snug_elbow_and_knuckle():
+    ok = dict(status=0, pen=th.IK_PEN_OK, snug=th.IK_SNUG_OK, elbow=100.0, target=124.0, knuckle=0.19)
+    assert armrow.converged(ok, 24.0, 0.2075)
+    for change in (dict(status=1), dict(status=2), dict(pen=th.IK_PEN_OK + 1e-6), dict(snug=th.IK_SNUG_OK + 1e-6),
+                   dict(elbow=99.9), dict(knuckle=0.208), dict(knuckle=-0.208)):
+        assert not armrow.converged({**ok, **change}, 24.0, 0.2075), change
+    assert (th.IK_PEN_OK, th.IK_ELBOW_SD) == (0.01, 1.0)
+
+
+@pytest.mark.stl
+def test_the_snug_level_is_the_squats_own_hand_on_its_bar(ctx, x_squat, need_stl):
+    """Errata row 16's default: /squat's own hand on its bar, through the same expression (core.arm.cost3)."""
+    need_stl(STL_BUILD)
+    _, parts, _ = ctx.arm.cost3(x_squat, True)
+    assert th.IK_SNUG_OK == 0.0453 == round(parts['snug'], 4)
+
+
+@pytest.mark.stl
+def test_the_bound_keeps_the_handle_out_of_the_body(arm_stroke, armik_cache):
+    """The finish, started from the committed solution, with a body whose front stands 30 mm ahead of where the
+    handle was solved: the solve cannot return a handle inside it, converged or not."""
+    k = stroke.DRIVE
+    x, hx = armik_cache['x'][k], armik_cache['handle_x'][k]
+    front = hx + 0.030
+    lo = armrow.lower_bound(front, arm_stroke.handle_r)
+    p = armrow.problem(arm_stroke, k, x)
+    r, t, info = armrow._solve(np.r_[x[:7], hx], p, [(None, None)] * 7 + [(lo, hx + 1.0)], dict(maxfun=400, maxiter=40),
+                               x[7:])
+    assert r.x[-1] >= lo
+    assert armrow.clearance(r.x[-1], arm_stroke.handle_r, front) >= armrow.CLEARANCE - 1e-12
+    assert armrow.clearance(hx, arm_stroke.handle_r, front) < 0            # where it was is now inside the body
+
+
+# ---------------------------------------------------------------- the readouts
+
+def _humerus_along(arm, direction):
+    """Arm transforms with the humerus's long axis (shoulder centre to elbow centre) turned onto ``direction``
+    (thorax rest space) about the shoulder centre."""
+    from core.geom import rot_about
+    C = arm.transforms(np.zeros(arm.NV))
+    gh, ec, _, _ = arm.hframe(C['hum'] @ arm.Tcur[0])
+    d = (ec - gh) / np.linalg.norm(ec - gh)
+    axis = np.cross(d, direction)
+    angle = np.arctan2(np.linalg.norm(axis), d @ direction)
+    C['hum'] = rot_about(axis, angle, gh) @ C['hum']
+    assert Rot.from_matrix(C['hum'][:3, :3]).magnitude() < np.pi
+    return C
+
+
+@pytest.mark.stl
+def test_the_shoulder_readout_is_zero_along_the_trunk_and_positive_forward(arm_stroke):
+    arm = arm_stroke.arms[0]
+    fwd, up = arm.TF[:, 0], arm.TF[:, 1]
+    assert abs(fwd[2]) < 1e-12 and abs(up[2]) < 1e-12                       # the thorax frame is sagittal
+    assert armrow.shoulder(arm, _humerus_along(arm, -up)) == pytest.approx(0.0, abs=1e-9)
+    assert armrow.shoulder(arm, _humerus_along(arm, fwd)) == pytest.approx(90.0, abs=1e-9)
+    a = np.radians(30)
+    assert armrow.shoulder(arm, _humerus_along(arm, np.sin(a) * fwd - np.cos(a) * up)) == pytest.approx(30.0, abs=1e-9)
+    assert armrow.shoulder(arm, _humerus_along(arm, -np.sin(a) * fwd - np.cos(a) * up)) == pytest.approx(-30.0, abs=1e-9)
+
+
+@pytest.mark.stl
+def test_the_elbow_readout_is_the_arms_own_flexion_angle(arm_stroke, x_squat):
+    arm = arm_stroke.arms[0]
+    C = arm.transforms(x_squat)
+    assert armrow.elbow(arm, C) == arm.elbow_flex(C)
+    # the angle between the upper arm and the forearm: turning the elbow's hinge by 20 degrees moves it by about that
+    x = x_squat.copy()
+    x[3] += np.radians(20)
+    moved = armrow.elbow(arm, arm.transforms(x)) - armrow.elbow(arm, C)
+    assert abs(abs(moved) - 20) < 1.5
+
+
+# ---------------------------------------------------------------- the committed solve
+
+def test_the_committed_solve_converged_at_every_sample(armik_cache, stroke_cache):
+    z, s = armik_cache, stroke_cache
+    value = dict(zip(erg.ERG, s['erg']))
+    assert z['x'].shape == (49, 21) and z['handle_x'].shape == (49,) and z['grip'].shape == (14,)
+    assert (z['status'] == 0).all() and (z['nfev'] < armrow.SAMPLE_OPTIONS['maxfun']).all()
+    assert (z['nit'] < armrow.SAMPLE_OPTIONS['maxiter']).all()
+    t = dict(zip(armrow.TERMS, z['terms'].T))
+    info = dict(zip(armrow.INFO, z['info'].T))
+    assert t['pen'].max() <= th.IK_PEN_OK and t['snug'].max() <= th.IK_SNUG_OK
+    elbow = s['targets'][:, stroke.TARGETS.index('elbow')]
+    assert (np.abs(info['elbow'] - elbow) <= th.IK_ELBOW_SD * s['elbow_sd']).all()
+    assert (np.abs(info['knuckle']) <= value['handle_len'] / 2 - armrow.KNUCKLE_INSET).all()
+    lo, hi = armrow.AXIAL
+    assert (info['axial'] >= lo).all() and (info['axial'] <= hi).all()
+    # the handle is in front of the trunk at every sample, by the bound's 5 mm at least
+    clear = armrow.clearance(z['handle_x'], value['handle_r'], z['front'])
+    assert clear.min() >= armrow.CLEARANCE - 1e-12
+    # the grip is one grip, the girdle is the stroke's schedule, and the cycle closes
+    assert (z['x'][:, 7:] == z['grip']).all() and np.array_equal(z['girdle'], s['girdle'])
+    for key in ('x', 'handle_x', 'terms', 'info', 'nfev', 'nit', 'status', 'steps', 'elbow_band', 'front', 'C'):
+        assert np.array_equal(z[key][48], z[key][0]), key
+    # errata row 17's band: never at the catch, and where used the elbow is inside its one SD (checked above)
+    assert z['elbow_band'].dtype == bool and not z['elbow_band'][0]
+    assert z['lap_change'][-1] < armrow.LAP_RAD and 1 <= len(z['lap_change']) <= armrow.MAX_LAPS
+    # in the closing lap every sample, the catch too, was carried in steps; the grip taken met every level
+    assert (z['steps'][:48] >= 1).all()
+    g = int(z['grip_start'])
+    runs = z['grip_runs']
+    assert 1 <= g <= 5 and runs.shape == (5, 6) and runs[g - 1, 0] == 0
+    assert runs[g - 1, 4] <= th.IK_PEN_OK and runs[g - 1, 5] <= th.IK_SNUG_OK
+    # the grip stage's pose starts the chain and gives the fingers; the catch kept is the closing lap's (§2.8)
+    assert z['grip_x'].shape == (22,) and np.array_equal(z['grip_x'][7:21], z['grip'])
+
+
+def test_the_cached_trunk_front_is_the_posed_trunks(armik_cache, stroke_cache, shipped):
+    """No STL: the front is read from the shipped squat's own vertices at the stroke's frames."""
+    value = dict(zip(erg.ERG, stroke_cache['erg']))
+    tr = armrow.trunk(shipped)
+    assert len(tr.lb) > 500 and len(tr.thorax) > 5000
+    for k in (0, 10, stroke.DRIVE, 34):
+        P = armrow.trunk_points(tr, armik.frames_at(stroke_cache, k))
+        assert armrow.body_front(P, value['handle_y']) == pytest.approx(armik_cache['front'][k], abs=1e-12)
+
+
+@pytest.mark.stl
+def test_the_cached_transforms_are_the_arms_at_the_cached_angles(armik_cache, arm_stroke, ctx):
+    z = armik_cache
+    C = armik.transforms(arm_stroke, ctx.skin.gk, z['x'])
+    assert C.shape == (49, 21, 4, 4) and np.abs(C - z['C']).max() < 1e-12
+    assert np.array_equal(z['C'][:, 0], np.repeat(np.eye(4)[None], 49, 0))          # the thorax group does not move
+    hand = ctx.skin.gk.index('hand')
+    rel = np.einsum('kij,kgjl->kgil', np.linalg.inv(z['C'][:, hand]), z['C'][:, hand + 1:])
+    assert np.abs(rel - rel[0]).max() < 1e-12                                       # the fingers ride the hand, frozen
+    for k in (0, stroke.DRIVE):
+        t, info = armrow.terms(z['x'][k], z['handle_x'][k], armrow.problem(arm_stroke, k, z['x'][k]))
+        assert info['elbow'] == pytest.approx(z['info'][k, 0], abs=1e-9)
+        assert t['pen'] == pytest.approx(z['terms'][k, 0], abs=1e-12)

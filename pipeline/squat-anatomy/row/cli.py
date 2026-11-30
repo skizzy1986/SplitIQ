@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from row.fetch import RowDataError
+from row.model.armrow import IkNotConverged
 from row.model.engstrom import EngstromDataError
 from row.model.gate import GateError
 from row.model.pathfit import PlacementError
@@ -143,6 +144,6 @@ def main(argv=None):
     except (PlacementError, GateError, StrokeRefused) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_REFUSED
-    except PoseSolveError as e:
+    except (PoseSolveError, IkNotConverged) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_SOLVE

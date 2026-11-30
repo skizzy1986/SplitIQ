@@ -10,6 +10,9 @@ is the record's label for how much of the source was read.
 A source enters when a number or a label cites it. Two entries are this project's own documents, not outside
 sources: ``gate1`` for the bands and tolerances the Gate 1 plan set, and ``spike754`` for erg dimensions the #754
 spike estimated because no published figure was found.
+
+Entries added after the record (the arm solve's shoulder rotation, spec-759 errata row 14) quote the source
+itself, read in full by this project; each says so in its locator.
 """
 
 READ = ('FULL TEXT', 'FULL PAGE', 'data', 'ABSTRACT')
@@ -185,6 +188,35 @@ REFS = {
         quotes=(
             ('axle height', 'axle centre 11.5 in (29.2 cm) above monorail top on Models B/C (C2 forum 2017, MEASURED '
                             'third party)'),
+        )),
+    'mccully2005': dict(
+        citation='McCully, Kumar, Lazarus & Karduna (2005), Internal and external rotation of the shoulder: effects '
+                 'of plane, end-range determination, and scapular motion, J Shoulder Elbow Surg 14: 602–610',
+        locator='pages.uoregon.edu/biomech/obl/articles/2005_mccully_jses.pdf (the authors\' laboratory), read in '
+                'full by this project on 2026-11-30, not from the #753 record',
+        read='FULL TEXT',
+        quotes=(
+            ('the study', 'Sixteen subjects participated in this study (age range, 20-32 years). All indicated that '
+                          'they had no history of cervical or shoulder pain or pathology'),
+            ('the subjects', 'The subjects comprised 8 women and 8 men, with a mean age of 23 ± 3 years, a mean height '
+                             'of 171 ± 10 cm, and a mean mass of 68 ± 10 kg. The dominant shoulder of each subject was '
+                             'tested.'),
+            ('positions', 'Subjects were asked to perform both active and passive shoulder rotation in 4 conditions: '
+                          '90° of humeral elevation in the coronal, scapular, and sagittal planes and with the arm at '
+                          'the side.'),
+            ('the angles', 'Humeral rotations were represented by use of a standard Euler angle sequence, where the '
+                           'first rotation defined the plane of elevation, the second rotation defined the amount of '
+                           'elevation, and the last rotation represented the amount of internal and external '
+                           'rotation.'),
+            ('the zero', 'the zero point (0°) of neutral rotation was defined as the point when the subject’s forearm '
+                         'was essentially parallel to the floor.'),
+            ('the arm at the side', 'Because of physical contact between the forearm and abdomen, only external '
+                                    'rotation was assessed with the arm at the side.'),
+            ('Table I', 'Humerothoracic motion by plane, rotation, and muscle activity'),
+            ('Table I, columns', 'Arm at side (°) Coronal (°) Scapular (°) Sagittal (°)'),
+            ('Table I, active', 'ER 67 ± 17 107 ± 19 103 ± 14 113 ± 11 IR N/A –73 ± 18 –65 ± 11 –41 ± 14'),
+            ('Table I, passive', 'ER 72 ± 17 118 ± 21 117 ± 15 120 ± 12 IR N/A –90 ± 22 –75 ± 20 –49 ± 19'),
+            ('Table I, note', 'Data are presented as mean ± SD.'),
         )),
     'gate1': dict(
         citation='SplitIQ #753, the Gate 1 packet of 2026-11-24, section 3, "Acceptance numbers": the bands and '

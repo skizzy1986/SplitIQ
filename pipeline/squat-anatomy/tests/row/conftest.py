@@ -48,14 +48,24 @@ def committed_model(paths, shipped):
     return pathmodel.load(rowpaths.caches(paths) / 'pathmodel.json', shipped.cv)
 
 
-@pytest.fixture(scope='session')
-def stroke_cache(paths):
-    """The committed stroke (pipeline/row/stroke.npz) as a dict of arrays, in the file's order."""
+def _cache(paths, name):
     import numpy as np
 
     from row import paths as rowpaths
-    with np.load(rowpaths.caches(paths) / 'stroke.npz') as z:
+    with np.load(rowpaths.caches(paths) / name) as z:
         return {k: z[k] for k in z.files}
+
+
+@pytest.fixture(scope='session')
+def stroke_cache(paths):
+    """The committed stroke (pipeline/row/stroke.npz) as a dict of arrays, in the file's order."""
+    return _cache(paths, 'stroke.npz')
+
+
+@pytest.fixture(scope='session')
+def armik_cache(paths):
+    """The committed arm solve (pipeline/row/armik.npz) as a dict of arrays, in the file's order."""
+    return _cache(paths, 'armik.npz')
 
 
 @pytest.fixture(scope='session')

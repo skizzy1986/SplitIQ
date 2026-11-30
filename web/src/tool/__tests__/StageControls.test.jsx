@@ -3,10 +3,12 @@ import { join } from 'node:path';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import StageControls from '../components/StageControls.jsx';
-import { LAYERS_UNAVAILABLE } from '../components/ViewOptions.jsx';
-import { useAnatomyViewState } from '../../tool/hooks/useAnatomyViewState.js';
-import { REP_TIMELINE } from '../../tool/timeline/rep.js';
+import { useAnatomyViewState } from '../hooks/useAnatomyViewState.js';
+import { REP_TIMELINE } from '../timeline/rep.js';
 import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
+
+// Moved to the movement's copy in 5d (D10); same strings.
+const LAYERS_UNAVAILABLE = SQUAT_MOVEMENT.copy.layersUnavailable;
 
 const REP = JSON.parse(
   readFileSync(
@@ -31,6 +33,7 @@ function Harness({ wide = false, sceneBlocked = false, ...rest }) {
   );
   return (
     <StageControls
+      movement={SQUAT_MOVEMENT}
       view={view}
       camera={camera()}
       cameraDisabled={false}
@@ -231,10 +234,10 @@ describe('StageControls on a phone (criterion 19)', () => {
       'TimeControls.jsx',
       'CameraControls.jsx',
       'ViewOptions.jsx',
-      'SquatStage.jsx',
+      'ToolStage.jsx',
     ]) {
       const src = readFileSync(
-        join(process.cwd(), 'src/squat/components', f),
+        join(process.cwd(), 'src/tool/components', f),
         'utf8'
       );
       expect(src, f).not.toMatch(/onMouse(Enter|Over|Leave)|:hover/);

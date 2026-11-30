@@ -2,9 +2,6 @@ import { THEME } from '../../constants/theme.js';
 import { RADIUS, SPACE } from '../../constants/tokens.js';
 import { microLabel, secondaryButton, srOnly } from './ui.js';
 
-export const CAMERA_WAITING =
-  'Camera controls work once the 3D model is drawn.';
-
 const STEP = (15 * Math.PI) / 180;
 const ZOOM_IN = 1 / 1.15;
 const ZOOM_OUT = 1.15;
@@ -39,6 +36,7 @@ export function cameraKey(key) {
 }
 
 export default function CameraControls({
+  movement,
   camera,
   disabled = false,
   compact = false,
@@ -55,10 +53,10 @@ export default function CameraControls({
     ? { ...button, opacity: 0.5, cursor: 'not-allowed' }
     : button;
   const presets = [
-    ['front', 'Front', 'Front (anterior) view'],
-    ['back', 'Back', 'Back (posterior) view'],
-    ['left', 'Left', 'Left side (lateral) view'],
-    ['right', 'Right', 'Right side (lateral) view'],
+    ['front', movement.copy.viewFront, movement.copy.viewFrontLabel],
+    ['back', movement.copy.viewBack, movement.copy.viewBackLabel],
+    ['left', movement.copy.viewLeft, movement.copy.viewLeftLabel],
+    ['right', movement.copy.viewRight, movement.copy.viewRightLabel],
   ];
   return (
     <div
@@ -91,17 +89,17 @@ export default function CameraControls({
         }
       >
         <h3 id="camera-title" style={{ ...microLabel, margin: 0 }}>
-          Camera controls
+          {movement.copy.cameraTitle}
         </h3>
         <span
           id="camera-keys"
           style={{ fontSize: 12, lineHeight: 1.5, color: THEME.textSubtle }}
         >
-          Arrows rotate · + / − zoom
+          {movement.copy.cameraHint}
         </span>
         {disabled && (
           <span id="camera-waiting" style={srOnly}>
-            {CAMERA_WAITING}
+            {movement.copy.cameraWaiting}
           </span>
         )}
       </div>
@@ -130,11 +128,11 @@ export default function CameraControls({
           onClick={() => camera.reset()}
           style={{ ...style, gridColumn: 'span 2' }}
         >
-          Reset
+          {movement.copy.cameraReset}
         </button>
         <button
           type="button"
-          aria-label="Zoom out"
+          aria-label={movement.copy.zoomOut}
           disabled={disabled}
           onClick={() => camera.zoom(ZOOM_OUT)}
           style={style}
@@ -143,7 +141,7 @@ export default function CameraControls({
         </button>
         <button
           type="button"
-          aria-label="Zoom in"
+          aria-label={movement.copy.zoomIn}
           disabled={disabled}
           onClick={() => camera.zoom(ZOOM_IN)}
           style={style}

@@ -1,16 +1,7 @@
 import { useRef } from 'react';
 import { THEME } from '../../constants/theme.js';
 import { RADIUS, SPACE } from '../../constants/tokens.js';
-import {
-  SHARE_BUTTON,
-  SHARE_BUTTON_LABEL,
-  SHARE_CLOSE,
-  SHARE_FIELD_LABEL,
-  SHARE_TITLE,
-  SHARE_WAITING,
-  SQUAT_SHARE,
-} from '../constants/share.js';
-import { useShareLink } from '../../tool/hooks/useShareLink.js';
+import { useShareLink } from '../hooks/useShareLink.js';
 import { footerButton } from './StageControls.jsx';
 import { secondaryButton, srOnly } from './ui.js';
 
@@ -33,14 +24,14 @@ const status = {
  * The status line is one node, mounted from the first paint on both layouts,
  * so what is shown and what is announced cannot drift apart.
  */
-export default function ShareLink({ getLink, ready, wide }) {
+export default function ShareLink({ movement, getLink, ready, wide }) {
   const fieldRef = useRef(null);
   const buttonRef = useRef(null);
   const { message, fieldOpen, link, copy, closeField } = useShareLink({
     getLink,
     fieldRef,
     buttonRef,
-    share: SQUAT_SHARE,
+    share: movement.share,
   });
 
   const onKeyDown = (e) => {
@@ -55,7 +46,7 @@ export default function ShareLink({ getLink, ready, wide }) {
       type="button"
       onClick={copy}
       disabled={!ready}
-      aria-label={SHARE_BUTTON_LABEL}
+      aria-label={movement.share.buttonLabel}
       aria-describedby={ready ? undefined : 'share-waiting'}
       style={{
         ...(wide ? footerButton : { ...secondaryButton, flexShrink: 0 }),
@@ -63,7 +54,7 @@ export default function ShareLink({ getLink, ready, wide }) {
         ...(ready ? {} : { opacity: 0.5, cursor: 'not-allowed' }),
       }}
     >
-      {SHARE_BUTTON}
+      {movement.share.button}
     </button>
   );
   const statusLine = (
@@ -83,7 +74,7 @@ export default function ShareLink({ getLink, ready, wide }) {
         ref={fieldRef}
         type="text"
         readOnly
-        aria-label={SHARE_FIELD_LABEL}
+        aria-label={movement.share.fieldLabel}
         value={link ?? ''}
         style={{
           flex: 1,
@@ -108,18 +99,18 @@ export default function ShareLink({ getLink, ready, wide }) {
           padding: `${SPACE.sm}px ${SPACE.md}px`,
         }}
       >
-        {SHARE_CLOSE}
+        {movement.share.close}
       </button>
     </div>
   );
   const head = (
     <>
       <h3 id="share-title" style={srOnly}>
-        {SHARE_TITLE}
+        {movement.share.title}
       </h3>
       {!ready && (
         <span id="share-waiting" style={srOnly}>
-          {SHARE_WAITING}
+          {movement.share.waiting}
         </span>
       )}
     </>

@@ -2,18 +2,12 @@ import { THEME } from '../../constants/theme.js';
 import { SPACE } from '../../constants/tokens.js';
 import { microLabel, srOnly } from './ui.js';
 
-export const LAYERS_WAITING = 'Layer switches work once the 3D model is drawn.';
-export const LAYERS_UNAVAILABLE =
-  'Layer switches need the 3D model, which is not showing here.';
-
-// Body (the clothed figure) is a layer the scene already has, empty until a
-// mesh exists for it, so it is not offered yet.
-const LAYERS = [
-  ['muscles', 'Muscles'],
-  ['skeleton', 'Skeleton'],
-];
+// The layer switches are the config's list (movement.layers.available). Body
+// (the clothed figure) is a layer the scene already has, empty until a mesh
+// exists for it, so no config offers it yet.
 
 export default function ViewOptions({
+  movement,
   layers,
   onLayer,
   heatmap = false,
@@ -23,12 +17,12 @@ export default function ViewOptions({
   unavailable = false,
   compact = false,
 }) {
-  // Not appended to LAYERS: that constant is the scene's meshes, and the
+  // Not appended to the config's layers: they are the scene's meshes, and the
   // heatmap is a colouring mode over whichever of them are showing.
   const switches = [
-    ...LAYERS.map(([id, label]) => [
+    ...movement.layers.available.map((id) => [
       id,
-      label,
+      movement.copy.layerNames[id],
       !!layers[id],
       onLayer,
       disabled,
@@ -37,7 +31,7 @@ export default function ViewOptions({
     // only the rep data, so it works where the model cannot be drawn.
     [
       'heatmap',
-      'Activation heatmap',
+      movement.copy.heatmapSwitch,
       heatmap,
       (_id, on) => onHeatmap?.(on),
       heatmapDisabled,
@@ -64,11 +58,13 @@ export default function ViewOptions({
             : { ...microLabel, padding: 0, marginBottom: SPACE.xs }
         }
       >
-        Show
+        {movement.copy.show}
       </legend>
       {disabled && (
         <span id="layers-waiting" style={srOnly}>
-          {unavailable ? LAYERS_UNAVAILABLE : LAYERS_WAITING}
+          {unavailable
+            ? movement.copy.layersUnavailable
+            : movement.copy.layersWaiting}
         </span>
       )}
       {switches.map(([id, label, on, onChange, off]) => (

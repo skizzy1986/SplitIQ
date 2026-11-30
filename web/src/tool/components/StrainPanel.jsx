@@ -1,18 +1,11 @@
 import { THEME } from '../../constants/theme.js';
 import { RADIUS, SPACE } from '../../constants/tokens.js';
-import { REGION_NAMES } from '../constants/muscleRegions.js';
-import {
-  ACT_NOTE,
-  HEAT_OTHERS,
-  HEAT_TENDONS,
-  STRAIN_TITLE,
-} from '../constants/activationBands.js';
 import HeatmapLegend from './HeatmapLegend.jsx';
 import { microLabel, srOnly } from './ui.js';
 
 /** "Knee extensors: Vastus medialis (High)" — the band in words, never colour alone. */
-export const strainLine = (r) =>
-  `${REGION_NAMES[r.region]}: ${r.name} (${r.band.name})`;
+export const strainLine = (r, movement) =>
+  `${movement.muscles.regionNames[r.region]}: ${r.name} (${r.band.name})`;
 
 /**
  * The regions working hardest at the frame on screen, with the heatmap's key
@@ -23,6 +16,7 @@ export const strainLine = (r) =>
  * caller positions.
  */
 export default function StrainPanel({
+  movement,
   items,
   phase,
   announce = '',
@@ -53,7 +47,7 @@ export default function StrainPanel({
       }}
     >
       <Heading id="strain-title" style={{ ...microLabel, margin: 0 }}>
-        {STRAIN_TITLE}
+        {movement.copy.strainTitle}
         {phase ? ` · ${phase}` : ''}
       </Heading>
       <ol
@@ -67,14 +61,14 @@ export default function StrainPanel({
       >
         {items.map((r) => (
           <li key={r.region}>
-            <strong>{REGION_NAMES[r.region]}</strong>
+            <strong>{movement.muscles.regionNames[r.region]}</strong>
             {`: ${r.name} (${r.band.name})`}
           </li>
         ))}
       </ol>
       {/* The key explains the model's colours: with no model drawn there
           are none to explain, and the rail has no room for it. */}
-      {!inline && <HeatmapLegend compact />}
+      {!inline && <HeatmapLegend movement={movement} compact />}
       <p
         style={{
           margin: `${SPACE.xs}px 0 0`,
@@ -83,9 +77,9 @@ export default function StrainPanel({
           color: THEME.textSubtle,
         }}
       >
-        <span>{ACT_NOTE}</span>
+        <span>{movement.activation.note}</span>
         {/* Beside the key, which explains the colours; inline there are none. */}
-        {!inline && ` ${HEAT_TENDONS} ${HEAT_OTHERS}`}
+        {!inline && ` ${movement.copy.heatTendons} ${movement.copy.heatOthers}`}
       </p>
       {/* Polite, and fed by useStrainAnnouncement: never once per frame. */}
       <p role="status" aria-live="polite" style={srOnly}>

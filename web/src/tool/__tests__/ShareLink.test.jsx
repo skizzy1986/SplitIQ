@@ -8,7 +8,8 @@ import {
   SHARE_COPIED_MS,
   SHARE_UNAVAILABLE,
   SHARE_WAITING,
-} from '../constants/share.js';
+} from '../../squat/constants/share.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 vi.mock('../../utils/sentry.js', () => ({ captureError: vi.fn() }));
 
@@ -28,7 +29,12 @@ const refuse = (name) =>
 function setup({ wide = false, ready = true, getLink = () => LINK } = {}) {
   const user = userEvent.setup();
   const utils = render(
-    <ShareLink getLink={getLink} ready={ready} wide={wide} />
+    <ShareLink
+      movement={SQUAT_MOVEMENT}
+      getLink={getLink}
+      ready={ready}
+      wide={wide}
+    />
   );
   return { user, ...utils };
 }
@@ -43,7 +49,14 @@ describe('Copy link (criterion 1)', () => {
     expect(button()).toHaveAccessibleDescription(SHARE_WAITING);
     // The visible label is inside the accessible name (WCAG 2.5.3).
     expect(button()).toHaveTextContent('Copy link');
-    rerender(<ShareLink getLink={() => LINK} ready wide={false} />);
+    rerender(
+      <ShareLink
+        movement={SQUAT_MOVEMENT}
+        getLink={() => LINK}
+        ready
+        wide={false}
+      />
+    );
     expect(button()).toBeEnabled();
     expect(button()).not.toHaveAccessibleDescription();
     expect(button().style.minHeight).toBe('44px');
@@ -92,7 +105,14 @@ describe('copying (criteria 2, 3, 4)', () => {
   it('clears "Link copied." after about four seconds', async () => {
     vi.useFakeTimers();
     try {
-      render(<ShareLink getLink={() => LINK} ready wide={false} />);
+      render(
+        <ShareLink
+          movement={SQUAT_MOVEMENT}
+          getLink={() => LINK}
+          ready
+          wide={false}
+        />
+      );
       vi.spyOn(window.navigator, 'clipboard', 'get').mockReturnValue({
         writeText: () => Promise.resolve(),
       });
@@ -111,7 +131,14 @@ describe('copying (criteria 2, 3, 4)', () => {
   it('keeps a refusal message up while the field is open, past four seconds', async () => {
     vi.useFakeTimers();
     try {
-      render(<ShareLink getLink={() => LINK} ready wide={false} />);
+      render(
+        <ShareLink
+          movement={SQUAT_MOVEMENT}
+          getLink={() => LINK}
+          ready
+          wide={false}
+        />
+      );
       vi.spyOn(window.navigator, 'clipboard', 'get').mockReturnValue({
         writeText: () =>
           Promise.reject(new window.DOMException('no', 'NotAllowedError')),
@@ -348,7 +375,9 @@ describe('placement (Gate 2, G2-1)', () => {
   it('desktop: a status line on its own does not take pointer hits', async () => {
     vi.useFakeTimers();
     try {
-      render(<ShareLink getLink={() => LINK} ready wide />);
+      render(
+        <ShareLink movement={SQUAT_MOVEMENT} getLink={() => LINK} ready wide />
+      );
       vi.spyOn(window.navigator, 'clipboard', 'get').mockReturnValue({
         writeText: () => Promise.resolve(),
       });

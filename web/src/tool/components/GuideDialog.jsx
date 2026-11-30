@@ -3,7 +3,6 @@ import { THEME } from '../../constants/theme.js';
 import { FONT } from '../../constants/type.js';
 import { LAYER, RADIUS, SPACE } from '../../constants/tokens.js';
 import { alpha } from '../../utils/themeCss.js';
-import { GUIDE_PANES } from '../constants/guide.js';
 import {
   MeasuredPane,
   MethodPane,
@@ -29,6 +28,7 @@ const PANE_BODY = {
 // panes follow the WAI-ARIA tabs pattern with automatic activation — arrows
 // move and select, Home/End jump to the ends.
 export default function GuideDialog({
+  movement,
   open,
   pane,
   onPaneChange,
@@ -71,7 +71,7 @@ export default function GuideDialog({
 
   if (!open) return null;
 
-  const ids = GUIDE_PANES.map((p) => p.id);
+  const ids = movement.guide.panes.map((p) => p.id);
   const active = ids.includes(pane) ? pane : ids[0];
 
   const select = (id) => {
@@ -180,15 +180,15 @@ export default function GuideDialog({
               letterSpacing: -0.25,
             }}
           >
-            Coaching guide
+            {movement.copy.guideTitle}
           </h2>
           <button type="button" onClick={onClose} style={secondaryButton}>
-            Close
+            {movement.copy.guideClose}
           </button>
         </header>
         <div
           role="tablist"
-          aria-label="Guide sections"
+          aria-label={movement.copy.guideSections}
           style={{
             display: 'flex',
             gap: SPACE.xs,
@@ -199,7 +199,7 @@ export default function GuideDialog({
             flexShrink: 0,
           }}
         >
-          {GUIDE_PANES.map((p) => {
+          {movement.guide.panes.map((p) => {
             const on = p.id === active;
             return (
               <button
@@ -246,7 +246,7 @@ export default function GuideDialog({
             paddingBottom: `calc(${wide ? SPACE.xl : SPACE.lg}px + env(safe-area-inset-bottom, 0px))`,
           }}
         >
-          <Body kv={kv} metrics={metrics} wide={wide} />
+          <Body movement={movement} kv={kv} metrics={metrics} wide={wide} />
         </div>
       </div>
     </div>

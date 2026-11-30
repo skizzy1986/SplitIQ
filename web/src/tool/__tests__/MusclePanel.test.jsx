@@ -12,12 +12,9 @@ import {
   ACT_NONE,
   ACT_NOTE,
   HEAT_LEGEND,
-} from '../constants/activationBands.js';
-import {
-  buildMuscleIndex,
-  filterMuscles,
-} from '../../tool/utils/muscleIndex.js';
-import { bandOf, peakBandOf } from '../../tool/utils/activation.js';
+} from '../../squat/constants/activationBands.js';
+import { buildMuscleIndex, filterMuscles } from '../utils/muscleIndex.js';
+import { bandOf, peakBandOf } from '../utils/activation.js';
 import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 const manifest = JSON.parse(
@@ -34,6 +31,7 @@ function List(props = {}) {
   const { regions, matches } = filterMuscles(index, query);
   return (
     <MuscleList
+      movement={SQUAT_MOVEMENT}
       regions={regions}
       total={index.all.length}
       matches={matches}
@@ -227,6 +225,7 @@ describe('MuscleCard', () => {
   const card = (props = {}) =>
     render(
       <MuscleCard
+        movement={SQUAT_MOVEMENT}
         muscle={props.muscle === undefined ? entry : props.muscle}
         band={props.band === undefined ? ACT_BANDS[0] : props.band}
         peakBand={
@@ -286,6 +285,7 @@ describe('MuscleCard', () => {
 
   const cardWith = (muscle) => (
     <MuscleCard
+      movement={SQUAT_MOVEMENT}
       muscle={muscle}
       band={muscle ? ACT_BANDS[0] : null}
       peakBand={
@@ -360,7 +360,7 @@ describe('MuscleCard', () => {
 
 describe('HeatmapLegend', () => {
   it('has one swatch per band with its name BESIDE it, plus the caveat', () => {
-    render(<HeatmapLegend />);
+    render(<HeatmapLegend movement={SQUAT_MOVEMENT} />);
     for (const b of ACT_BANDS) {
       const swatch = screen.getByTestId(`heat-swatch-${b.id}`);
       expect(swatch).toHaveAttribute('aria-hidden', 'true');
@@ -373,7 +373,7 @@ describe('HeatmapLegend', () => {
   });
 
   it('draws each band as the ramp segment the model paints for it', () => {
-    render(<HeatmapLegend />);
+    render(<HeatmapLegend movement={SQUAT_MOVEMENT} />);
     const bg = ACT_BANDS.map(
       (b) => screen.getByTestId(`heat-swatch-${b.id}`).style.background
     );
@@ -400,6 +400,7 @@ describe('ViewOptions heatmap switch', () => {
   const opts = (props = {}) =>
     render(
       <ViewOptions
+        movement={SQUAT_MOVEMENT}
         layers={{ muscles: true, skeleton: true }}
         onLayer={props.onLayer ?? (() => {})}
         heatmap={props.heatmap ?? false}

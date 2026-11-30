@@ -4,7 +4,8 @@ import {
   ACT_BANDS,
   ACT_NOTE,
   HEAT_OTHERS,
-} from '../constants/activationBands.js';
+} from '../../squat/constants/activationBands.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 const band = (id) => ACT_BANDS.find((b) => b.id === id);
 const ITEMS = [
@@ -15,7 +16,9 @@ const ITEMS = [
 
 describe('StrainPanel (criteria 9, 12, 21, 23)', () => {
   it('names each region, its leading muscle and its band in text', () => {
-    render(<StrainPanel items={ITEMS} phase="Bottom" />);
+    render(
+      <StrainPanel movement={SQUAT_MOVEMENT} items={ITEMS} phase="Bottom" />
+    );
     // The ordered list; the colour key is a second (unordered) list.
     const rows = within(
       screen.getByTestId('strain-panel').querySelector('ol')
@@ -29,11 +32,13 @@ describe('StrainPanel (criteria 9, 12, 21, 23)', () => {
     for (const r of rows) {
       expect(r.querySelector('[data-testid^="heat-swatch"]')).toBeNull();
     }
-    expect(strainLine(ITEMS[0])).toBe(rows[0].textContent);
+    expect(strainLine(ITEMS[0], SQUAT_MOVEMENT)).toBe(rows[0].textContent);
   });
 
   it('is headed by the phase, and keeps the key and the caveat with it', () => {
-    render(<StrainPanel items={ITEMS} phase="Bottom" />);
+    render(
+      <StrainPanel movement={SQUAT_MOVEMENT} items={ITEMS} phase="Bottom" />
+    );
     const panel = screen.getByRole('region', {
       name: 'Working hardest now · Bottom',
     });
@@ -57,7 +62,14 @@ describe('StrainPanel (criteria 9, 12, 21, 23)', () => {
   });
 
   it('inline (no model drawn): no colour key, the caveat stays', () => {
-    render(<StrainPanel items={ITEMS} phase="Drive" inline />);
+    render(
+      <StrainPanel
+        movement={SQUAT_MOVEMENT}
+        items={ITEMS}
+        phase="Drive"
+        inline
+      />
+    );
     const panel = screen.getByTestId('strain-panel');
     expect(within(panel).getByRole('heading', { level: 3 })).toHaveTextContent(
       'Working hardest now · Drive'
@@ -70,11 +82,20 @@ describe('StrainPanel (criteria 9, 12, 21, 23)', () => {
   });
 
   it('announces through one polite status region, fed from outside', () => {
-    const { rerender } = render(<StrainPanel items={ITEMS} phase="Bottom" />);
+    const { rerender } = render(
+      <StrainPanel movement={SQUAT_MOVEMENT} items={ITEMS} phase="Bottom" />
+    );
     const live = screen.getByRole('status');
     expect(live).toHaveAttribute('aria-live', 'polite');
     expect(live).toHaveTextContent('');
-    rerender(<StrainPanel items={ITEMS} phase="Bottom" announce="said" />);
+    rerender(
+      <StrainPanel
+        movement={SQUAT_MOVEMENT}
+        items={ITEMS}
+        phase="Bottom"
+        announce="said"
+      />
+    );
     expect(screen.getByRole('status')).toHaveTextContent('said');
   });
 });

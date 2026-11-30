@@ -1,27 +1,21 @@
 import { THEME } from '../../constants/theme.js';
 import { SPACE } from '../../constants/tokens.js';
 
-// Source page wording for the first two; the worker one is new because the
-// tool now unpacks off the main thread.
-export const CAPABILITY_MESSAGES = {
-  webgl: 'The 3D view needs WebGL, which this browser did not provide.',
-  decompression:
-    'This browser cannot unpack the anatomy data. Update the browser and reload.',
-  worker:
-    'This browser cannot run background tasks, which the 3D view needs to unpack its data.',
-};
+// The three things the 3D view needs, in the order their messages show. The
+// words are the config's (movement.copy.capability).
+const CAPABILITIES = ['webgl', 'decompression', 'worker'];
 
 export function missingCapabilities(caps) {
-  return Object.keys(CAPABILITY_MESSAGES).filter((k) => !caps[k]);
+  return CAPABILITIES.filter((k) => !caps[k]);
 }
 
-export default function CapabilityNotice({ capabilities }) {
+export default function CapabilityNotice({ movement, capabilities }) {
   const missing = missingCapabilities(capabilities);
   if (!missing.length) return null;
   return (
     <div
       role="note"
-      aria-label="3D view unavailable"
+      aria-label={movement.copy.capabilityLabel}
       style={{
         maxWidth: 380,
         textAlign: 'center',
@@ -38,7 +32,7 @@ export default function CapabilityNotice({ capabilities }) {
           color: THEME.text,
         }}
       >
-        3D view unavailable in this browser
+        {movement.copy.capabilityTitle}
       </h2>
       {missing.map((k) => (
         <p
@@ -50,7 +44,7 @@ export default function CapabilityNotice({ capabilities }) {
             color: THEME.textSubtle,
           }}
         >
-          {CAPABILITY_MESSAGES[k]}
+          {movement.copy.capability[k]}
         </p>
       ))}
       <p
@@ -61,7 +55,7 @@ export default function CapabilityNotice({ capabilities }) {
           color: THEME.textSubtle,
         }}
       >
-        The coaching guide, form check and targets all still work.
+        {movement.copy.capabilityStillWorks}
       </p>
     </div>
   );

@@ -11,7 +11,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import SquatApp, { PAGE_DESCRIPTION, PAGE_TITLE } from '../SquatApp.jsx';
 import { DARK } from '../../constants/themeValues.js';
-import { HEADER_HEIGHT } from '../components/SquatHeader.jsx';
+import { HEADER_HEIGHT } from '../../tool/components/ToolHeader.jsx';
 import { ACT_NOTE } from '../constants/activationBands.js';
 
 const mocks = vi.hoisted(() => ({ caps: null, workers: [] }));

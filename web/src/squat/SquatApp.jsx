@@ -31,24 +31,25 @@ import {
 import { useStrainAnnouncement } from '../tool/hooks/useStrainAnnouncement.js';
 import { loadSceneModule } from '../anatomy/scene/loadScene.js';
 import { SQUAT_MOVEMENT } from '../movements/squat/movement.js';
-import SquatHeader, { HEADER_HEIGHT } from './components/SquatHeader.jsx';
-import SquatStage from './components/SquatStage.jsx';
-import StageControls from './components/StageControls.jsx';
-import ShareLink from './components/ShareLink.jsx';
-import MuscleList from './components/MuscleList.jsx';
-import MuscleCard from './components/MuscleCard.jsx';
-import StrainPanel, { strainLine } from './components/StrainPanel.jsx';
-import FormCheck from './components/FormCheck.jsx';
-import GuideDialog from './components/GuideDialog.jsx';
-import AttributionFooter from './components/AttributionFooter.jsx';
+import ToolHeader, { HEADER_HEIGHT } from '../tool/components/ToolHeader.jsx';
+import ToolStage from '../tool/components/ToolStage.jsx';
+import StageControls from '../tool/components/StageControls.jsx';
+import ShareLink from '../tool/components/ShareLink.jsx';
+import MuscleList from '../tool/components/MuscleList.jsx';
+import MuscleCard from '../tool/components/MuscleCard.jsx';
+import StrainPanel, { strainLine } from '../tool/components/StrainPanel.jsx';
+import FormCheck from '../tool/components/FormCheck.jsx';
+import GuideDialog from '../tool/components/GuideDialog.jsx';
+import AttributionFooter from '../tool/components/AttributionFooter.jsx';
 import {
   card,
   linkButton,
   primaryButton,
   secondaryButton,
   touchLink,
-} from './components/ui.js';
+} from '../tool/components/ui.js';
 
+const movement = SQUAT_MOVEMENT;
 export const PAGE_TITLE = SQUAT_MOVEMENT.page.title;
 export const PAGE_DESCRIPTION = SQUAT_MOVEMENT.page.description;
 
@@ -291,6 +292,7 @@ function MuscleSection({
         }
       >
         <MuscleList
+          movement={movement}
           regions={regions}
           total={total}
           matches={matches}
@@ -304,6 +306,7 @@ function MuscleSection({
           style={{ display: 'flex', flexDirection: 'column', gap: SPACE.md }}
         >
           <MuscleCard
+            movement={movement}
             muscle={selection.muscle}
             band={band}
             peakBand={peak}
@@ -409,7 +412,7 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
   );
   const announce = useStrainAnnouncement({
     key: strainOn ? focusKey(top) : '',
-    text: `${view.phase}: ${top.map(strainLine).join('; ')}`,
+    text: `${view.phase}: ${top.map((r) => strainLine(r, movement)).join('; ')}`,
     phase: view.phase,
     playing: view.playing,
     // Every play today is the user's (the Play button sets `moved`); PR A's
@@ -452,6 +455,7 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
   const strainInline = sceneBlocked || sceneFailed;
   const strain = strainOn ? (
     <StrainPanel
+      movement={movement}
       items={top}
       phase={view.phase}
       announce={announce}
@@ -517,7 +521,8 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
         WebkitFontSmoothing: 'antialiased',
       }}
     >
-      <SquatHeader
+      <ToolHeader
+        movement={movement}
         preference={preference}
         onThemeChange={setPreference}
         compact={!wide}
@@ -551,7 +556,8 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
                 }
           }
         >
-          <SquatStage
+          <ToolStage
+            movement={movement}
             capabilities={capabilities}
             data={data}
             scene={scene}
@@ -560,6 +566,7 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
             strain={strainInline ? null : strain}
           />
           <StageControls
+            movement={movement}
             view={controlsView}
             camera={scene.camera}
             cameraDisabled={scene.status !== 'ready'}
@@ -569,7 +576,12 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
             onGuide={openGuide}
             strain={strainInline ? strain : null}
             share={
-              <ShareLink getLink={getLink} ready={view.ready} wide={wide} />
+              <ShareLink
+                movement={movement}
+                getLink={getLink}
+                ready={view.ready}
+                wide={wide}
+              />
             }
           />
         </div>
@@ -627,6 +639,7 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
           </div>
 
           <FormCheck
+            movement={movement}
             summary={summary}
             kv={summary?.kv}
             unavailable={data.stage === 'error' && !summary}
@@ -679,10 +692,12 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
         </div>
       </main>
       <AttributionFooter
+        movement={movement}
         onSources={() => openGuide('sources')}
         compact={!wide}
       />
       <GuideDialog
+        movement={movement}
         open={hash.guide !== null}
         pane={hash.guide}
         onPaneChange={openGuide}

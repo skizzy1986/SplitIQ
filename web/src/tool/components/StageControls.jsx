@@ -35,6 +35,7 @@ const panelId = (id) => `stage-group-${id}`;
  * container — the groups inside it carry no card of their own.
  */
 export default function StageControls({
+  movement,
   view,
   camera,
   cameraDisabled,
@@ -60,6 +61,7 @@ export default function StageControls({
       <>
         {children}
         <CameraControls
+          movement={movement}
           camera={camera}
           disabled={cameraDisabled}
           compact={!wide}
@@ -68,6 +70,7 @@ export default function StageControls({
     );
   const showGroup = (
     <ViewOptions
+      movement={movement}
       layers={view.layers}
       onLayer={view.setLayer}
       heatmap={view.heatmap}
@@ -80,7 +83,7 @@ export default function StageControls({
   );
   const title = (
     <h2 id="controls-title" style={srOnly}>
-      Controls
+      {movement.copy.controlsTitle}
     </h2>
   );
 
@@ -99,7 +102,7 @@ export default function StageControls({
         }}
       >
         {title}
-        <TimeControls view={view} />
+        <TimeControls movement={movement} view={view} />
         {camGroup && (
           <>
             <div style={rule} />
@@ -135,14 +138,14 @@ export default function StageControls({
             onClick={() => onGuide('phases')}
             style={footerButton}
           >
-            Coaching guide
+            {movement.copy.guideTitle}
           </button>
           <button
             type="button"
             onClick={() => onGuide('metrics')}
             style={footerButton}
           >
-            Metrics and targets
+            {movement.copy.metricsTitle}
           </button>
           {share}
         </div>
@@ -150,12 +153,16 @@ export default function StageControls({
     );
   }
 
-  const { slider, readout } = timeSlider({ view, compact: true });
+  const { slider, readout } = timeSlider({ movement, view, compact: true });
   const groups = [
-    ['rep', 'Rep', <PhasePills key="rep" view={view} />],
-    camGroup && ['view', 'View', camGroup],
-    showGroup && ['show', 'Show', showGroup],
-    share && ['share', 'Share', share],
+    [
+      'rep',
+      movement.copy.groupRep,
+      <PhasePills movement={movement} key="rep" view={view} />,
+    ],
+    camGroup && ['view', movement.copy.groupView, camGroup],
+    showGroup && ['show', movement.copy.show, showGroup],
+    share && ['share', movement.copy.groupShare, share],
   ].filter(Boolean);
 
   return (
@@ -178,13 +185,13 @@ export default function StageControls({
       {strain}
       <section aria-labelledby="time-title">
         <h3 id="time-title" style={srOnly}>
-          Rep time
+          {movement.copy.repTime}
         </h3>
         <div style={{ display: 'flex', gap: SPACE.sm, alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: SPACE.xs, flexShrink: 0 }}>
-            <StepButton view={view} dir={-1} />
-            <PlayButton view={view} compact />
-            <StepButton view={view} dir={1} />
+            <StepButton movement={movement} view={view} dir={-1} />
+            <PlayButton movement={movement} view={view} compact />
+            <StepButton movement={movement} view={view} dir={1} />
           </div>
           {slider}
         </div>

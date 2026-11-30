@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { THEME } from '../../constants/theme.js';
 import { SPACE } from '../../constants/tokens.js';
-import { ACT_BASIS, ACT_NONE, ACT_NOTE } from '../constants/activationBands.js';
 import { card, chip, microLabel, secondaryButton, srOnly } from './ui.js';
 
 /**
@@ -12,6 +11,7 @@ import { card, chip, microLabel, secondaryButton, srOnly } from './ui.js';
  * like "63%" reads as a measurement nobody took.
  */
 export default function MuscleCard({
+  movement,
   muscle,
   band,
   peakBand,
@@ -39,7 +39,9 @@ export default function MuscleCard({
     hadMuscle.current = !!slug;
   }, [slug]);
 
-  const announcement = muscle ? `Showing ${muscle.name}` : '';
+  const announcement = muscle
+    ? `${movement.copy.muscleShowing}${muscle.name}`
+    : '';
 
   // One live region across both states, mounted before anything it has to
   // announce — a role="status" added at the same moment as its text is not
@@ -55,7 +57,7 @@ export default function MuscleCard({
       <div style={{ ...card, padding: SPACE.lg }}>
         {live}
         <h3 ref={headingRef} tabIndex={-1} style={{ ...microLabel, margin: 0 }}>
-          Muscle detail
+          {movement.copy.muscleTitle}
         </h3>
         <p
           style={{
@@ -65,8 +67,7 @@ export default function MuscleCard({
             color: THEME.textSubtle,
           }}
         >
-          Pick a muscle from the list to see what it does in a squat and how
-          hard it is working at this depth.
+          {movement.copy.musclePrompt}
         </p>
       </div>
     );
@@ -123,12 +124,16 @@ export default function MuscleCard({
         {band ? (
           <>
             <span>
-              {band.name} at {depthPercent}% depth, {direction} ({phase})
+              {band.name}
+              {movement.copy.muscleAt}
+              {depthPercent}
+              {movement.copy.muscleDepth}
+              {direction} ({phase})
             </span>
-            <span style={chip(THEME.modelled)}>{ACT_NOTE}</span>
+            <span style={chip(THEME.modelled)}>{movement.activation.note}</span>
           </>
         ) : (
-          <span>{ACT_NONE}</span>
+          <span>{movement.activation.none}</span>
         )}
       </div>
       {peakBand && (
@@ -141,7 +146,10 @@ export default function MuscleCard({
             color: THEME.text,
           }}
         >
-          Peaks at {peakBand.name} in the {peakBand.where}.
+          {movement.copy.musclePeaks}
+          {peakBand.name}
+          {movement.copy.muscleIn}
+          {peakBand.where}.
         </p>
       )}
       <p
@@ -152,7 +160,7 @@ export default function MuscleCard({
           color: THEME.textSubtle,
         }}
       >
-        {ACT_BASIS}
+        {movement.activation.basis}
       </p>
       <div>
         <button
@@ -160,7 +168,7 @@ export default function MuscleCard({
           onClick={onClear}
           style={{ ...secondaryButton, padding: `${SPACE.sm}px ${SPACE.md}px` }}
         >
-          Clear selection
+          {movement.copy.muscleClear}
         </button>
       </div>
     </div>

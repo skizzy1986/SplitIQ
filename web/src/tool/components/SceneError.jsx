@@ -1,32 +1,24 @@
 import { THEME } from '../../constants/theme.js';
 import { SPACE } from '../../constants/tokens.js';
 import { primaryButton } from './ui.js';
-import { reloadPage } from '../../tool/utils/reloadPage.js';
-
-export const SCENE_ERROR_MESSAGES = {
-  contextlost:
-    'The browser paused the 3D view to free graphics memory. Restart it to carry on.',
-  load: 'The 3D engine could not be loaded. Check your connection and reload the page.',
-  offline: '3D view needs a connection the first time.',
-  build: 'The 3D model could not be drawn in this browser.',
-};
+import { reloadPage } from '../utils/reloadPage.js';
 
 const isOffline = () =>
   typeof navigator !== 'undefined' && navigator.onLine === false;
 
 // Build failures and a lost context are retried in place; a failed import
-// reloads the page (see utils/reloadPage.js for why).
+// reloads the page (see src/tool/utils/reloadPage.js for why).
 
 // What went wrong with the 3D view itself — the data is fine, so the guide
 // and form check beside it carry on regardless.
-export default function SceneError({ kind, onRetry }) {
+export default function SceneError({ movement, kind, onRetry }) {
   const key = kind === 'load' && isOffline() ? 'offline' : kind;
   const label =
     kind === 'contextlost'
-      ? 'Restart 3D view'
+      ? movement.copy.sceneRestart
       : kind === 'load'
-        ? 'Reload page'
-        : 'Retry';
+        ? movement.copy.sceneReload
+        : movement.copy.retry;
   return (
     <div
       role="alert"
@@ -48,7 +40,7 @@ export default function SceneError({ kind, onRetry }) {
           color: THEME.text,
         }}
       >
-        {SCENE_ERROR_MESSAGES[key] ?? SCENE_ERROR_MESSAGES.build}
+        {movement.copy.sceneError[key] ?? movement.copy.sceneError.build}
       </p>
       <button
         type="button"

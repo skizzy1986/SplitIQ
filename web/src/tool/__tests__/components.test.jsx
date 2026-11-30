@@ -3,14 +3,16 @@ import { join } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import LoadStatus, { statusText } from '../components/LoadStatus.jsx';
-import CapabilityNotice, {
-  CAPABILITY_MESSAGES,
-} from '../components/CapabilityNotice.jsx';
+import CapabilityNotice from '../components/CapabilityNotice.jsx';
 import FormCheck from '../components/FormCheck.jsx';
 import AttributionFooter from '../components/AttributionFooter.jsx';
-import SquatHeader from '../components/SquatHeader.jsx';
+import SquatHeader from '../components/ToolHeader.jsx';
 import RichText from '../components/RichText.jsx';
-import { summariseRep } from '../utils/repSummary.js';
+import { summariseRep } from '../../squat/utils/repSummary.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
+
+// Moved to the movement's copy in 5d (D10); same strings.
+const CAPABILITY_MESSAGES = SQUAT_MOVEMENT.copy.capability;
 
 const manifest = JSON.parse(
   readFileSync(
@@ -23,7 +25,12 @@ const summary = summariseRep(manifest.meta);
 describe('LoadStatus', () => {
   it('shows download progress in MB in a live region', () => {
     render(
-      <LoadStatus stage="fetching" loaded={1_200_000} total={2_202_168} />
+      <LoadStatus
+        movement={SQUAT_MOVEMENT}
+        stage="fetching"
+        loaded={1_200_000}
+        total={2_202_168}
+      />
     );
     const status = screen.getByRole('status');
     expect(status).toHaveAttribute('aria-live', 'polite');
@@ -39,12 +46,27 @@ describe('LoadStatus', () => {
     ['scene', 'Building 3D model'],
     ['ready', '3D model ready'],
   ])('names the %s stage', (stage, label) => {
-    render(<LoadStatus stage={stage} loaded={0} total={1} />);
+    render(
+      <LoadStatus
+        movement={SQUAT_MOVEMENT}
+        stage={stage}
+        loaded={0}
+        total={1}
+      />
+    );
     expect(screen.getByRole('status').textContent).toBe(label);
   });
 
   it('stays announced but visually hidden once the model is drawn', () => {
-    render(<LoadStatus stage="ready" loaded={0} total={1} hidden />);
+    render(
+      <LoadStatus
+        movement={SQUAT_MOVEMENT}
+        stage="ready"
+        loaded={0}
+        total={1}
+        hidden
+      />
+    );
     const status = screen.getByTestId('load-status');
     expect(status).toHaveAttribute('role', 'status');
     expect(status.textContent).toBe('3D model ready');
@@ -56,6 +78,7 @@ describe('LoadStatus', () => {
     const onRetry = vi.fn();
     render(
       <LoadStatus
+        movement={SQUAT_MOVEMENT}
         stage="error"
         loaded={0}
         total={1}
@@ -70,11 +93,20 @@ describe('LoadStatus', () => {
   });
 
   it('has text for every stage, and none for an unknown one', () => {
-    expect(statusText({ stage: 'fetching', loaded: 0, total: 2e6 })).toBe(
-      'Downloading anatomy 0.0 / 2.0 MB'
+    expect(
+      statusText({
+        movement: SQUAT_MOVEMENT,
+        stage: 'fetching',
+        loaded: 0,
+        total: 2e6,
+      })
+    ).toBe('Downloading anatomy 0.0 / 2.0 MB');
+    expect(
+      statusText({ movement: SQUAT_MOVEMENT, stage: 'error', error: 'x' })
+    ).toBe('x');
+    expect(statusText({ movement: SQUAT_MOVEMENT, stage: 'unsupported' })).toBe(
+      ''
     );
-    expect(statusText({ stage: 'error', error: 'x' })).toBe('x');
-    expect(statusText({ stage: 'unsupported' })).toBe('');
   });
 });
 
@@ -82,6 +114,7 @@ describe('CapabilityNotice', () => {
   it('renders nothing when everything is supported', () => {
     const { container } = render(
       <CapabilityNotice
+        movement={SQUAT_MOVEMENT}
         capabilities={{ webgl: true, decompression: true, worker: true }}
       />
     );
@@ -91,6 +124,7 @@ describe('CapabilityNotice', () => {
   it('explains each missing capability and that the rest still works', () => {
     render(
       <CapabilityNotice
+        movement={SQUAT_MOVEMENT}
         capabilities={{ webgl: false, decompression: false, worker: true }}
       />
     );
@@ -106,7 +140,9 @@ describe('CapabilityNotice', () => {
 
 describe('FormCheck', () => {
   it('presents ten items as the modelled reference ideal', () => {
-    render(<FormCheck summary={summary} kv={summary.kv} />);
+    render(
+      <FormCheck movement={SQUAT_MOVEMENT} summary={summary} kv={summary.kv} />
+    );
     expect(
       screen.getByRole('heading', { name: 'Form check' })
     ).toBeInTheDocument();
@@ -124,10 +160,14 @@ describe('FormCheck', () => {
   });
 
   it('shows placeholders before the model arrives, and says when it cannot', () => {
-    const { rerender } = render(<FormCheck summary={null} />);
+    const { rerender } = render(
+      <FormCheck movement={SQUAT_MOVEMENT} summary={null} />
+    );
     expect(screen.getAllByText('Loading model value…')).toHaveLength(10);
     expect(screen.queryByText(/targets met by the reference rep$/)).toBeNull();
-    rerender(<FormCheck summary={null} unavailable />);
+    rerender(
+      <FormCheck movement={SQUAT_MOVEMENT} summary={null} unavailable />
+    );
     expect(screen.getAllByText('Model value unavailable')).toHaveLength(10);
   });
 });
@@ -135,7 +175,9 @@ describe('FormCheck', () => {
 describe('AttributionFooter', () => {
   it('credits BodyParts3D and OpenSim, and opens Sources', async () => {
     const onSources = vi.fn();
-    render(<AttributionFooter onSources={onSources} />);
+    render(
+      <AttributionFooter movement={SQUAT_MOVEMENT} onSources={onSources} />
+    );
     const link = screen.getByRole('link', {
       name: 'Anatomy: BodyParts3D © DBCLS, CC BY-SA 2.1 JP',
     });
@@ -151,7 +193,13 @@ describe('AttributionFooter', () => {
 describe('SquatHeader', () => {
   it('shows the wordmark, the dashboard link and a theme switch', async () => {
     const onThemeChange = vi.fn();
-    render(<SquatHeader preference="system" onThemeChange={onThemeChange} />);
+    render(
+      <SquatHeader
+        movement={SQUAT_MOVEMENT}
+        preference="system"
+        onThemeChange={onThemeChange}
+      />
+    );
     expect(screen.getByText('SPLITIQ')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Open SplitIQ/ })).toHaveAttribute(
       'href',
@@ -168,7 +216,12 @@ describe('SquatHeader', () => {
   it('keeps the link whole on a phone and folds the theme into one button', async () => {
     const onThemeChange = vi.fn();
     const { rerender } = render(
-      <SquatHeader preference="system" onThemeChange={onThemeChange} compact />
+      <SquatHeader
+        movement={SQUAT_MOVEMENT}
+        preference="system"
+        onThemeChange={onThemeChange}
+        compact
+      />
     );
     expect(screen.getByRole('link').textContent).toMatch(/^Open SplitIQ/);
     expect(screen.queryByRole('group', { name: 'Theme' })).toBeNull();
@@ -180,14 +233,24 @@ describe('SquatHeader', () => {
     await userEvent.click(button);
     expect(onThemeChange).toHaveBeenLastCalledWith('light');
     rerender(
-      <SquatHeader preference="light" onThemeChange={onThemeChange} compact />
+      <SquatHeader
+        movement={SQUAT_MOVEMENT}
+        preference="light"
+        onThemeChange={onThemeChange}
+        compact
+      />
     );
     await userEvent.click(
       screen.getByRole('button', { name: 'Theme: Light. Switch to Dark' })
     );
     expect(onThemeChange).toHaveBeenLastCalledWith('dark');
     rerender(
-      <SquatHeader preference="dark" onThemeChange={onThemeChange} compact />
+      <SquatHeader
+        movement={SQUAT_MOVEMENT}
+        preference="dark"
+        onThemeChange={onThemeChange}
+        compact
+      />
     );
     await userEvent.click(
       screen.getByRole('button', { name: 'Theme: Dark. Switch to Auto' })

@@ -2,16 +2,6 @@ import { THEME } from '../../constants/theme.js';
 import { FONT } from '../../constants/type.js';
 import { RADIUS, SPACE } from '../../constants/tokens.js';
 import { alpha } from '../../utils/themeCss.js';
-import {
-  MEASURED_PANE,
-  METRICS_INTRO,
-  PHASE_GUIDE,
-  PHASES_INTRO,
-} from '../constants/guide.js';
-import { METRICS_TABLE } from '../constants/metricsTable.js';
-import { METHOD } from '../constants/method.js';
-import { REFERENCES } from '../constants/references.js';
-import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 import RichText from './RichText.jsx';
 import { bodyText, chip, microLabel, mono, srOnly, touchLink } from './ui.js';
 
@@ -44,12 +34,12 @@ function Para({ segments, kv }) {
   );
 }
 
-export function PhasesPane({ kv, wide, phases = SQUAT_MOVEMENT.phases }) {
+export function PhasesPane({ movement, kv, wide, phases = movement.phases }) {
   return (
     <div style={stack}>
-      <p style={bodyText}>{PHASES_INTRO}</p>
+      <p style={bodyText}>{movement.guide.phasesIntro}</p>
       {phases.map((ph) => {
-        const g = PHASE_GUIDE[ph.id];
+        const g = movement.guide.phaseGuide[ph.id];
         return (
           <article
             key={ph.id}
@@ -132,7 +122,7 @@ export function PhasesPane({ kv, wide, phases = SQUAT_MOVEMENT.phases }) {
               }}
             >
               <div>
-                <h4 style={h4}>Look for</h4>
+                <h4 style={h4}>{movement.copy.guideLookFor}</h4>
                 <ul style={list}>
                   {g.lookFor.map((t) => (
                     <li key={t}>{t}</li>
@@ -140,7 +130,7 @@ export function PhasesPane({ kv, wide, phases = SQUAT_MOVEMENT.phases }) {
                 </ul>
               </div>
               <div>
-                <h4 style={h4}>Faults and cues</h4>
+                <h4 style={h4}>{movement.copy.guideFaults}</h4>
                 <ul style={list}>
                   {g.faults.map((t) => (
                     <li key={t}>{t}</li>
@@ -164,11 +154,11 @@ const cell = {
   lineHeight: 1.5,
 };
 
-export function MetricsPane({ kv, metrics, wide }) {
+export function MetricsPane({ movement, kv, metrics, wide }) {
   const model = (i) => metrics?.[i] ?? '…';
   return (
     <div style={stack}>
-      <p style={bodyText}>{METRICS_INTRO}</p>
+      <p style={bodyText}>{movement.guide.metricsIntro}</p>
       {wide ? (
         <table
           style={{
@@ -179,7 +169,11 @@ export function MetricsPane({ kv, metrics, wide }) {
         >
           <thead>
             <tr>
-              {['Metric', 'Model', 'Reference or target'].map((h) => (
+              {[
+                movement.copy.metricsMetric,
+                movement.copy.metricsModel,
+                movement.copy.metricsTarget,
+              ].map((h) => (
                 <th
                   key={h}
                   scope="col"
@@ -196,7 +190,7 @@ export function MetricsPane({ kv, metrics, wide }) {
             </tr>
           </thead>
           <tbody>
-            {METRICS_TABLE.map((row, i) => (
+            {movement.metrics.map((row, i) => (
               <tr key={row.metric}>
                 <th scope="row" style={{ ...cell, width: '28%' }}>
                   <span
@@ -250,7 +244,7 @@ export function MetricsPane({ kv, metrics, wide }) {
             gap: SPACE.sm,
           }}
         >
-          {METRICS_TABLE.map((row, i) => (
+          {movement.metrics.map((row, i) => (
             <li
               key={row.metric}
               style={{
@@ -271,7 +265,7 @@ export function MetricsPane({ kv, metrics, wide }) {
                 {row.why}
               </p>
               <dl style={{ margin: 0, display: 'grid', gap: SPACE.xs }}>
-                <dt style={microLabel}>Model</dt>
+                <dt style={microLabel}>{movement.copy.metricsModel}</dt>
                 <dd
                   style={{
                     margin: 0,
@@ -285,7 +279,7 @@ export function MetricsPane({ kv, metrics, wide }) {
                   {model(i)}
                 </dd>
                 <dt style={{ ...microLabel, marginTop: SPACE.xs }}>
-                  Reference or target
+                  {movement.copy.metricsTarget}
                 </dt>
                 <dd
                   style={{
@@ -306,8 +300,8 @@ export function MetricsPane({ kv, metrics, wide }) {
   );
 }
 
-export function MeasuredPane() {
-  const p = MEASURED_PANE;
+export function MeasuredPane({ movement }) {
+  const p = movement.guide.measuredPane;
   return (
     <div style={stack}>
       <div>
@@ -326,7 +320,7 @@ export function MeasuredPane() {
           alignItems: 'flex-start',
         }}
       >
-        <span style={chip(THEME.measured)}>Coming soon</span>
+        <span style={chip(THEME.measured)}>{movement.copy.measuredSoon}</span>
         <p style={{ ...bodyText, color: THEME.text }}>{p.comingSoon}</p>
         <p style={{ ...bodyText, fontSize: 13, color: THEME.textSubtle }}>
           {p.accepts}
@@ -349,27 +343,27 @@ export function MeasuredPane() {
   );
 }
 
-export function MethodPane({ kv }) {
+export function MethodPane({ movement, kv }) {
   return (
     <div style={stack}>
       <section style={stack}>
-        <h3 style={{ ...h3, margin: 0 }}>{METHOD.modelledHeading}</h3>
-        {METHOD.modelled.map((segments, i) => (
+        <h3 style={{ ...h3, margin: 0 }}>{movement.method.modelledHeading}</h3>
+        {movement.method.modelled.map((segments, i) => (
           <Para key={i} segments={segments} kv={kv} />
         ))}
       </section>
       <section>
-        <h3 style={h3}>{METHOD.measuredHeading}</h3>
+        <h3 style={h3}>{movement.method.measuredHeading}</h3>
         <ul style={list}>
-          {METHOD.measured.map((t) => (
+          {movement.method.measured.map((t) => (
             <li key={t}>{t}</li>
           ))}
         </ul>
       </section>
       <section>
-        <h3 style={h3}>{METHOD.limitsHeading}</h3>
+        <h3 style={h3}>{movement.method.limitsHeading}</h3>
         <ul style={list}>
-          {METHOD.limits.map((t) => (
+          {movement.method.limits.map((t) => (
             <li key={t}>{t}</li>
           ))}
         </ul>
@@ -378,7 +372,7 @@ export function MethodPane({ kv }) {
   );
 }
 
-export function SourcesPane({ wide }) {
+export function SourcesPane({ movement, wide }) {
   return (
     <ol
       style={{
@@ -392,7 +386,7 @@ export function SourcesPane({ wide }) {
         color: THEME.textSubtle,
       }}
     >
-      {REFERENCES.map((ref) => (
+      {movement.references.map((ref) => (
         <li key={ref.id} id={`source-${ref.id}`}>
           <RichText segments={ref.citation} />
           {ref.links.map((l) => (
@@ -409,7 +403,7 @@ export function SourcesPane({ wide }) {
                 }}
               >
                 {l.label}
-                <span style={srOnly}> (opens in a new tab)</span>
+                <span style={srOnly}>{movement.copy.newTab}</span>
               </a>
             </span>
           ))}
@@ -423,7 +417,8 @@ export function SourcesPane({ wide }) {
                 marginTop: 2,
               }}
             >
-              Used for: {ref.usedFor}
+              {movement.copy.sourceUsedFor}
+              {ref.usedFor}
             </span>
           )}
         </li>

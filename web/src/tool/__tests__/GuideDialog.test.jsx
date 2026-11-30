@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import GuideDialog from '../components/GuideDialog.jsx';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 function Harness({ initial = 'phases', wide = true }) {
   const [pane, setPane] = useState(null);
@@ -11,6 +12,7 @@ function Harness({ initial = 'phases', wide = true }) {
         Open guide
       </button>
       <GuideDialog
+        movement={SQUAT_MOVEMENT}
         open={pane !== null}
         pane={pane}
         onPaneChange={setPane}
@@ -149,6 +151,7 @@ describe('GuideDialog', () => {
   it('renders the metrics as cards on a phone, with model values', () => {
     render(
       <GuideDialog
+        movement={SQUAT_MOVEMENT}
         open
         pane="metrics"
         onPaneChange={() => {}}
@@ -168,6 +171,7 @@ describe('GuideDialog', () => {
   it('lists every source with new-tab links', async () => {
     render(
       <GuideDialog
+        movement={SQUAT_MOVEMENT}
         open
         pane="sources"
         onPaneChange={() => {}}

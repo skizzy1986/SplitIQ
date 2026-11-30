@@ -18,20 +18,25 @@ page/                      page sources, concatenated into page/template.html
 core/                      movement-neutral code shared by squat/ and row/ (never imports either)
   geom, dqs, skin, stl, base, arm    rigid-body helpers, DQS, skin groups, STLs, the v2 base body, the Arm model
   paths.py, repack.py, datafile.py   MissingInputError/display; the HTML container (manifest + gzip/base64 blob); the manifest + .bin data-file writer/reader
+  wrap.py                  muscle paths over wrap cylinders: a modified port of OpenSim 4.6 (Apache-2.0; its header has the notice)
 squat/                     the Python package: python -m squat build | stage <name> | list | verify
   paths.py, inputs.py      Paths (SQUAT_ROOT overrides pipeline/), the pinned fixed inputs and STLs
   model/                   girdle, arm (load_arm), readouts, curves, kinetics, activation
   stages/                  balance3, lengths3, phase3, upper3, ik3, ik4, regcur (see docs/ARCHITECTURE.md)
   build.py                 assemble the page (written by core/repack.py)
-row/                       the rowing spike (#754); see below
-tests/                     pytest: golden rebuild, per-stage byte pins, numbers, inputs, no-exec guard, core isolation, data-file writer
+row/                       the rowing dataset (#759) and the rowing spike (#754); see below
+  model/, stages/          the muscle-path model, its fit and its gate; stage paths (see docs/ARCHITECTURE.md §5)
+  spike/                   the #754 feasibility spike
+tests/                     pytest: golden rebuild, per-stage byte pins, numbers, inputs, no-exec guard, core isolation, data-file writer, the row's gate
 pipeline/                  data only: fixed inputs and cached stage outputs (override with SQUAT_ROOT)
   T_global.npy             BodyParts3D (mm) -> model (m) transform
   ext/stl/                 the 14 BodyParts3D STLs the pipeline reads (scripts/fetch_stl.sh refetches)
   v3/                      stage inputs and cached outputs (see docs/ARCHITECTURE.md)
+  row/                     the row's committed caches: pathmodel.json (see docs/ARCHITECTURE.md §5)
 harness/                   headless Chromium (SwiftShader) render + evaluation scripts
 samples/squat_test.mot     synthetic OpenCap-style file for the importer
 docs/                      ARCHITECTURE, ROADMAP, PROMPTS, CHANGELOG, REFERENCES
+licenses/                  the Apache License 2.0 text and OpenSim's NOTICE, for core/wrap.py
 scripts/fetch_stl.sh       fetch any BodyParts3D STL by FMA id without cloning the whole repo
 CLAUDE.md                  working rules for Claude Code sessions in this repo
 ```
@@ -63,7 +68,7 @@ Rebuild check: the build reproduces the data `/squat` ships byte for byte (decom
 ## Test (pytest)
 
 ```bash
-pip install -r requirements-dev.txt && python -m pytest    # ~5 s; skips STL tests if STLs are missing
+pip install -r requirements-dev.txt && python -m pytest    # ~2.5 min, most of it the row's gate and its control; skips STL tests if STLs are missing
 python -m pytest -m slow                                   # the IK solves (~3 min each) and regcur
 ```
 
@@ -85,9 +90,31 @@ node evalpage.js ../dist/squat.html "(() => { __squat.set({time:2.55}); __step(2
 
 `window.__squat.set({...})` drives the page for tests: `depth` (0–1), `time` (s), `view` (`side|front|back|three`), `cam {th,ph,r}`, `tgt [x,y,z]`, `heat`, `skel`, `mus`, `tab` (`angles|moments|force|act|len`), `guide`/`pane`, `form`, `measText`/`measName` (load a measured file from a string). `__squat.tip(name)` returns a muscle's tooltip text for the current moment.
 
+## Rowing dataset (#759)
+
+The rowing stroke takes the leg to poses the squat never visits, so its leg-muscle paths are generated, not blended from the squat's. `pipeline/row/pathmodel.json` is a path model fitted to the shipped squat: each curve's knots (the corners of the shipped polylines, each fixed in one bone) and 24 wrap cylinders. `core/wrap.py`, a modified port of OpenSim 4.6's cylinder wrap, bends a path over them. The model is accepted only if it regenerates the squat's own 54 curves at all 41 depths. `docs/ARCHITECTURE.md` §5 has the method.
+
+```bash
+python -m row gate                         # regenerate the squat from pathmodel.json and judge it (~30 s); tests/row/test_row_gate.py does the same in CI
+python -m row list                         # stages, caches and their pins, fetched inputs
+```
+
+The gate reads committed bytes only: it fits nothing and needs no model file. It prints six metrics against the limits of #754 for all 41 samples (then the odd and the even ones), the margin check (every cylinder moved 0.10 mm; no point may move 1 mm) and the switch table (each of the squat's ten switching curves regenerated between its own two samples), and writes `out/row/gate.json`. Exit 0, or 6 with the table.
+
+Regenerating the model is rare, and needs the OpenSim model file the cylinders start from:
+
+```bash
+python -m row fetch model                  # LaiUhlrich2022.osim, pinned commit + sha256 -> pipeline/ext/osim/ (828 KB)
+python -m row stage paths --workers 2      # fit, place, gate -> pipeline/row/pathmodel.json (~27 min; ~40 on one core)
+```
+
+`stage paths` writes nothing to `pipeline/row/` unless its own gate passes; a failed candidate goes to `out/row/pathmodel.failed.json` beside `gate.json`, and the fit and placement tables to `out/row/paths.json`. The committed file is pinned by sha256 (`row/stages/__init__.py`). On the machine that wrote it a re-run gives the same bytes, with or without `--workers`. On another CPU the cylinders may differ in directions the squat's 41 samples cannot see, so a re-run there is judged by its generated points (within 0.05 mm of the committed model's) and by passing its own gate, and the committed bytes still rule.
+
+The model file is untrusted data like the other downloads: read as XML text only (a file that declares a DTD is refused), never executed, never committed. Tests that need it carry the `osim_model` marker and skip without it (`ROW_STRICT_MODEL=1` makes a missing file fail); `python -m pytest -m slow tests/row/test_row_pathfit.py` refits three curves (~8 min).
+
 ## Rowing spike (#754)
 
-`row/` is the feasibility spike for re-rigging this model to a Concept2 rowing stroke: a joint model fitted to the squat's frames (Q1), the muscle-path curves as blends over bone frames (Q2), top-4 upper-body weights and five key rowing poses with penetration and volume checks (Q3), and the BodyParts3D 4.0 skin as a skin source (Q4). It imports `core/` and `squat/` read-only and changes nothing the squat ships.
+`row/spike/` is the feasibility spike for re-rigging this model to a Concept2 rowing stroke: a joint model fitted to the squat's frames (Q1), the muscle-path curves as blends over bone frames (Q2), top-4 upper-body weights and five key rowing poses with penetration and volume checks (Q3), and the BodyParts3D 4.0 skin as a skin source (Q4). It imports `core/` and `squat/` read-only and changes nothing the squat ships.
 
 ```bash
 pip install -r requirements-spike.txt      # adds matplotlib for the PNG renders (CI does not install it)
@@ -107,4 +134,4 @@ The arm IK's "converged" label is a penalty level, not an optimiser status: the 
 
 ## Licences and attribution
 
-Anatomy: BodyParts3D © The Database Center for Life Science, CC BY-SA 2.1 JP. The derived geometry in this repo and the page is shared under the same terms. Musculoskeletal paths: Rajagopal et al. 2016, Lai et al. 2017 and Uhlrich et al. 2022 models via opensim-models. Published values used as reference ranges are listed with citations in `docs/REFERENCES.md`.
+Anatomy: BodyParts3D © The Database Center for Life Science, CC BY-SA 2.1 JP. The derived geometry in this repo and the page is shared under the same terms. Musculoskeletal paths: Rajagopal et al. 2016, Lai et al. 2017 and Uhlrich et al. 2022 models via opensim-models; the rowing path generator reads the LaiUhlrich2022 model file from `stanfordnmbl/opencap-core` at a pinned commit and redistributes no model file. `core/wrap.py` is a modified port of OpenSim 4.6 code, Apache License 2.0. The repository's `NOTICE.md` has the notices. Published values used as reference ranges are listed with citations in `docs/REFERENCES.md`.

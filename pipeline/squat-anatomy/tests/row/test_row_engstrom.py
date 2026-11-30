@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from row.spike import engstrom as eg
+from row.model import engstrom as eg
 
 PATH = 'Z:\\042 Vicon Database\\RFP999\\Assessment\\{}'
 

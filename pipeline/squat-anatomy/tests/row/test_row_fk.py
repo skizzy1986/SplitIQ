@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation as Rot
 
-from row.spike import fk
-from row.spike.squatdata import load_shipped
+from row.model import fk
+from row.model.squatdata import load_shipped
 from squat.context import Context
 
 

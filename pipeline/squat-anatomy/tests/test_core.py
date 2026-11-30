@@ -11,7 +11,8 @@ import sys
 from core import repack
 from squat.cli import GOLDEN_RAW_BYTES, GOLDEN_RAW_SHA256
 
-CORE_MODULES = ('core.geom', 'core.dqs', 'core.paths', 'core.skin', 'core.stl', 'core.repack', 'core.base', 'core.arm', 'core.datafile')
+CORE_MODULES = ('core.geom', 'core.dqs', 'core.paths', 'core.skin', 'core.stl', 'core.repack', 'core.base', 'core.arm', 'core.datafile',
+                'core.wrap')
 SKIP = {'node_modules', '.pytest_cache', '__pycache__'}
 # names whose only home is core/: importing them from their old module is refused even where it would still work
 ONE_HOME = {'squat.paths': {'MissingInputError', 'display', 'PROJECT'}, 'squat.model.arm': {'Arm'}}
@@ -27,9 +28,10 @@ def _imported(path):
 
 
 def test_core_never_imports_squat_or_row(paths):
-    files = sorted((paths.project / 'core').glob('*.py'))
+    core = paths.project / 'core'
+    files = sorted(core.rglob('*.py'))      # recursive: a package added under core/ is covered without an edit here
     assert files
-    bad = [f'{p.name}: {m}' for p in files for m in _imported(p) if m.split('.')[0] in ('squat', 'row')]
+    bad = [f'{p.relative_to(core)}: {m}' for p in files for m in _imported(p) if m.split('.')[0] in ('squat', 'row')]
     assert not bad, bad
 
 

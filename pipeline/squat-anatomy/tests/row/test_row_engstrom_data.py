@@ -5,7 +5,7 @@ import pytest
 
 from row import inputs
 from row.fetch import sha256_file
-from row.spike import engstrom
+from row.model import engstrom
 
 pytestmark = pytest.mark.rowing_data
 

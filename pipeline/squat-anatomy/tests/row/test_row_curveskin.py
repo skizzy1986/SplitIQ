@@ -4,8 +4,8 @@ import json
 import numpy as np
 import pytest
 
-from row.spike import curveskin as cs
-from row.spike.squatdata import load_shipped
+from row.model import curveskin as cs
+from row.model.squatdata import load_shipped
 
 TOL = 1e-5
 

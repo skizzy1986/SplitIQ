@@ -1,10 +1,10 @@
-"""Fixtures for the rowing spike tests. A missing data set skips unless its own strict variable is set
-(not CI=true: CI does not fetch the rowing data or the skin, so keying on it would fail the job)."""
+"""Fixtures for the row's tests. A missing data set skips unless its own strict variable is set (not CI=true: CI
+does not fetch the rowing data, the skin or the model file, so keying on it would fail the job)."""
 import os
 
 import pytest
 
-from row.fetch import RowDataError, require_rowing, require_skin
+from row.fetch import RowDataError, require_model, require_rowing, require_skin
 
 
 def _need(env, fn, paths):
@@ -26,3 +26,65 @@ def need_rowing(paths):
 @pytest.fixture(scope='session')
 def need_skin(paths):
     return _need('ROW_STRICT_SKIN', require_skin, paths)
+
+
+@pytest.fixture(scope='session')
+def need_model(paths):
+    return _need('ROW_STRICT_MODEL', require_model, paths)
+
+
+@pytest.fixture(scope='session')
+def shipped(paths):
+    """The shipped squat, loaded once: what is derived from it is cached on this one object."""
+    from row.model.squatdata import load_shipped
+    return load_shipped(paths)
+
+
+@pytest.fixture(scope='session')
+def committed_model(paths, shipped):
+    """The committed path model (pipeline/row/pathmodel.json)."""
+    from row import paths as rowpaths
+    from row.model import pathmodel
+    return pathmodel.load(rowpaths.caches(paths) / 'pathmodel.json', shipped.cv)
+
+
+_GATE_REPORTS = []      # the gate's report on the committed model, once a test of this session has asked for it
+
+
+@pytest.fixture(scope='session')
+def gate_report(committed_model, shipped):
+    """The gate on the committed model. It takes about half a minute, so it is run once for the session."""
+    from row.model import gate
+    report = gate.run(committed_model, shipped)
+    _GATE_REPORTS.append(report)
+    return report
+
+
+def pytest_terminal_summary(terminalreporter):
+    """The gate's own tables at the end of the session, when a test computed them: pytest shows nothing of a
+    passing test, so without this the only record from another machine (CI's runner) is pass or fail. Runs
+    nothing itself, and prints nothing when no test asked for the report."""
+    if _GATE_REPORTS:
+        from row.model import gate
+        terminalreporter.section('the gate on the committed path model (pipeline/row/pathmodel.json)')
+        for line in gate.lines(_GATE_REPORTS[-1]):
+            terminalreporter.write_line(line)
+
+
+@pytest.fixture(scope='session')
+def pushed_model(committed_model, shipped):
+    """The committed model with vastus lateralis's knee cylinder pushed 3 mm along its own x: its window there is
+    under 1 mm either way, so the curve changes sides between two other samples."""
+    from row.model import pathmodel
+    model = committed_model
+    cyls = [list(c.cylinders) for c in model.curves]
+    cyls[16][0] = pathmodel.shifted(cyls[16][0], 0, 3.0)
+    return pathmodel.assemble(shipped, model.coef, model.lo, model.hi, [c.knots for c in model.curves],
+                              [c.Lb for c in model.curves], cyls, [c.switch for c in model.curves])
+
+
+@pytest.fixture(scope='session')
+def gate_failing(pushed_model, shipped):
+    """The gate on the pushed model, run once."""
+    from row.model import gate
+    return gate.run(pushed_model, shipped)

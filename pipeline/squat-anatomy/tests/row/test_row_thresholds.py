@@ -1,5 +1,6 @@
 """One copy of the thresholds, matching issue #754, and every module reading that copy."""
-from row.spike import collide, report, skin
+from row.model import collide
+from row.spike import report, skin
 from row.spike import thresholds as th
 
 

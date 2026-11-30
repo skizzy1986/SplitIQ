@@ -239,3 +239,34 @@ def test_read_rejects_negative_or_missing_fields(tmp_path, edit, reason):
     man_path.write_text(json.dumps(man), encoding='utf-8')
     with pytest.raises(DataFileError, match=re.escape(reason)):
         read(man_path, bins)
+
+
+def _edit_manifest(man_path, edit):
+    man = json.loads(man_path.read_text(encoding='utf-8'))
+    edit(man)
+    man_path.write_text(json.dumps(man), encoding='utf-8')
+
+
+def test_read_rejects_entry_naming_an_unlocked_bin(tmp_path):
+    man_path, bins = _written(tmp_path)
+    _edit_manifest(man_path, lambda man: man['a_u1'].update(b='nope'))
+    with pytest.raises(DataFileError, match=re.escape("entries without a locked bin: ['a_u1']")):
+        read(man_path, bins)
+
+
+def _written_single(tmp_path):
+    write(*_fixture(bins=False), tmp_path, 'm.json', {'data': 'd.bin'})
+    return tmp_path / 'm.json', tmp_path / 'd.bin'
+
+
+def test_read_rejects_two_bins_for_an_unlocked_manifest(tmp_path):
+    man_path, bin_path = _written_single(tmp_path)
+    with pytest.raises(DataFileError, match=re.escape("a manifest without bins reads one bin, got ['body', 'motion']")):
+        read(man_path, {'body': bin_path, 'motion': bin_path})
+
+
+def test_read_rejects_b_in_an_unlocked_manifest(tmp_path):
+    man_path, bin_path = _written_single(tmp_path)
+    _edit_manifest(man_path, lambda man: man['a_u1'].update(b='data'))
+    with pytest.raises(DataFileError, match=re.escape("entries carry b but the manifest has no bins lock: ['a_u1']")):
+        read(man_path, {'data': bin_path})

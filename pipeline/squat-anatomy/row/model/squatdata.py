@@ -48,6 +48,8 @@ class Shipped:
     alpha: list             # fixed_alpha per curve
     mlen: dict              # mlen3.pkl: muscle id -> % of standing over S
     frames3: np.ndarray     # pipeline/v3/frames3.npy (float64)
+    deltas3: np.ndarray     # pipeline/v3/deltas3.npy: (41,) the trunk re-balance angle per sample (rad)
+    hips3: np.ndarray       # pipeline/v3/hips3.npy: (41, 3) the hip point each one turns about
 
     def curve(self, ci):
         """Shipped curve ci: P (41, n, 3) metres and Q (41, n, 4) xyzw, normalised."""
@@ -98,8 +100,19 @@ def load_shipped(paths, bin_path=None, manifest_path=None):
     return Shipped(man=man, meta=meta, arr=arr, fn=fn, ns=ns, frames=fr, T=T, static=static, cv=meta['curves'],
                    offs=offs, sig=np.array([c['sig'] for c in meta['curves']], float),
                    ends=np.load(paths.require('v3/curve_ends.npy', 'fixed')), alpha=fixed_alpha(paths),
-                   mlen=load_pickle(cache_path(paths, 'mlen3.pkl')), frames3=f3)
+                   mlen=load_pickle(cache_path(paths, 'mlen3.pkl')), frames3=f3,
+                   deltas3=np.load(cache_path(paths, 'deltas3.npy')), hips3=np.load(cache_path(paths, 'hips3.npy')))
 
 
 def cache_path(paths, name):
     return cache(SimpleNamespace(paths=paths), paths.v3, name)  # cache() only reads ctx.paths
+
+
+def frame_stack(sh):
+    """Frame name -> (41, 4, 4) world transforms from frames3 (float64, as the squat was built), with the two
+    static foot frames repeated at every sample."""
+    F = sh.frames3
+    T = {n: np.stack([mat(F[i, j, :3], F[i, j, 3:]) for i in range(sh.ns)]) for j, n in enumerate(sh.fn)}
+    for k in ('calcn_r', 'toes_r'):
+        T[k] = np.repeat(sh.static[k][None], sh.ns, 0)
+    return T

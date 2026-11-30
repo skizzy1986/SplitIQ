@@ -1,0 +1,44 @@
+"""The row's thresholds (#759): the one copy the path generator, its gate and the judges read.
+
+row/spike/thresholds.py keeps the numbers of the #754 spike as its report quotes them; nothing here edits it.
+tests/row/test_row_rebased.py pins every value, and recomputes the two control figures from the shipped squat.
+"""
+from row.spike import thresholds as spike
+
+# The gate: the six limits of #754's Q2, unchanged (Gate 3 of slice 1). Points and vertices in mm, length in %.
+GATE = dict(point_rms=spike.T_PT_RMS, point_max=spike.T_PT_MAX, vertex_p99=spike.T_V_P99, vertex_max=spike.T_V_MAX,
+            length=spike.T_LEN, sig=spike.T_SIG)
+
+# Placing a wrap cylinder (Gate 2 of #759, D2): its window is scanned this far either side; it is put this far
+# inside a single closed edge; and a window closed on both sides must be at least this wide. Measured on the
+# squat, the narrowest window is 1.03 mm.
+PLACE_SCAN_MM, PLACE_EDGE_MM, PLACE_MIN_WINDOW_MM = 3.0, 0.5, 0.2
+
+# The gate's margin check (D2): every cylinder is moved by half the narrowest window the placement accepts, and
+# no point may then move this far. A flipped switch moves a point 23 mm or more; measured, 0.13 mm.
+SWITCH_MARGIN_MM, SWITCH_JUMP_MM = 0.10, 1.0
+
+# A path that moves this far against its neighbouring steps has switched: the squat's switches are 23 mm and up,
+# ordinary motion stays under 10.
+JUMP_MM = 15.0
+
+# Legs (the curve-skinned set) at rowing poses, re-based on what /squat itself ships (Gate 3 of slice 1). The
+# control is the shipped squat at its deepest sample: its deepest vertex inside bone (mm) and the share of
+# vertices more than DEEP_MM inside (%). The depth limit is Gate 2's of #759 (2026-11-30): its spec measured
+# 20.79 mm at the stroke's deepest sample, the long head of biceps femoris through the femur at deep hip
+# flexion, a curve with no cylinder, as in the squat's own 19.33.
+LEGS_CONTROL_MM, LEGS_CONTROL_PCT = 19.33, 3.77
+LEGS_MAX_DEPTH_MM = 22.0
+LEGS_DEEP_PCT, DEEP_MM = 3.77, float(spike.NOGO_DEEP_MM)
+
+# Upper body (dual-quaternion sets): penetration, and volume against the muscle's own length change, in points.
+UPPER_MAX_DEPTH_MM = spike.T_PEN
+VOLUME_BAND_PTS = spike.T_VOL
+
+# The spike's two exclusions: a vertex already more than this far inside bone at squat sample 0, and a
+# curve-skinned vertex within this distance of an end of a curve it is bound to.
+BASELINE_MM, ATTACH_M = spike.T_PEN, spike.ATTACH_CM / 100
+
+# The arm solve: the hand-in-handle penetration level the spike accepted, and how many SDs of the measured elbow
+# angle the solved one may sit from its target.
+IK_PEN_OK, IK_ELBOW_SD = spike.IK_PEN_OK, 1.0

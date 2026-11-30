@@ -12,4 +12,8 @@ dist/*.html
 # rowing spike (#754) data: python -m row fetch rowing | skin (not committed; untrusted, never executed)
 pipeline/ext/rowing/
 pipeline/ext/skin/
+# the OpenSim model the row's path generator is fitted from (#759): python -m row fetch model (never committed)
+pipeline/ext/osim/
+# the row's built data files (#759) are written here and never committed
+dist/row/
 .pytest_cache/

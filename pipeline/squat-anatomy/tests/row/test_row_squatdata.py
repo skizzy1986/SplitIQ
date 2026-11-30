@@ -4,7 +4,7 @@ import gzip
 import numpy as np
 import pytest
 
-from row.spike.squatdata import ShippedDataError, load_shipped
+from row.model.squatdata import ShippedDataError, load_shipped
 
 
 @pytest.fixture(scope='module')
@@ -26,6 +26,18 @@ def test_shapes_and_dtypes(sh):
 
 def test_frames3_is_what_ships(sh):
     assert np.array_equal(sh.frames3.astype(np.float32), sh.arr['frames'])
+
+
+def test_frame_stack_is_frames3_with_the_static_feet(sh):
+    from row.model.squatdata import frame_stack, mat
+    from row.spike import rig
+    T = frame_stack(sh)
+    assert list(T) == [*sh.fn, 'calcn_r', 'toes_r'] and all(M.shape == (41, 4, 4) for M in T.values())
+    assert np.array_equal(T['tibia_r'][17], mat(sh.frames3[17, sh.fn.index('tibia_r'), :3],
+                                                sh.frames3[17, sh.fn.index('tibia_r'), 3:]))
+    assert np.array_equal(T['toes_r'][0], sh.static['toes_r']) and np.array_equal(T['toes_r'][40], sh.static['toes_r'])
+    spike = rig.frame_stack(sh)                              # the spike keeps its own copy; the two must agree
+    assert all(np.array_equal(T[k], spike[k]) for k in T)
 
 
 def test_arrays_are_read_only(sh):

@@ -9,4 +9,5 @@ markers = [
     "stl: needs the BodyParts3D STLs (scripts/fetch_stl.sh)",
     "rowing_data: needs the Engstrom rowing data (python -m row fetch rowing)",
     "skin: needs the BodyParts3D 4.0 skin archive (python -m row fetch skin)",
+    "osim_model: needs the pinned OpenSim model file (python -m row fetch model)",
 ]

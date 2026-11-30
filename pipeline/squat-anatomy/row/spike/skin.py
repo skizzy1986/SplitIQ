@@ -13,7 +13,7 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation as Rot
 
 from row import inputs
-from row.spike import collide
+from row.model import collide
 from row.spike import thresholds as th
 from row.spike import rig as rigmod
 from core.geom import inv, tpts
@@ -309,7 +309,7 @@ def rest_surfaces(paths, obj_dir, sh, ctx, rigs, urig):
     Tpose = {n: np.eye(4) for n in ('pelvis_rest', 'L5', 'L4', 'L3', 'L2', 'L1', 'thorax')}
     Tpose.update({k: v[0] for k, v in Tleg.items()})
     Tpose['toes_r'] = Tt
-    from row.spike import curveskin as cs
+    from row.model import curveskin as cs
     cm = cs.skin_curve_set(rigmod.rig_curves_at(rigs, Tpose), sh.cv, cs.cm_arrays(sh), sh.meta['LQ'])
     sets['cm (rig at the rest leg frames, modelled)'] = (cm, sh.arr['cm_idx'].reshape(-1, 3).astype(np.int64),
                                                         sh.arr['cm_mid'].astype(int))

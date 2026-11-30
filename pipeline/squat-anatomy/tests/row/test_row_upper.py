@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from row.spike import upper
-from row.spike.squatdata import load_shipped
+from row.model.squatdata import load_shipped
 from squat.inputs import STL_BUILD, STL_UPPER
 
 pytestmark = pytest.mark.stl

@@ -4,7 +4,7 @@ import pytest
 from scipy.spatial.transform import Rotation as Rot
 
 from row.spike import rig
-from row.spike.squatdata import load_shipped
+from row.model.squatdata import load_shipped
 
 
 def _frames(seed, n=41):

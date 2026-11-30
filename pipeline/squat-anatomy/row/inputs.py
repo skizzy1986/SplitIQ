@@ -1,4 +1,4 @@
-"""External inputs for the rowing spike (#754): pinned, fetched by python -m row fetch, never committed.
+"""External inputs for the row (#754, #759): pinned, fetched by python -m row fetch, never committed.
 
 Engstrom et al. 2023 joint curves come from github.com/Telfer/Rowing_Biomechanics at a pinned commit. Each
 sha256 below was taken from a file whose git blob sha1 (sha1(b'blob <len>\\0' + bytes)) equals the blob sha1 in
@@ -7,7 +7,20 @@ that repository's tree at ENGSTROM_COMMIT (GitHub API, git/trees/<commit>?recurs
 The BodyParts3D 4.0 OBJ archive answers the skin-source question (Q4). Its licence is recorded below as both
 sources state it; by Scott's decision of 2026-11-24 the skin and anything derived from it are treated as
 CC BY-SA 2.1 JP.
+
+The LaiUhlrich2022 OpenSim model is where the muscle-path generator's wrap cylinders start from (#759). It is read
+at fit time only, from stanfordnmbl/opencap-core (an Apache-2.0 repository; the file states no licence of its
+own) at a pinned commit, and is never redistributed: what is committed is the cylinders after fitting to the
+squat's own curves (pipeline/row/pathmodel.json). Scott approved this route on 2026-11-30 (#434, #759 Gate 2).
 """
+
+OSIM_REPO = 'stanfordnmbl/opencap-core'
+OSIM_COMMIT = 'e5d29f12e725a2e14e6e4e85617834685f738753'
+OSIM_PATH = 'opensimPipeline/Models/LaiUhlrich2022.osim'
+OSIM_URL = f'https://raw.githubusercontent.com/{OSIM_REPO}/{OSIM_COMMIT}/{OSIM_PATH}'
+OSIM_FILE = 'LaiUhlrich2022.osim'
+OSIM_BYTES = 828_728
+OSIM_SHA256 = '7499645500d4bca9269f27fd669bd3ed3abbeccd549d87f86cd01119a1a24366'
 
 ENGSTROM_REPO = 'Telfer/Rowing_Biomechanics'
 ENGSTROM_COMMIT = '9d3ff4717065a45fe54d09cc081dc762d9bd5a61'

@@ -19,17 +19,43 @@ The derived data in these two files is shared under the same licence; see
 screen that can show the anatomy.
 
 The same applies to the pipeline that generates them, `pipeline/squat-anatomy/`.
-Its geometry-bearing stage outputs (`pipeline/v3/base.html`, `*.npy`, `*.npz`, `*.pkl`)
-are BodyParts3D-derived and shared under CC BY-SA 2.1 JP. The source BodyParts3D STLs
-aren't committed; `scripts/fetch_stl.sh` fetches them from the public BodyParts3D
-repository. The pipeline's own code is covered by the root `LICENSE`.
+Its geometry-bearing stage outputs (`pipeline/v3/base.html`, `*.npy`, `*.npz`, `*.pkl`),
+and the rowing path model `pipeline/row/pathmodel.json`, whose via points are taken
+from the squat data, are BodyParts3D-derived and shared under CC BY-SA 2.1 JP. The source
+BodyParts3D STLs aren't committed; `scripts/fetch_stl.sh` fetches them from the public
+BodyParts3D repository. The pipeline's own code is covered by the root `LICENSE`,
+except `core/wrap.py` (see the next section).
 
-## OpenSim musculoskeletal models
+## OpenSim musculoskeletal models and code
 
 The squat model's leg-muscle paths follow these published models. No model
-file (`.osim`) or geometry from them is redistributed here; their paths were
-used, in the separate source project, to shape the muscle curves inside the
-BodyParts3D-derived data above.
+file (`.osim`) is redistributed here, and the squat data holds no geometry from
+them; their paths were used, in the separate source project, to shape the muscle
+curves inside the BodyParts3D-derived data above.
+
+The rowing dataset's leg-muscle paths are generated in this repository. Their
+via points are taken from the BodyParts3D-derived squat data. Their wrap
+cylinders start from the cylinders of the LaiUhlrich2022 model (Rajagopal 2016,
+Lai 2017, Uhlrich 2022), read from `stanfordnmbl/opencap-core` at a pinned
+commit; the model file is not redistributed. What is committed from it, in
+`pipeline/squat-anatomy/pipeline/row/pathmodel.json`, is 24 wrap cylinders: each
+one's position, axis and radius after fitting to the squat data, and, carried
+from the model unfitted, its name, the bone it sits on, its side, the part of the
+path it applies to, its length (scaled to the bone) and a flag on the cylinders
+of a muscle that the model wraps over two objects.
+
+The wrapping routine in `pipeline/squat-anatomy/core/wrap.py` is a modified port
+of OpenSim 4.6 (`WrapCylinder.cpp`, `GeometryPath.cpp`, `WrapMath.cpp`),
+Copyright (c) 2005-2017 Stanford University and the Authors. That file is
+licensed under the Apache License 2.0, not the root `LICENSE`: a copy of the
+licence is in `pipeline/squat-anatomy/licenses/Apache-2.0.txt`, and OpenSim's own
+`NOTICE` file is reproduced in `pipeline/squat-anatomy/licenses/OpenSim-NOTICE.txt`.
+OpenSim asks its users to cite Delp SL, Anderson FC, Arnold AS, Loan P, Habib A,
+John CT, Guendelman E, Thelen DG (2007), OpenSim: Open-source Software to Create
+and Analyze Dynamic Simulations of Movement, *IEEE Transactions on Biomedical
+Engineering*; and Seth A, Sherman M, Reinbolt JA, Delp SL (2011), OpenSim: a
+musculoskeletal modeling and simulation framework for in silico investigations
+and exchange, *Procedia IUTAM*.
 
 | Model | Citation | Distributed by | Terms (verified 2026-11-04) |
 |---|---|---|---|
@@ -49,6 +75,15 @@ How the terms above were verified, and what was not:
   source project obtained the Uhlrich 2022 model is **unconfirmed** — the model is also
   distributed elsewhere, and the source project does not say which copy it used. If it
   came another way, that route's terms apply instead.
+- **The rowing generator's copy of the model (2026-11-30).** Here the route is known:
+  `python -m row fetch model` reads `opensimPipeline/Models/LaiUhlrich2022.osim` from
+  `stanfordnmbl/opencap-core` at commit `e5d29f12e725a2e14e6e4e85617834685f738753` and
+  checks its sha256 (`pipeline/squat-anatomy/row/inputs.py`). The file names its credits
+  (Rajagopal 2016, Lai 2017, Uhlrich 2022) and states no licence of its own. The
+  repository now also resolves as `opencap-org/opencap-core`.
+- **The ported routine (2026-11-30).** The licence and notices of the ported routine
+  were read first-hand in opensim-core at tag 4.6 (commit
+  `52094cc61c3e795552c658e34a73d083f4662c6b`), `LICENSE.txt` and `NOTICE`.
 
 The `opensim-org/opensim-models` repository, which the source project names as
 its route to these models, states no licence of its own; the terms above are

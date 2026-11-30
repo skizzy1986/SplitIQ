@@ -1,0 +1,183 @@
+"""The orientation and cross-section scale of generated curve points (#759).
+
+Two rules were recovered exactly from the shipped squat: the x axis of a point's frame is the unit tangent that
+np.gradient gives along the curve, and sig = max(0.82, sqrt(Lb / L)) on the curve's length. The twist about the
+tangent could not be reduced to a formula where a span crosses a joint, so it is read from the squat: each span
+takes the shipped frames at the squat sample whose joint position is nearest the pose's, carries them to the pose
+by its two knot bones, and turns them the least way onto the new tangent.
+
+The runtime lerps raw quaternions along a curve and across samples with no sign check, so what is written must
+be sign-continuous both ways (continuous).
+"""
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.spatial.transform import Rotation as Rot
+
+from row.model import pathmodel
+from row.model.squatdata import TRUNK
+
+SIG_FLOOR = 0.82
+# knot bones one joint apart in the leg: such a span reads the squat by its own joint
+NEIGHBOURS = frozenset(frozenset(p) for p in (
+    ('pelvis_rest', 'femur_r'), ('femur_r', 'tibia_r'), ('femur_r', 'patella_r'), ('patella_r', 'tibia_r'),
+    ('tibia_r', 'talus_r'), ('tibia_r', 'calcn_r'), ('talus_r', 'calcn_r'), ('calcn_r', 'toes_r')))
+KNEE = ('femur_r', 'tibia_r')
+FINE = 20                               # the nearest sample is refined to twentieths of a sample
+TIE_RAD = 1e-12                         # a refinement must be nearer by more than rounding to be taken
+
+
+@dataclass(frozen=True, eq=False)
+class SquatRefs:
+    Q: tuple        # per curve (41, n, 4): the shipped quaternions, balance ramp undone, sign-continuous
+    T: dict         # frame name -> (41, 4, 4): the squat's frames, pelvis_rest being the curves' pelvis frame
+    switch: tuple   # per curve: the model's switch record, or None
+
+
+def refs(model, sh):
+    sq = pathmodel.squat(sh)
+    T = dict(sq.T)
+    T['pelvis_rest'] = np.array([pathmodel.frames_for(model, pathmodel.pose(sq.T, i))['pelvis_rest']
+                                 for i in range(sh.ns)])
+    Q = tuple(continuous(pathmodel.ramp_quat(sh, ci, sh.curve(ci)[1], back=True)) for ci in range(len(sh.cv)))
+    return SquatRefs(Q=Q, T=T, switch=tuple(c.switch for c in model.curves))
+
+
+def tangent(P):
+    """Unit tangents of points P (..., n, 3): central differences along the curve, one-sided at its two ends."""
+    v = np.gradient(P, axis=-2)
+    return v / np.linalg.norm(v, axis=-1, keepdims=True)
+
+
+def least_turn(a, b):
+    """The rotations (m, 3, 3) taking unit vectors a (m, 3) onto b (m, 3) about a x b by the angle between them:
+    no turn about either vector. The identity where they are parallel. Also the identity where they are opposite:
+    a x b is then zero and names no axis, so that result does not take a onto b. A tangent does not reverse
+    against its reference frame in the squat; a caller for whom it could must check."""
+    axis = np.cross(a, b)
+    s = np.linalg.norm(axis, axis=1)
+    angle = np.arctan2(s, np.einsum('ij,ij->i', a, b))
+    rv = np.where(s[:, None] > 1e-12, axis / np.maximum(s, 1e-300)[:, None], 0.0) * angle[:, None]
+    return Rot.from_rotvec(rv).as_matrix()
+
+
+def continuous(Q):
+    """Q (m, n, 4) with signs chosen so that adjacent points of sample 0, and adjacent samples of each point,
+    have a positive dot."""
+    Q = Q.copy()
+    for j in range(1, Q.shape[1]):
+        if Q[0, j] @ Q[0, j - 1] < 0:
+            Q[0, j] = -Q[0, j]
+    for i in range(1, Q.shape[0]):
+        s = np.sign(np.einsum('jk,jk->j', Q[i], Q[i - 1]))
+        s[s == 0] = 1
+        Q[i] = Q[i] * s[:, None]
+    return Q
+
+
+def sig(Lb, L):
+    return np.maximum(SIG_FLOOR, np.sqrt(Lb / np.asarray(L)))
+
+
+def _all(refs):
+    return np.arange(len(next(iter(refs.T.values()))))
+
+
+def nearest(refs, A, B, G, samples):
+    """The fractional squat sample whose rotation of bone B against bone A is nearest the pose's (G: name -> 4x4),
+    by rotation angle: the nearest entry of ``samples``, then its two neighbouring intervals at twentieths. A
+    fixed grid, no optimiser. Where the squat never moves B against A (the foot), every sample is equally near
+    and the first is taken."""
+    rel = G[A][:3, :3].T @ G[B][:3, :3]
+    rels = np.einsum('iba,ibc->iac', refs.T[A][samples, :3, :3], refs.T[B][samples, :3, :3])
+    angle = Rot.from_matrix(np.einsum('iba,bc->iac', rels, rel)).magnitude()
+    k = int(np.argmin(angle))
+    best, x = angle[k], float(samples[k])
+    steps = np.linspace(0, 1, FINE + 1)[1:-1]
+    for kk in (k - 1, k):
+        if kk < 0 or kk + 1 >= len(samples):
+            continue
+        r0 = Rot.from_matrix(rels[kk])
+        turn = (r0.inv() * Rot.from_matrix(rels[kk + 1])).as_rotvec()
+        between = (r0 * Rot.from_rotvec(turn[None] * steps[:, None])).as_matrix()
+        fine = Rot.from_matrix(np.einsum('tba,bc->tac', between, rel)).magnitude()
+        j = int(np.argmin(fine))
+        if fine[j] < best - TIE_RAD:
+            best, x = fine[j], float(samples[kk] + steps[j] * (samples[kk + 1] - samples[kk]))
+    return x
+
+
+def reference(refs, ci, A, B, G, shape, samples=None):
+    """The squat sample a span between knot bones A and B reads its frames from.
+
+    A span inside the trunk, or across one joint of the leg, reads the squat at the nearest position of that
+    joint. A span across two joints reads the knee: in the squat hip, knee and ankle move in a fixed ratio, on the
+    erg they do not, so the span's own bone-to-bone rotation has no single nearest squat sample. And a curve that
+    switches in the squat reads from the side of the switch that has its path's ``shape`` now."""
+    samples = _all(refs) if samples is None else samples
+    one_joint = (A in TRUNK and B in TRUNK) or frozenset((A, B)) in NEIGHBOURS
+    x = nearest(refs, A, B, G, samples) if one_joint else nearest(refs, *KNEE, G, samples)
+    sw = refs.switch[ci]
+    if sw is not None:
+        before, behind = shape in sw['before'], shape in sw['behind']
+        if before and not behind:
+            x = min(x, float(sw['after']))
+        elif behind and not before:
+            x = max(x, float(sw['after'] + 1))
+        elif not before and not behind and shape != 'straight':
+            x = min(x, float(sw['after']))      # a wrapped shape the squat never has: read the wrapped side
+    return x
+
+
+def _bracket(x, samples):
+    """The two entries of ``samples`` around x, and the fraction between them."""
+    k = int(np.clip(np.searchsorted(samples, x, side='right') - 1, 0, len(samples) - 2))
+    a, b = int(samples[k]), int(samples[k + 1])
+    return a, b, float((x - a) / (b - a))
+
+
+def _frames_at(Q, x, samples):
+    """A curve's reference frames at fractional sample x: the two bracketing samples lerped and normalised, as
+    the runtime does."""
+    a, b, t = _bracket(x, samples)
+    q = Q[a] if t == 0 else Q[a] * (1 - t) + Q[b] * t
+    return q / np.linalg.norm(q, axis=1, keepdims=True)
+
+
+def _rotation_at(T, x, samples):
+    a, b, t = _bracket(x, samples)
+    if t == 0:                      # on a sample: nothing to interpolate
+        return T[a, :3, :3]
+    step = Rot.from_matrix(T[a, :3, :3]).inv() * Rot.from_matrix(T[b, :3, :3])
+    return T[a, :3, :3] @ Rot.from_rotvec(step.as_rotvec() * t).as_matrix()
+
+
+def orient(model, refs, ci, P, G, shape, samples=None):
+    """Quaternions (n, 4), xyzw, for curve ci's points P (n, 3) at the frames G, its path having ``shape``.
+
+    Per span between knot bones A and B: the reference frames are the squat's at sample x = reference(...) (any
+    sample when A is B: the span is rigid in its bone). D_A = R_A(pose) R_A(x)^T carries them by bone A, D_B by
+    bone B, and point j takes slerp(D_A, D_B, f) at its fraction f along the span. A knot shared by two spans
+    takes the joint-crossing span's frame; if both cross, the earlier span's. Each frame is then turned the least
+    way onto the point's tangent."""
+    samples = _all(refs) if samples is None else samples
+    c = model.curves[ci]
+    bones = [b for b, _ in c.knots]
+    spans = len(bones) - 1
+    M = np.zeros((len(P), 3, 3))
+    done = np.zeros(len(P), bool)
+    for k in sorted(range(spans), key=lambda k: bones[k] == bones[k + 1]):
+        A, B = bones[k], bones[k + 1]
+        x = 0.0 if A == B else reference(refs, ci, A, B, G, shape, samples)
+        ref = Rot.from_quat(_frames_at(refs.Q[ci], x, samples)).as_matrix()
+        DA = G[A][:3, :3] @ _rotation_at(refs.T[A], x, samples).T
+        js = np.array([j for j in range(k * c.nseg, (k + 1) * c.nseg + 1) if not done[j]])
+        if A == B:
+            M[js] = DA @ ref[js]
+        else:
+            DB = G[B][:3, :3] @ _rotation_at(refs.T[B], x, samples).T
+            turn = Rot.from_matrix(DA.T @ DB).as_rotvec()
+            f = (js - k * c.nseg) / c.nseg
+            M[js] = DA @ Rot.from_rotvec(turn[None] * f[:, None]).as_matrix() @ ref[js]
+        done[js] = True
+    return Rot.from_matrix(np.einsum('jab,jbc->jac', least_turn(M[:, :, 0], tangent(P)), M)).as_quat()

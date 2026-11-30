@@ -11,7 +11,6 @@ import re
 import numpy as np
 
 TA = {'<i2': np.int16, '|u1': np.uint8, '<u2': np.uint16, '<u4': np.uint32, '<f4': np.float32, '|i1': np.int8}
-RTA = {np.dtype(v).str if np.dtype(v).str not in ('|u1','|i1') else np.dtype(v).str: k for k, v in TA.items()}
 GZIP_LEVEL = 9
 
 

@@ -38,7 +38,10 @@ describe('Settings › Labs › Voice cues (#785)', () => {
   it('is off by default, and turns on and off', async () => {
     const user = userEvent.setup();
     render(<MobileSettings onBack={() => {}} />);
-    const box = screen.getByRole('checkbox', { name: /Voice cues \(beta\)/ });
+    // The Labs block is lazy-loaded, so wait for it to arrive.
+    const box = await screen.findByRole('checkbox', {
+      name: /Voice cues \(beta\)/,
+    });
     expect(box).not.toBeChecked();
     await user.click(box);
     expect(box).toBeChecked();
@@ -50,7 +53,7 @@ describe('Settings › Labs › Voice cues (#785)', () => {
   it('chooses the voice and remembers it', async () => {
     const user = userEvent.setup();
     render(<MobileSettings onBack={() => {}} />);
-    expect(screen.getByRole('radio', { name: 'Dry' })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: 'Dry' })).toBeChecked();
     await user.click(screen.getByRole('radio', { name: 'Technical' }));
     expect(screen.getByRole('radio', { name: 'Technical' })).toBeChecked();
     expect(readCueVoice()).toBe('technical');
@@ -61,7 +64,9 @@ describe('Settings › Labs › Voice cues (#785)', () => {
     playLifecycle.mockResolvedValue('started');
     window.localStorage.setItem('splitiq.cues.voice', 'encouraging');
     render(<MobileSettings onBack={() => {}} />);
-    await user.click(screen.getByRole('button', { name: 'Play a test cue' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Play a test cue' })
+    );
     expect(unlockCueAudio).toHaveBeenCalledTimes(1);
     await waitFor(() =>
       expect(playLifecycle).toHaveBeenCalledWith('test', 'encouraging')
@@ -75,18 +80,22 @@ describe('Settings › Labs › Voice cues (#785)', () => {
     const user = userEvent.setup();
     playLifecycle.mockResolvedValue('failed');
     render(<MobileSettings onBack={() => {}} />);
-    await user.click(screen.getByRole('button', { name: 'Play a test cue' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Play a test cue' })
+    );
     expect(
       await screen.findByText(/Couldn.t play the cue/)
     ).toBeInTheDocument();
   });
 
-  it('reads in Spanish, with the clips staying English', () => {
+  it('reads in Spanish, with the clips staying English', async () => {
     i18n.load('es', { ...en, ...viewsEn, ...es, ...viewsEs });
     i18n.activate('es');
     render(<MobileSettings onBack={() => {}} />);
     expect(
-      screen.getByRole('checkbox', { name: /Indicaciones de voz \(beta\)/ })
+      await screen.findByRole('checkbox', {
+        name: /Indicaciones de voz \(beta\)/,
+      })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', {

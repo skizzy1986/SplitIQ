@@ -1,7 +1,7 @@
 import { THEME } from '../../constants/theme.js';
 import { SPACE } from '../../constants/tokens.js';
 import { primaryButton } from './ui.js';
-import { reloadPage } from '../utils/reloadPage.js';
+import { reloadPage } from '../../tool/utils/reloadPage.js';
 
 export const SCENE_ERROR_MESSAGES = {
   contextlost:

@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { REGION_NAMES, REGION_OF } from '../constants/muscleRegions.js';
-import { MUSCLE_SYNONYMS } from '../constants/muscleSynonyms.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
+import {
+  REGION_NAMES,
+  REGION_OF,
+} from '../../squat/constants/muscleRegions.js';
+import { MUSCLE_SYNONYMS } from '../../squat/constants/muscleSynonyms.js';
 import {
   buildMuscleIndex,
   filterMuscles,
@@ -217,7 +221,7 @@ describe('slugify', () => {
 });
 
 describe('buildMuscleIndex', () => {
-  const index = buildMuscleIndex(MUSCLES);
+  const index = buildMuscleIndex(MUSCLES, SQUAT_MOVEMENT.muscles);
 
   it('indexes every muscle with the fields the UI needs', () => {
     expect(index.all).toHaveLength(118);
@@ -247,20 +251,23 @@ describe('buildMuscleIndex', () => {
   });
 
   it('survives an absent manifest', () => {
-    const empty = buildMuscleIndex(undefined);
+    const empty = buildMuscleIndex(undefined, SQUAT_MOVEMENT.muscles);
     expect(empty.all).toEqual([]);
     expect(empty.regions).toEqual([]);
   });
 
   it('throws rather than defaulting a muscle the region map does not cover', () => {
     expect(() =>
-      buildMuscleIndex([...MUSCLES, { name: 'Extra muscle' }])
+      buildMuscleIndex(
+        [...MUSCLES, { name: 'Extra muscle' }],
+        SQUAT_MOVEMENT.muscles
+      )
     ).toThrow(/No region for muscle 118 \(Extra muscle\)/);
   });
 });
 
 describe('filterMuscles', () => {
-  const index = buildMuscleIndex(MUSCLES);
+  const index = buildMuscleIndex(MUSCLES, SQUAT_MOVEMENT.muscles);
   const names = (q) =>
     filterMuscles(index, q).regions.flatMap((g) => g.items.map((m) => m.name));
 
@@ -282,9 +289,9 @@ describe('filterMuscles', () => {
     expect(names('quads')).toContain('Vastus lateralis');
     expect(names('lats')).toContain('Latissimus dorsi');
     expect(names('grip')).toContain('Flexor digitorum profundus');
-    expect(regionsMatching('calves').has(6)).toBe(true);
+    expect(regionsMatching('calves', SQUAT_MOVEMENT.muscles).has(6)).toBe(true);
     // A partial word still finds the region, so the filter works as you type.
-    expect(regionsMatching('glu').has(0)).toBe(true);
+    expect(regionsMatching('glu', SQUAT_MOVEMENT.muscles).has(0)).toBe(true);
     expect(Object.values(MUSCLE_SYNONYMS).every((id) => REGION_NAMES[id])).toBe(
       true
     );
@@ -293,12 +300,16 @@ describe('filterMuscles', () => {
   // The matcher used to test `q.includes(word)` as well, which made any query
   // CONTAINING a coach word drag in that word's whole region.
   it('does not drag in a region because the query contains a coach word', () => {
-    expect(regionsMatching('gluteus medius').size).toBe(0);
+    expect(regionsMatching('gluteus medius', SQUAT_MOVEMENT.muscles).size).toBe(
+      0
+    );
     expect(names('gluteus medius')).toEqual(['Gluteus medius']);
     expect(names('gluteus medius')).not.toContain('Adductor magnus');
     expect(names('gluteus medius')).not.toContain('Gluteus maximus');
 
-    expect(regionsMatching('quadratus lumborum').size).toBe(0);
+    expect(
+      regionsMatching('quadratus lumborum', SQUAT_MOVEMENT.muscles).size
+    ).toBe(0);
     expect(names('quadratus lumborum')).toEqual(['Quadratus lumborum']);
     expect(names('quadratus lumborum')).not.toContain('Vastus lateralis');
   });
@@ -306,9 +317,9 @@ describe('filterMuscles', () => {
   it('ignores the synonym table for a one- or two-character query', () => {
     // "a" used to reach nine of the eleven regions.
     for (const q of ['a', 'g', 'ab', 'hi', 'q']) {
-      expect(regionsMatching(q).size, q).toBe(0);
+      expect(regionsMatching(q, SQUAT_MOVEMENT.muscles).size, q).toBe(0);
     }
-    expect(regionsMatching('')).toEqual(new Set());
+    expect(regionsMatching('', SQUAT_MOVEMENT.muscles)).toEqual(new Set());
     // Names and roles still match, which is what a two-letter query means.
     expect(names('ab').length).toBeLessThan(118);
     expect(names('ab')).toContain('Rectus abdominis');
@@ -346,7 +357,7 @@ describe('filterMuscles', () => {
 });
 
 describe('findBySlug', () => {
-  const index = buildMuscleIndex(MUSCLES);
+  const index = buildMuscleIndex(MUSCLES, SQUAT_MOVEMENT.muscles);
 
   it('resolves a live slug and rejects everything else', () => {
     expect(findBySlug(index, 'soleus').name).toBe('Soleus');

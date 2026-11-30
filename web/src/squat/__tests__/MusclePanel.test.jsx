@@ -13,8 +13,12 @@ import {
   ACT_NOTE,
   HEAT_LEGEND,
 } from '../constants/activationBands.js';
-import { buildMuscleIndex, filterMuscles } from '../utils/muscleIndex.js';
-import { bandOf, peakBandOf } from '../utils/activation.js';
+import {
+  buildMuscleIndex,
+  filterMuscles,
+} from '../../tool/utils/muscleIndex.js';
+import { bandOf, peakBandOf } from '../../tool/utils/activation.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 const manifest = JSON.parse(
   readFileSync(
@@ -23,7 +27,7 @@ const manifest = JSON.parse(
   )
 );
 const MUSCLES = manifest.meta.muscles;
-const index = buildMuscleIndex(MUSCLES);
+const index = buildMuscleIndex(MUSCLES, SQUAT_MOVEMENT.muscles);
 
 function List(props = {}) {
   const query = props.query ?? '';
@@ -226,7 +230,13 @@ describe('MuscleCard', () => {
         muscle={props.muscle === undefined ? entry : props.muscle}
         band={props.band === undefined ? ACT_BANDS[0] : props.band}
         peakBand={
-          props.peakBand === undefined ? peakBandOf(MUSCLES[0]) : props.peakBand
+          props.peakBand === undefined
+            ? peakBandOf(
+                MUSCLES[0],
+                SQUAT_MOVEMENT.timeline.directions,
+                SQUAT_MOVEMENT.activation.bands
+              )
+            : props.peakBand
         }
         depthPercent={props.depthPercent ?? 10}
         phase={props.phase ?? 'Descent'}
@@ -259,7 +269,15 @@ describe('MuscleCard', () => {
 
   it('replaces the band with ACT_NONE for a tendon', () => {
     const itb = index.all[7];
-    card({ muscle: itb, band: null, peakBand: peakBandOf(MUSCLES[7]) });
+    card({
+      muscle: itb,
+      band: null,
+      peakBand: peakBandOf(
+        MUSCLES[7],
+        SQUAT_MOVEMENT.timeline.directions,
+        SQUAT_MOVEMENT.activation.bands
+      ),
+    });
     expect(screen.getByTestId('muscle-band')).toHaveTextContent(ACT_NONE);
     expect(screen.queryByTestId('muscle-peak')).toBeNull();
     expect(screen.queryByText(ACT_NOTE)).toBeNull();
@@ -270,7 +288,15 @@ describe('MuscleCard', () => {
     <MuscleCard
       muscle={muscle}
       band={muscle ? ACT_BANDS[0] : null}
-      peakBand={muscle ? peakBandOf(MUSCLES[0]) : null}
+      peakBand={
+        muscle
+          ? peakBandOf(
+              MUSCLES[0],
+              SQUAT_MOVEMENT.timeline.directions,
+              SQUAT_MOVEMENT.activation.bands
+            )
+          : null
+      }
       depthPercent={10}
       phase="Descent"
       direction="lowering"
@@ -327,7 +353,7 @@ describe('MuscleCard', () => {
   });
 
   it('reads the band from bandOf, so card and model cannot disagree', () => {
-    card({ band: bandOf(0.7) });
+    card({ band: bandOf(0.7, SQUAT_MOVEMENT.activation.bands) });
     expect(screen.getByTestId('muscle-band')).toHaveTextContent('High at 10%');
   });
 });

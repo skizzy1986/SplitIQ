@@ -37,10 +37,9 @@ Its prose is held to the honesty rules by
 `web/src/movements/__tests__/proseScan.test.js` (R16, #444): no EMG in a muscle
 role, no "measured activation", no year in the activation copy, every region
 named and none called "Other", the share copy never measured or recorded, and the
-`referencesDoc` file present. Two of these have no subject in the squat's config
-yet: its share copy arrives in 5c and its activation copy in 5d. Until then the
-scan lists them as pending, and fails once the subject arrives so the pending
-entry has to go. The squat's fixture-shaped checks (exact counts,
+`referencesDoc` file present. One of these has no subject in the squat's config
+yet: its activation copy arrives in 5d. Until then the scan lists it as
+pending, and fails once the subject arrives so the pending entry has to go. The squat's fixture-shaped checks (exact counts,
 pinned strings, the numbers matched against its references doc) stay in
 `web/src/squat/__tests__/content.test.js`.
 
@@ -51,10 +50,11 @@ scene style's numbers) are in `web/src/movements/squat/__tests__/movement.test.j
 
 Required: `id`, `route`, `page`, `data`, `phases`, `timeline`, `muscles`,
 `activation`, `guide`, `formCheck`, `metrics`, `method`, `references`,
-`attribution`, `equipment`, `stage`, `layers`, `body`, `brand`, `referencesDoc`.
-Optional: `velocity`, `share`, `copy`. `share` (the share strings, 5c) and `copy`
-(the page's inline strings, 5c and 5e) are reserved for #758's later steps; no
-config holds them yet and their shapes are set when they arrive.
+`attribution`, `equipment`, `stage`, `layers`, `body`, `brand`, `referencesDoc`,
+`share`. Optional: `velocity`, `copy`. `share` is the share strings by role
+(`squat/constants/share.js`, `SQUAT_SHARE`, 5c). `copy` is the page's own words
+by role (`squat/constants/copy.js`, `SQUAT_COPY`): 5c moves only `staleLink`;
+the rest arrive with their components in 5d and 5e.
 
 | Field           | Shape                                                                                   | Source                                                            | Read by                                                                                                                                                              |
 | --------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -210,9 +210,10 @@ takes the whole block or `null`:
 
 ## Out of scope
 
-The config does not yet hold the share copy (`share.js`) or the activation UI copy
-(`ACT_NOTE`, `STALE_LINK` and the rest). #758 moves them in through `share` and
-`copy` (5c, 5e) and the `activation` strings (5d), so the prose scan covers them.
+The config does not yet hold the activation UI copy (`ACT_NOTE` and the rest) or
+the page's other inline strings. #758 moves them in through the `activation`
+strings (5d) and `copy` (5d, 5e), so the prose scan covers them. The share copy
+(`share`) and `copy.staleLink` arrived in 5c.
 `contrastPairs.js` stays out: it is test data, not a fact about the movement. Plate load is not data. Another implement
 is a new builder in `anatomy/scene/equipment/` (the erg is #760). The mesh sets are
 not config: they come from the data (`meta.sets`, or the default table in

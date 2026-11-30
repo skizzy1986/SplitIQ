@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'espree';
 import { MOVEMENT_ROUTES } from '../../utils/movementRoute.js';
 
 // One shape for every movement config (#758): the squat's today, the row's
@@ -16,7 +17,7 @@ const DOC = readFileSync(
   'utf8'
 );
 
-export const REQUIRED = [
+const REQUIRED = [
   'id',
   'route',
   'page',
@@ -37,8 +38,9 @@ export const REQUIRED = [
   'body',
   'brand',
   'referencesDoc',
+  'share',
 ];
-export const OPTIONAL = ['velocity', 'share', 'copy'];
+const OPTIONAL = ['velocity', 'copy'];
 const LAYER_IDS = ['muscles', 'skeleton', 'skin', 'clothes'];
 
 // Exact key sets, written out here rather than read from the scene style, so
@@ -71,7 +73,7 @@ function walk(value, path, out = []) {
   return out;
 }
 
-export const RULES = {
+const RULES = {
   keys(c) {
     const out = [];
     for (const k of REQUIRED)
@@ -322,22 +324,40 @@ const configs = await Promise.all(
   })
 );
 
-// Every module specifier a source file loads statically: `import … from`,
-// a bare `import '…'`, and `export … from`, in either quote style.
-const IMPORT = /\bimport\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"\n]+)\1/g;
-const EXPORT_FROM =
-  /\bexport\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"\n]+)\1/g;
-export const importsOf = (src) =>
-  [...src.matchAll(IMPORT), ...src.matchAll(EXPORT_FROM)].map((m) => m[2]);
+// Every module specifier a source file loads statically (`import … from`,
+// a bare `import '…'`, `export … from`), read by a parser, so comments,
+// quotes and line breaks change nothing. An import() or any use of
+// import.meta (an import.meta.glob, say) loads at run time.
+function readImports(src) {
+  const specs = [];
+  let runtime = false;
+  const visit = (node) => {
+    if (/^(Import|ExportAll|ExportNamed)Declaration$/.test(node.type)) {
+      if (node.source) specs.push(node.source.value);
+    }
+    if (node.type === 'ImportExpression' || node.type === 'MetaProperty') {
+      runtime = true;
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'loc' || key === 'range') continue;
+      for (const child of Array.isArray(value) ? value : [value]) {
+        if (child && typeof child.type === 'string') visit(child);
+      }
+    }
+  };
+  visit(parse(src, { ecmaVersion: 'latest', sourceType: 'module' }));
+  return { specs, runtime };
+}
+export const importsOf = (src) => readImports(src).specs;
 
 // What a movement.js loads from outside its own constants folder.
 export function foreignImports(id, src) {
-  const specs = importsOf(src);
+  const { specs, runtime } = readImports(src);
   const out = specs
     .filter((f) => !f.startsWith(`../../${id}/constants/`))
     .map((f) => `imports ${f}`);
   if (!specs.length) out.push('imports no constants');
-  if (/\bimport\s*\(/.test(src)) out.push('imports at run time');
+  if (runtime) out.push('imports at run time');
   return out;
 }
 
@@ -437,6 +457,7 @@ const SAMPLE = f({
     defaults: f({ muscles: true, skeleton: true }),
     hashKey: 'hide',
   }),
+  share: f({ button: 'Copy link', copied: 'Link copied.' }),
   body: null,
   brand: null,
   referencesDoc: 'docs/x/REFERENCES.md',
@@ -455,6 +476,7 @@ const stageWith = (patch) => ({
 // [rule, the broken config, the problem it must report]
 const BROKEN = [
   ['keys', without(SAMPLE, 'stage'), 'missing stage'],
+  ['keys', without(SAMPLE, 'share'), 'missing share'],
   ['keys', { ...SAMPLE, colour: 'red' }, 'unknown key colour'],
   [
     'frozen',
@@ -758,9 +780,23 @@ const BAD_IMPORTS = [
     'imports ../../squat/utils/x.js',
   ],
   ["const m = import('../../squat/constants/a.js');", 'imports at run time'],
+  [
+    "import {\n  Z, // a comment in the braces\n} from '../../utils/movementRoute.js';",
+    'imports ../../utils/movementRoute.js',
+  ],
+  [
+    "import { Y /* } from '../../squat/constants/x.js' */ } from '../../utils/b.js';",
+    'imports ../../utils/b.js',
+  ],
+  [
+    "const g = import.meta.glob('../../squat/constants/*.js', { eager: true });",
+    'imports at run time',
+  ],
   ['export const X = 1;', 'imports no constants'],
 ];
-const OWN = "import { A } from '../../squat/constants/a.js';\n";
+// A parser refuses a name imported twice, so the config's own import uses a
+// name no sample reuses.
+const OWN = "import { OWN_A } from '../../squat/constants/a.js';\n";
 
 describe('the import check', () => {
   it('passes a config loading only its own constants', () => {

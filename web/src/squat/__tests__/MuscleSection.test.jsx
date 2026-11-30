@@ -12,7 +12,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import SquatApp from '../SquatApp.jsx';
 import { ACT_NOTE, STALE_LINK } from '../constants/activationBands.js';
-import { activationAt } from '../utils/activation.js';
+import { activationAt } from '../../tool/utils/activation.js';
 
 // The muscle panel inside the real app shell, with the scene faked at the
 // loadScene seam — the same seam SquatScene.test.jsx uses.

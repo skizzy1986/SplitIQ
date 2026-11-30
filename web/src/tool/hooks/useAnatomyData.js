@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { captureError } from '../../utils/sentry.js';
-import { createAnatomyWorker } from '../workers/createAnatomyWorker.js';
 import { validateManifest } from '../utils/manifest.js';
-import { summariseRep } from '../utils/repSummary.js';
-import { DATA_ASSET } from '../constants/dataAsset.js';
 
 export const OFFLINE_MESSAGE = '3D view needs a connection the first time.';
 export const FAILED_MESSAGE =
   'The anatomy data could not be loaded. Check your connection and try again.';
 
-const INITIAL = {
+const initial = (data) => ({
   stage: 'fetching',
   loaded: 0,
-  total: DATA_ASSET.bin.bytes,
+  total: data.bin.bytes,
   manifest: null,
   summary: null,
   buffer: null,
   error: null,
-};
+});
 
 const isOffline = () =>
   typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -35,9 +32,12 @@ const isOffline = () =>
 export function useAnatomyData({
   manifestUrl,
   capabilities,
-  createWorker = createAnatomyWorker,
+  data,
+  kind,
+  createWorker,
+  summarise,
 }) {
-  const [state, setState] = useState(INITIAL);
+  const [state, setState] = useState(() => initial(data));
   const [attempt, setAttempt] = useState(0);
   // No point streaming 2.2 MB into a browser that cannot show or unpack it.
   const canDecode =
@@ -71,8 +71,8 @@ export function useAnatomyData({
         const res = await fetch(manifestUrl, { signal: controller.signal });
         if (!res.ok) throw new Error(`Manifest HTTP ${res.status}`);
         manifest = await res.json();
-        validateManifest(manifest);
-        patch({ manifest, summary: summariseRep(manifest.meta) });
+        validateManifest(manifest, null, kind);
+        patch({ manifest, summary: summarise(manifest.meta) });
       } catch (error) {
         // An abort is the effect's own cleanup, not a failure to report.
         if (error?.name === 'AbortError') return;
@@ -98,7 +98,7 @@ export function useAnatomyData({
           setTimeout(() => {
             if (cancelled) return;
             try {
-              validateManifest(manifest, data.buffer);
+              validateManifest(manifest, data.buffer, kind);
               patch({ stage: 'ready', buffer: data.buffer });
             } catch (error) {
               fail(error, 'building');
@@ -122,11 +122,11 @@ export function useAnatomyData({
       controller.abort();
       release();
     };
-  }, [manifestUrl, canDecode, createWorker, attempt]);
+  }, [manifestUrl, canDecode, createWorker, summarise, kind, attempt]);
 
   const retry = useCallback(() => {
-    setState(INITIAL);
+    setState(initial(data));
     setAttempt((n) => n + 1);
-  }, []);
+  }, [data]);
   return { ...state, retry };
 }

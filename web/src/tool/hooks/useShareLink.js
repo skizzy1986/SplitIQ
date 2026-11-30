@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { captureError } from '../../utils/sentry.js';
-import {
-  SHARE_BLOCKED,
-  SHARE_COPIED,
-  SHARE_COPIED_MS,
-  SHARE_UNAVAILABLE,
-} from '../constants/share.js';
 
 const IDLE = {
   outcome: 'idle',
@@ -40,7 +34,7 @@ const here = () => {
  * failure is a defect and is. Every path shows a message and leaves the user
  * holding the link.
  */
-export function useShareLink({ getLink, fieldRef, buttonRef }) {
+export function useShareLink({ getLink, fieldRef, buttonRef, share }) {
   const [state, setState] = useState(IDLE);
   const seq = useRef(0);
 
@@ -53,7 +47,7 @@ export function useShareLink({ getLink, fieldRef, buttonRef }) {
     const fallback = (outcome, link) =>
       settle((s) => ({
         outcome,
-        message: outcome === 'unavailable' ? SHARE_UNAVAILABLE : SHARE_BLOCKED,
+        message: outcome === 'unavailable' ? share.unavailable : share.blocked,
         link,
         fieldOpen: true,
         shown: s.shown + 1,
@@ -92,7 +86,7 @@ export function useShareLink({ getLink, fieldRef, buttonRef }) {
         settle((s) => ({
           ...s,
           outcome: 'copied',
-          message: SHARE_COPIED,
+          message: share.copied,
           link,
           fieldOpen: false,
         })),
@@ -115,10 +109,10 @@ export function useShareLink({ getLink, fieldRef, buttonRef }) {
     const id = setTimeout(
       () =>
         setState((s) => (s.outcome === 'copied' ? { ...s, message: '' } : s)),
-      SHARE_COPIED_MS
+      share.copiedMs
     );
     return () => clearTimeout(id);
-  }, [state.outcome, state.message]);
+  }, [state.outcome, state.message, share]);
 
   // focus() first: select() alone does not focus, and the highlight only
   // shows on a focused field (MDN, HTMLInputElement.setSelectionRange).

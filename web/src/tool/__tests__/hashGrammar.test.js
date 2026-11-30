@@ -53,6 +53,21 @@ describe('createHashGrammar: the squat instance', () => {
     expect(squat.T_MAX).toBe(T_MAX);
     expect(squat.MUSCLE_SLUG_RE).toBe(MUSCLE_SLUG_RE);
     expect(squat.CAM_LIMITS).toBe(CAM_LIMITS);
+    // The values, not only the names (M41, M41b).
+    expect(squat.GUIDE_PANE_IDS).toEqual([
+      'phases',
+      'metrics',
+      'measured',
+      'method',
+      'sources',
+    ]);
+    expect(squat.GRAPH_TAB_IDS).toEqual([
+      'angles',
+      'moments',
+      'force',
+      'act',
+      'len',
+    ]);
   });
 
   it('drops a row-only key on /squat, and re-formats without it', () => {
@@ -176,5 +191,75 @@ describe('createHashGrammar: extras and show (made-up row-like grammar)', () => 
     });
     expect(untouched).toEqual(EMPTY);
     expect(ROWISH.shareState({ frame: 0, t: 0 }).show).toBeNull();
+  });
+});
+
+// Today's behaviour, pinned so #760 meets no surprise (#758 5c, ruled
+// test-only). Whether a key collision should throw is #760's to decide.
+describe('createHashGrammar: behaviour pinned for #760 (made-up grammars)', () => {
+  it('hands an extra its value as a string, whatever it was given (M10)', () => {
+    const N = createHashGrammar({
+      path: '/n',
+      guidePanes: [],
+      tabs: [],
+      layers: { ids: ['skin'], hashKey: 'show', defaults: { skin: true } },
+      extras: [{ key: 'n', parse: (s) => (s.trim() === '24' ? 24 : null) }],
+    });
+    expect(N.format({ n: 24 })).toBe('#n=24');
+    expect(N.shareState({ frame: 0, t: 0, n: 24 }).n).toBe(24);
+  });
+
+  it('compares show with its defaults after cleaning the list (M42)', () => {
+    expect(ROWISH.format({ show: ['skin', 'nope'] })).toBe('');
+    expect(ROWISH.format({ show: ['nope', 'skin', 'skin'] })).toBe('');
+  });
+
+  it('reads an extra by its exact key only (M43)', () => {
+    expect(ROWISH.parse('#spmx=24&SPM=24&sp=24')).toEqual(ROWISH.parse(''));
+  });
+
+  it('lets a core key win over an extra with the same key (M44)', () => {
+    const tag = (key) => ({
+      key,
+      parse: (s) => (/^[a-z]+$/.test(s) ? `${key}:${s}` : null),
+    });
+    const C = createHashGrammar({
+      path: '/c',
+      guidePanes: ['phases'],
+      tabs: ['angles', 'force'],
+      layers: {
+        ids: ['muscles', 'skin'],
+        hashKey: 'hide',
+        defaults: { muscles: true, skin: true },
+      },
+      extras: [
+        tag('tab'),
+        tag('hide'),
+        { key: 'n', parse: (s) => `first:${s}` },
+        { key: 'n', parse: (s) => `second:${s}` },
+      ],
+    });
+    // A valid core value goes to the core key; what the core drops goes to
+    // the extra, except under the hashKey, which never falls through.
+    expect(C.parse('#tab=force').tab).toBe('force');
+    expect(C.parse('#tab=zzz').tab).toBe('tab:zzz');
+    expect(C.parse('#hide=skin').hide).toEqual(['skin']);
+    expect(C.parse('#hide=zzz').hide).toBeNull();
+    // Two extras with one key: the first parses, both write.
+    expect(C.parse('#n=a').n).toBe('first:a');
+    expect(C.format({ tab: 'force', hide: ['skin'], n: 'a' })).toBe(
+      '#tab=tab:force&hide=hide:skin&n=first:a&n=second:a&tab=force&hide=skin'
+    );
+    expect(C.shareState({ frame: 0, t: 0, tab: 'force', n: 'a' })).toEqual({
+      guide: null,
+      t: null,
+      tab: 'force',
+      hide: null,
+      n: 'second:a',
+      m: null,
+      paused: false,
+      cam: null,
+      heat: false,
+    });
   });
 });

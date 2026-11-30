@@ -15,10 +15,10 @@ import userEvent from '@testing-library/user-event';
 import SquatApp from '../SquatApp.jsx';
 import { captureError } from '../../utils/sentry.js';
 import { scenePalette } from '../../anatomy/utils/sceneColours.js';
-import { useAnatomyScene } from '../hooks/useAnatomyScene.js';
-import { reloadPage } from '../utils/reloadPage.js';
+import { useAnatomyScene } from '../../tool/hooks/useAnatomyScene.js';
+import { reloadPage } from '../../tool/utils/reloadPage.js';
 import { camToPose } from '../utils/squatHash.js';
-import { regionMuscles, topActivated } from '../utils/strainFocus.js';
+import { regionMuscles, topActivated } from '../../tool/utils/strainFocus.js';
 import { directionAt, repInfo } from '../../anatomy/utils/rep.js';
 import { PHASES } from '../constants/phases.js';
 import { BARBELL } from '../constants/barbell.js';
@@ -40,7 +40,7 @@ vi.mock('../workers/createAnatomyWorker.js', () => ({
   },
 }));
 vi.mock('../../utils/sentry.js', () => ({ captureError: vi.fn() }));
-vi.mock('../utils/reloadPage.js', () => ({ reloadPage: vi.fn() }));
+vi.mock('../../tool/utils/reloadPage.js', () => ({ reloadPage: vi.fn() }));
 
 const ASSETS = join(process.cwd(), 'src/squat/assets');
 const manifest = JSON.parse(
@@ -987,7 +987,14 @@ describe('strain focus on the model (criteria 10, 11, 21)', () => {
     const info = repInfo(manifest.meta.rep, PHASES.length);
     return regionMuscles(
       MUSCLES,
-      topActivated(MUSCLES, info.s[frame], directionAt(info, frame))
+      topActivated(
+        MUSCLES,
+        info.s[frame],
+        directionAt(info, frame),
+        SQUAT_MOVEMENT.muscles.regionOf,
+        SQUAT_MOVEMENT.activation
+      ),
+      SQUAT_MOVEMENT.muscles.regionOf
     );
   };
   async function open(hash) {

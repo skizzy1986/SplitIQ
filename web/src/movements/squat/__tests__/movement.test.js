@@ -17,6 +17,7 @@ import { MUSCLE_SYNONYMS } from '../../../squat/constants/muscleSynonyms.js';
 import {
   ACT_BANDS,
   HEAT_STOPS,
+  STALE_LINK,
   TOP_N,
 } from '../../../squat/constants/activationBands.js';
 import {
@@ -38,6 +39,8 @@ import { ATTRIBUTION } from '../../../squat/constants/attribution.js';
 import { BARBELL } from '../../../squat/constants/barbell.js';
 import { SQUAT_STAGE } from '../../../squat/constants/stage.js';
 import { SQUAT_LAYERS } from '../../../squat/constants/layers.js';
+import { SQUAT_SHARE } from '../../../squat/constants/share.js';
+import * as SHARE from '../../../squat/constants/share.js';
 import { SCENE_STYLE } from '../../../anatomy/constants/sceneStyle.js';
 import {
   canonicalMovementUrl,
@@ -45,10 +48,6 @@ import {
 } from '../../../utils/movementRoute.js';
 
 const ROOT = process.cwd();
-const SOURCE = readFileSync(
-  join(ROOT, 'src/movements/squat/movement.js'),
-  'utf8'
-);
 
 // Every value reachable from the config, with its path, for the plain-data walk.
 function walk(value, path, out) {
@@ -89,23 +88,6 @@ describe('SQUAT_MOVEMENT', () => {
     ]) {
       expect(Object.isFrozen(SQUAT_MOVEMENT[key]), key).toBe(true);
     }
-  });
-
-  // Every static load: `import … from`, a bare `import '…'` and
-  // `export … from`, in either quote style (movementShape.test.js holds the
-  // same check for every movement, with broken samples).
-  it('imports nothing but the squat constants (no React, no logic)', () => {
-    const specs = [
-      ...SOURCE.matchAll(
-        /\bimport\s*(?:[\w$*{}\s,]+?\s*from\s*)?(['"])([^'"\n]+)\1/g
-      ),
-      ...SOURCE.matchAll(
-        /\bexport\s*(?:\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(['"])([^'"\n]+)\1/g
-      ),
-    ].map((m) => m[2]);
-    expect(specs.length).toBeGreaterThan(0);
-    for (const f of specs) expect(f).toMatch(/^\.\.\/\.\.\/squat\/constants\//);
-    expect(SOURCE).not.toMatch(/\bimport\s*\(/);
   });
 
   // Until 5b and 5d the squat names its layers in three places: this config,
@@ -156,6 +138,29 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.body).toBeNull();
     expect(M.brand).toBeNull();
     expect(M.referencesDoc).toBe('docs/squat/REFERENCES.md');
+    expect(M.share).toBe(SQUAT_SHARE);
+    expect(M.copy.staleLink).toBe(STALE_LINK);
+  });
+
+  // 5c (#758): the share strings by role, each the constant itself, and the
+  // one page string 5c needs in copy. Nothing else moves into copy yet.
+  it('carries the share strings by role, and only the stale-link line in copy', () => {
+    const S = SQUAT_MOVEMENT.share;
+    expect(S).toEqual({
+      title: SHARE.SHARE_TITLE,
+      button: SHARE.SHARE_BUTTON,
+      buttonLabel: SHARE.SHARE_BUTTON_LABEL,
+      waiting: SHARE.SHARE_WAITING,
+      copied: SHARE.SHARE_COPIED,
+      blocked: SHARE.SHARE_BLOCKED,
+      unavailable: SHARE.SHARE_UNAVAILABLE,
+      fieldLabel: SHARE.SHARE_FIELD_LABEL,
+      close: SHARE.SHARE_CLOSE,
+      copiedMs: SHARE.SHARE_COPIED_MS,
+    });
+    expect(Object.isFrozen(S)).toBe(true);
+    expect(SQUAT_MOVEMENT.copy).toEqual({ staleLink: STALE_LINK });
+    expect(Object.isFrozen(SQUAT_MOVEMENT.copy)).toBe(true);
   });
 
   // The squat's stage repeats the scene style's numbers, which stay the

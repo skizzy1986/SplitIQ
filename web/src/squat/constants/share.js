@@ -17,3 +17,17 @@ export const SHARE_CLOSE = 'Close';
 // "Link copied." clears after this long: left up, it would sit beside a view
 // the user has since changed.
 export const SHARE_COPIED_MS = 4000;
+
+// The share block of the movement config (#758): the same strings, by role.
+export const SQUAT_SHARE = Object.freeze({
+  title: SHARE_TITLE,
+  button: SHARE_BUTTON,
+  buttonLabel: SHARE_BUTTON_LABEL,
+  waiting: SHARE_WAITING,
+  copied: SHARE_COPIED,
+  blocked: SHARE_BLOCKED,
+  unavailable: SHARE_UNAVAILABLE,
+  fieldLabel: SHARE_FIELD_LABEL,
+  close: SHARE_CLOSE,
+  copiedMs: SHARE_COPIED_MS,
+});

@@ -208,7 +208,9 @@ complete example of this contract (SKINNING.md §12).
 
 The `movement` config now exists: `web/src/movements/squat/movement.js`
 (`SQUAT_MOVEMENT`), with its field-by-field contract in
-[`docs/squat/MOVEMENT_CONFIG.md`](../squat/MOVEMENT_CONFIG.md). The phases and the
+[`docs/movements/MOVEMENT_CONFIG.md`](../movements/MOVEMENT_CONFIG.md), which
+`web/src/movements/__tests__/movementShape.test.js` checks every config on disk
+against. The phases and the
 rep's two halves are read through it; most of the rest of the tool still reads its
 constants directly, so a second movement is a second file of that shape plus the items
 above.

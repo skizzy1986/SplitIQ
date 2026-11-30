@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { STALE_LINK } from '../constants/activationBands.js';
 import { findBySlug } from '../utils/muscleIndex.js';
 
 /**
@@ -11,7 +10,7 @@ import { findBySlug } from '../utils/muscleIndex.js';
  * useAnatomyViewState: of the view, only the settled rep time reaches the
  * hash (written by SquatApp), and SquatScene.test.jsx pins that.
  */
-export function useMuscleSelection({ index, hash, setHash }) {
+export function useMuscleSelection({ index, hash, setHash, staleLink }) {
   const slug = hash.m;
   // While the manifest is still loading there is nothing to resolve against,
   // so the slug is HELD rather than cleared — clearing it here is how a deep
@@ -51,6 +50,6 @@ export function useMuscleSelection({ index, hash, setHash }) {
     muscle,
     select,
     clear,
-    notice: dead ? STALE_LINK : null,
+    notice: dead ? staleLink : null,
   };
 }

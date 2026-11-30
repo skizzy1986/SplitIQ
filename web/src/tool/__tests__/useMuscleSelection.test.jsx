@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, renderHook } from '@testing-library/react';
 import { useMuscleSelection } from '../hooks/useMuscleSelection.js';
-import { useSquatHashState } from '../hooks/useSquatHashState.js';
+import { useSquatHashState } from '../../squat/hooks/useSquatHashState.js';
 import { useAnatomyViewState } from '../hooks/useAnatomyViewState.js';
-import { STALE_LINK } from '../constants/activationBands.js';
+import { STALE_LINK } from '../../squat/constants/activationBands.js';
 import { buildMuscleIndex } from '../utils/muscleIndex.js';
+import { REP_TIMELINE } from '../timeline/rep.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 const manifest = JSON.parse(
   readFileSync(
@@ -13,8 +15,8 @@ const manifest = JSON.parse(
     'utf8'
   )
 );
-const LOADED = buildMuscleIndex(manifest.meta.muscles);
-const EMPTY = buildMuscleIndex(undefined);
+const LOADED = buildMuscleIndex(manifest.meta.muscles, SQUAT_MOVEMENT.muscles);
+const EMPTY = buildMuscleIndex(undefined, SQUAT_MOVEMENT.muscles);
 
 // The real hash hook, so replaceState-vs-pushState is exercised for real.
 function harness(index) {
@@ -24,7 +26,12 @@ function harness(index) {
       return {
         hash,
         setHash,
-        sel: useMuscleSelection({ index: idx, hash, setHash }),
+        sel: useMuscleSelection({
+          index: idx,
+          hash,
+          setHash,
+          staleLink: SQUAT_MOVEMENT.copy.staleLink,
+        }),
       };
     },
     { initialProps: { index } }
@@ -138,14 +145,18 @@ describe('useMuscleSelection', () => {
 
 describe('useAnatomyViewState heatmap', () => {
   it('is off by default and a sibling of layers, never inside them', () => {
-    const { result } = renderHook(() => useAnatomyViewState(null));
+    const { result } = renderHook(() =>
+      useAnatomyViewState(null, undefined, SQUAT_MOVEMENT, REP_TIMELINE)
+    );
     expect(result.current.heatmap).toBe(false);
     expect(result.current.layers).toEqual({ muscles: true, skeleton: true });
     expect(result.current.layers.heatmap).toBeUndefined();
   });
 
   it('toggles without disturbing the layers', () => {
-    const { result } = renderHook(() => useAnatomyViewState(null));
+    const { result } = renderHook(() =>
+      useAnatomyViewState(null, undefined, SQUAT_MOVEMENT, REP_TIMELINE)
+    );
     act(() => result.current.setHeatmap(true));
     expect(result.current.heatmap).toBe(true);
     expect(result.current.layers).toEqual({ muscles: true, skeleton: true });
@@ -154,7 +165,9 @@ describe('useAnatomyViewState heatmap', () => {
   });
 
   it('coerces whatever it is handed to a boolean', () => {
-    const { result } = renderHook(() => useAnatomyViewState(null));
+    const { result } = renderHook(() =>
+      useAnatomyViewState(null, undefined, SQUAT_MOVEMENT, REP_TIMELINE)
+    );
     act(() => result.current.setHeatmap('yes'));
     expect(result.current.heatmap).toBe(true);
     act(() => result.current.setHeatmap(undefined));
@@ -162,7 +175,9 @@ describe('useAnatomyViewState heatmap', () => {
   });
 
   it('is ignored by the layer action, which only knows meshes', () => {
-    const { result } = renderHook(() => useAnatomyViewState(null));
+    const { result } = renderHook(() =>
+      useAnatomyViewState(null, undefined, SQUAT_MOVEMENT, REP_TIMELINE)
+    );
     act(() => result.current.setLayer('heatmap', true));
     expect(result.current.heatmap).toBe(false);
     expect(result.current.layers.heatmap).toBeUndefined();

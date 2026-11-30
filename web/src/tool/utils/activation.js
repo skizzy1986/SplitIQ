@@ -1,6 +1,3 @@
-import { ACT_BANDS } from '../constants/activationBands.js';
-import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
-
 // act is a list of series of 0–255 bytes, one byte per stored sample: two for
 // a rep (before the turn, and from it), one for a cycle.
 const lerpAt = (arr, x) => {
@@ -32,10 +29,10 @@ export function activationOf(muscle, x, series = 0) {
 }
 
 /** The band a 0–1 weight falls in; null for no estimate. */
-export function bandOf(value) {
+export function bandOf(value, bands) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   const v = value < 0 ? 0 : value > 1 ? 1 : value;
-  return ACT_BANDS.find((b) => v < b.max) ?? ACT_BANDS[ACT_BANDS.length - 1];
+  return bands.find((b) => v < b.max) ?? bands[bands.length - 1];
 }
 
 /**
@@ -44,7 +41,7 @@ export function bandOf(value) {
  * series. Without it a coach reading a muscle at 10% depth sees "Low" and
  * concludes it does not matter, when it is the hardest worker at the bottom.
  */
-export function peakBandOf(muscle, names = SQUAT_MOVEMENT.timeline.directions) {
+export function peakBandOf(muscle, names, bands) {
   if (!Array.isArray(muscle?.act)) return null;
   let best = -1;
   let at = 0;
@@ -57,6 +54,6 @@ export function peakBandOf(muscle, names = SQUAT_MOVEMENT.timeline.directions) {
     }
   });
   if (best < 0) return null;
-  const band = bandOf(best / 255);
+  const band = bandOf(best / 255, bands);
   return { id: band.id, name: band.name, where: names[at] };
 }

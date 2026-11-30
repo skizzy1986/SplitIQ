@@ -4,24 +4,31 @@ import { THEME } from '../constants/theme.js';
 import { DARK, LIGHT } from '../constants/themeValues.js';
 import { FONT } from '../constants/type.js';
 import { RADIUS, SPACE } from '../constants/tokens.js';
-import { useAnatomyData } from './hooks/useAnatomyData.js';
+import { useAnatomyData } from '../tool/hooks/useAnatomyData.js';
 import { useCapabilities } from './hooks/useCapabilities.js';
-import { useMediaQuery } from './hooks/useMediaQuery.js';
+import { createAnatomyWorker } from './workers/createAnatomyWorker.js';
+import { summariseRep } from './utils/repSummary.js';
+import { REP_TIMELINE } from '../tool/timeline/rep.js';
+import { useMediaQuery } from '../tool/hooks/useMediaQuery.js';
 import { useSquatHashState } from './hooks/useSquatHashState.js';
 import { useSquatTheme } from './hooks/useSquatTheme.js';
-import { useAnatomyViewState } from './hooks/useAnatomyViewState.js';
-import { useAnatomyScene } from './hooks/useAnatomyScene.js';
-import { useMuscleSelection } from './hooks/useMuscleSelection.js';
-import { buildMuscleIndex, filterMuscles } from './utils/muscleIndex.js';
+import { useAnatomyViewState } from '../tool/hooks/useAnatomyViewState.js';
+import { useAnatomyScene } from '../tool/hooks/useAnatomyScene.js';
+import { useMuscleSelection } from '../tool/hooks/useMuscleSelection.js';
+import { buildMuscleIndex, filterMuscles } from '../tool/utils/muscleIndex.js';
 import {
   camToPose,
   LAYER_IDS,
   shareState,
   shareUrl,
 } from './utils/squatHash.js';
-import { activationOf, bandOf, peakBandOf } from './utils/activation.js';
-import { focusKey, regionMuscles, topActivated } from './utils/strainFocus.js';
-import { useStrainAnnouncement } from './hooks/useStrainAnnouncement.js';
+import { activationOf, bandOf, peakBandOf } from '../tool/utils/activation.js';
+import {
+  focusKey,
+  regionMuscles,
+  topActivated,
+} from '../tool/utils/strainFocus.js';
+import { useStrainAnnouncement } from '../tool/hooks/useStrainAnnouncement.js';
 import { loadSceneModule } from '../anatomy/scene/loadScene.js';
 import { SQUAT_MOVEMENT } from '../movements/squat/movement.js';
 import SquatHeader, { HEADER_HEIGHT } from './components/SquatHeader.jsx';
@@ -317,16 +324,28 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
   const { preference, resolved, setPreference } = useSquatTheme();
   const capabilities = useCapabilities();
   const [hash, setHash, arrival] = useSquatHashState();
-  const data = useAnatomyData({ manifestUrl, capabilities });
+  const data = useAnatomyData({
+    manifestUrl,
+    capabilities,
+    data: SQUAT_MOVEMENT.data,
+    kind: SQUAT_MOVEMENT.timeline.kind,
+    createWorker: createAnatomyWorker,
+    summarise: summariseRep,
+  });
   usePageMeta(resolved, wide);
   const coarsePointer = useMediaQuery(COARSE_QUERY);
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
-  const view = useAnatomyViewState(data.manifest?.meta.rep ?? null, {
-    arrival,
-    t: hash.t,
-    hide: hash.hide,
-    heat: hash.heat,
-  });
+  const view = useAnatomyViewState(
+    data.manifest?.meta.rep ?? null,
+    {
+      arrival,
+      t: hash.t,
+      hide: hash.hide,
+      heat: hash.heat,
+    },
+    SQUAT_MOVEMENT,
+    REP_TIMELINE
+  );
   // A link's camera and layers stay in the address bar only while the screen
   // still shows them: the user changing one clears its key, so the next time
   // write never publishes a view that is no longer there. With no 3D there
@@ -351,23 +370,43 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
     [view, setHash]
   );
   const muscles = data.manifest?.meta.muscles;
-  const index = useMemo(() => buildMuscleIndex(muscles), [muscles]);
+  const index = useMemo(
+    () => buildMuscleIndex(muscles, SQUAT_MOVEMENT.muscles),
+    [muscles]
+  );
   const [query, setQuery] = useState('');
   const { regions, matches } = useMemo(
     () => filterMuscles(index, query),
     [index, query]
   );
-  const selection = useMuscleSelection({ index, hash, setHash });
+  const selection = useMuscleSelection({
+    index,
+    hash,
+    setHash,
+    staleLink: SQUAT_MOVEMENT.copy.staleLink,
+  });
 
   // The strain readout (PR B). Needs only the rep data, so it works where the
   // model cannot be drawn. By frame direction, not phase: Bottom spans the
   // turn, and each of its frames reads its own side of it (criterion 14).
   const strainOn = view.heatmap && view.ready && !!muscles;
   const top = useMemo(
-    () => (strainOn ? topActivated(muscles, view.s, view.series) : []),
+    () =>
+      strainOn
+        ? topActivated(
+            muscles,
+            view.s,
+            view.series,
+            SQUAT_MOVEMENT.muscles.regionOf,
+            SQUAT_MOVEMENT.activation
+          )
+        : [],
     [strainOn, muscles, view.s, view.series]
   );
-  const topIdx = useMemo(() => regionMuscles(muscles, top), [muscles, top]);
+  const topIdx = useMemo(
+    () => regionMuscles(muscles, top, SQUAT_MOVEMENT.muscles.regionOf),
+    [muscles, top]
+  );
   const announce = useStrainAnnouncement({
     key: strainOn ? focusKey(top) : '',
     text: `${view.phase}: ${top.map(strainLine).join('; ')}`,
@@ -432,11 +471,13 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
   const raw = selection.muscle
     ? activationOf(muscles[selection.muscle.i], view.s, view.series)
     : null;
-  const band = raw === null ? null : bandOf(raw);
+  const band =
+    raw === null ? null : bandOf(raw, SQUAT_MOVEMENT.activation.bands);
   const peak = selection.muscle
     ? peakBandOf(
         muscles[selection.muscle.i],
-        SQUAT_MOVEMENT.timeline.directions
+        SQUAT_MOVEMENT.timeline.directions,
+        SQUAT_MOVEMENT.activation.bands
       )
     : null;
 

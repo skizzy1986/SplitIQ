@@ -148,7 +148,11 @@ export const MOVEMENTS = freeze([
     // gate had been measuring a build without it. 122.0 KB without a DSN, 170.8
     // KB with one. Rule: 170.8 + 2 = 172.8, to the nearest whole KB: 173.
     entryBudgetKb: 173,
-    totalBudgetKb: 34,
+    // Raised 34 -> 36 on 2026-11-30 (Scott, #504, one raise for #758 5c to
+    // 5e), set by the rule on 5c's own measured build: 34,813 B, 34.0 KB in
+    // the gate's KB of 1,024 B (main was 34,384 B). 34.0 + 2 = 36.0, to the
+    // nearest whole KB: 36. The 200 B floor stays; 5d and 5e get no raise.
+    totalBudgetKb: 36,
   },
   {
     id: 'row',

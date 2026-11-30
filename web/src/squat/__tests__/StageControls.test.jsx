@@ -4,7 +4,9 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import StageControls from '../components/StageControls.jsx';
 import { LAYERS_UNAVAILABLE } from '../components/ViewOptions.jsx';
-import { useAnatomyViewState } from '../hooks/useAnatomyViewState.js';
+import { useAnatomyViewState } from '../../tool/hooks/useAnatomyViewState.js';
+import { REP_TIMELINE } from '../../tool/timeline/rep.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 const REP = JSON.parse(
   readFileSync(
@@ -21,7 +23,12 @@ const camera = () => ({
 });
 
 function Harness({ wide = false, sceneBlocked = false, ...rest }) {
-  const view = useAnatomyViewState(REP);
+  const view = useAnatomyViewState(
+    REP,
+    undefined,
+    SQUAT_MOVEMENT,
+    REP_TIMELINE
+  );
   return (
     <StageControls
       view={view}

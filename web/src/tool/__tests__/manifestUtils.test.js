@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { validateManifest } from '../utils/manifest.js';
 import { arrayEntries } from '../../anatomy/utils/arrays.js';
-import { DATA_ASSET } from '../constants/dataAsset.js';
+import { DATA_ASSET } from '../../squat/constants/dataAsset.js';
+import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 const ASSETS = join(process.cwd(), 'src/squat/assets');
 const manifest = JSON.parse(
@@ -19,16 +20,30 @@ describe('validateManifest', () => {
   const buf = new ArrayBuffer(16);
 
   it('validates structure, with and without a buffer', () => {
-    expect(validateManifest(tiny)).toBe(2);
-    expect(validateManifest(tiny, buf)).toBe(2);
-    expect(() => validateManifest(null)).toThrow(/not an object/);
-    expect(() => validateManifest({})).toThrow(/no usable meta/);
+    expect(
+      validateManifest(tiny, undefined, SQUAT_MOVEMENT.timeline.kind)
+    ).toBe(2);
+    expect(validateManifest(tiny, buf, SQUAT_MOVEMENT.timeline.kind)).toBe(2);
     expect(() =>
-      validateManifest({ meta: { S: [0, 1], readout: [{}] } })
+      validateManifest(null, undefined, SQUAT_MOVEMENT.timeline.kind)
+    ).toThrow(/not an object/);
+    expect(() =>
+      validateManifest({}, undefined, SQUAT_MOVEMENT.timeline.kind)
+    ).toThrow(/no usable meta/);
+    expect(() =>
+      validateManifest(
+        { meta: { S: [0, 1], readout: [{}] } },
+        undefined,
+        SQUAT_MOVEMENT.timeline.kind
+      )
     ).toThrow(/does not match/);
-    expect(() => validateManifest({ meta: { S: [0], readout: [{}] } })).toThrow(
-      /lists no arrays/
-    );
+    expect(() =>
+      validateManifest(
+        { meta: { S: [0], readout: [{}] } },
+        undefined,
+        SQUAT_MOVEMENT.timeline.kind
+      )
+    ).toThrow(/lists no arrays/);
   });
 
   it('accepts the real decompressed data', () => {
@@ -38,8 +53,8 @@ describe('validateManifest', () => {
       raw.byteOffset,
       raw.byteOffset + raw.byteLength
     );
-    expect(validateManifest(manifest, buffer)).toBe(
-      arrayEntries(manifest).length
-    );
+    expect(
+      validateManifest(manifest, buffer, SQUAT_MOVEMENT.timeline.kind)
+    ).toBe(arrayEntries(manifest).length);
   });
 });

@@ -32,6 +32,17 @@ describe('rower scene tokens', () => {
     expect(LIGHT[k]).not.toBe(DARK[k]);
   });
 
+  // #838: the ratios below hold over a range, so a one-digit change to a light
+  // value survived them. theme.test.js pins the dark four; pin the light four.
+  it('pins the four light scene hexes', () => {
+    expect(KEYS.map((k) => LIGHT[k])).toEqual([
+      '#d29c78',
+      '#0b5d7a',
+      '#f4f7fc',
+      '#6b748a',
+    ]);
+  });
+
   it('keeps the four distinct inside each palette', () => {
     for (const [, p] of PALETTES) {
       expect(new Set(KEYS.map((k) => p[k])).size).toBe(KEYS.length);

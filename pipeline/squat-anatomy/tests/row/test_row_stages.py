@@ -3,6 +3,7 @@ itself (most of an hour) is replaced here by the committed model; tests/row/test
 on three curves."""
 import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
@@ -69,6 +70,24 @@ def test_a_model_that_fails_its_gate_is_not_written(fitted, gate_failing, tmp_pa
     assert _files(tmp_path / 'reports') == ['gate.json', 'pathmodel.failed.json', 'paths.json']
     assert (tmp_path / 'reports' / 'pathmodel.failed.json').read_text(encoding='utf-8') == pathmodel.dump(fitted)
     assert json.loads((tmp_path / 'reports' / 'gate.json').read_text(encoding='utf-8'))['ok'] is False
+
+
+def test_the_model_is_written_with_its_own_newline_on_any_platform(fitted, gate_report, gate_failing, tmp_path,
+                                                                  monkeypatch):
+    """The file's bytes are pinned, and Path.write_text turns each newline into the platform's line ending unless
+    told otherwise: a run on Windows would write CRLF. Both writes of the model say newline='\\n'."""
+    written = {}
+    real = Path.write_text
+
+    def spy(self, data, *args, **kw):
+        written[self.name] = kw
+        return real(self, data, *args, **kw)
+    monkeypatch.setattr(Path, 'write_text', spy)
+    monkeypatch.setattr(stage.gate, 'run', lambda model, sh: gate_report)
+    assert main(['stage', 'paths', '--out-dir', str(tmp_path / 'passed')]) == 0
+    monkeypatch.setattr(stage.gate, 'run', lambda model, sh: gate_failing)
+    assert main(['stage', 'paths', '--out-dir', str(tmp_path / 'failed')]) == 6
+    assert written['pathmodel.json'] == written['pathmodel.failed.json'] == dict(encoding='utf-8', newline='\n')
 
 
 def test_a_placement_that_is_refused_leaves_its_report_and_nothing_else(fitted, tmp_path, monkeypatch, capsys):

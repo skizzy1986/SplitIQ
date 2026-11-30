@@ -251,6 +251,21 @@ def test_a_file_that_is_not_this_squats_model_is_refused(sh, draft, edit, reason
         pathmodel.parse('{not json', sh.cv)
 
 
+def test_a_file_that_does_not_name_its_squat_is_refused(sh, draft):
+    """The gate compares the squat sha the file names with the shipped data's. A file without one is refused when
+    it is read, in one line, and never reaches the gate."""
+    data = json.loads(pathmodel.dump(draft))
+    del data['squat']
+    with pytest.raises(PathModelError) as e:
+        pathmodel.parse(json.dumps(data), sh.cv)
+    assert str(e.value) == "not a path model (KeyError: 'squat')"
+    for squat, reason in (({}, "not a path model (KeyError: 'rawSha256')"), ('eb15d943', 'not a path model (TypeError: '),
+                          ({'rawSha256': 7}, 'path model squat.rawSha256 is 7, expected the sha256 of the squat data')):
+        with pytest.raises(PathModelError) as e:
+            pathmodel.parse(json.dumps({**data, 'squat': squat}), sh.cv)
+        assert str(e.value).startswith(reason) and '\n' not in str(e.value)
+
+
 # ---------------------------------------------------------------- the committed cache
 
 DROPPED = {'AL_at_femshaft_r', 'GasMed_at_condyles_r', 'GasLat_at_condyles_r'}      # engage at no squat sample

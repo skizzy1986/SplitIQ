@@ -22,6 +22,7 @@ from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation as Rot
 
 from core import wrap
+from row.fetch import RowDataError
 from row.model import pathmodel, register
 from row.model.orient import SIG_FLOOR
 from row.model.squatdata import TRUNK
@@ -39,7 +40,8 @@ HOLD_SAMPLE = 20                        # their direction is read here, before a
 
 
 class PlacementError(Exception):
-    """A cylinder cannot be placed by the rule: the builder stops (CLI exit 6)."""
+    """The recipe refuses a cylinder: it cannot be placed by the rule, or dropping it as idle moved a point. The
+    builder stops (CLI exit 6)."""
 
 
 @dataclass(frozen=True)
@@ -188,7 +190,10 @@ def registered(sh, osim, reg, ci):
     knot_of = {p: k for k, p in pairs}
     out = []
     for w in osim['muscles'][muscle]['wraps']:
-        body, obj = next((b, x) for b, ws in osim['bodies'].items() for x in ws if x['name'] == w['object'])
+        body, obj = next(((b, x) for b, ws in osim['bodies'].items() for x in ws if x['name'] == w['object']),
+                         (None, None))
+        if obj is None:
+            raise RowDataError(f'model file: {muscle} wraps over {w["object"]!r}, which no body defines', 'model')
         if obj['type'] != 'WrapCylinder':
             raise ValueError(f'{muscle}: {obj["type"]} {obj["name"]} is not a wrap cylinder')
         if body not in reg.bones:
@@ -232,6 +237,11 @@ def fit(curve):
         return ((curve.points(_with_params(start, x)) - curve.shipped) * 1e3).ravel()
     x0 = np.zeros(7 * len(start))
     r0 = residual(x0)
+    # diff_step is relative: the Jacobian's step is x * diff_step (least_squares' docstring), and where that is
+    # zero scipy takes its default step instead, sqrt(eps) * max(1, |x|) (scipy 1.18.1, optimize/_numdiff.py,
+    # _compute_absolute_step). The fit starts at x = 0, so the first Jacobian is taken at 1.5e-8 and the later
+    # ones at 1 % of each parameter's shift so far. The committed model was fitted this way, with the scipy that
+    # requirements.txt pins.
     sol = least_squares(residual, x0, method='trf', loss='soft_l1', f_scale=1.0,
                         x_scale=np.tile(FIT_X_SCALE, len(start)), diff_step=1e-2, max_nfev=FIT_MAX_NFEV)
     r1 = residual(sol.x)
@@ -350,16 +360,18 @@ def place(curve, wi, cylinders=None):
 # ---------------------------------------------------------------- cylinders: the recipe
 
 def _drop_idle(curve, cyls, must_be_free):
-    """Without the cylinders that bend the path at no sample. Dropping one must change no point: asserted when
-    ``must_be_free``, else the cylinders stay as they are."""
+    """Without the cylinders that bend the path at no sample. Dropping one must change no point: a refusal
+    (PlacementError) when ``must_be_free``, else the cylinders stay as they are."""
     count = curve.engaged(cyls)
     kept = [c for c, n in zip(cyls, count) if n > 0]
     if len(kept) == len(cyls):
         return cyls, []
+    idle = [c.name for c, n in zip(cyls, count) if n == 0]
     same = np.array_equal(curve.points(kept), curve.points(cyls))
     if must_be_free and not same:
-        raise AssertionError(f'curve {curve.ci}: dropping a cylinder that never engages moved a point')
-    return (kept if same else cyls), [c.name for c, n in zip(cyls, count) if n == 0 and same]
+        raise PlacementError(f'curve {curve.ci}: dropping {", ".join(idle)} (engaged at no squat sample) moved a '
+                             'point')
+    return (kept if same else cyls), (idle if same else [])
 
 
 def _recipe(sh, osim, reg, knots, ci):

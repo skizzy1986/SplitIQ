@@ -216,6 +216,9 @@ def from_data(data, cv):
         curves.append(Curve(knots=tuple((k[0], np.array(k[1:], float)) for k in c['knots']), Lb=c['Lb'],
                             cylinders=cyls, switch=c['switch'], nseg=shipped['nseg']))
     p = data['pelvis']
+    squat = data['squat']['rawSha256']      # the gate compares it: a file without it is refused here, in one line
+    if not isinstance(squat, str):
+        raise PathModelError(f'path model squat.rawSha256 is {squat!r}, expected the sha256 of the squat data')
     return PathModel(data=data, coef=np.array(p['coef'], float), lo=p['lo'], hi=p['hi'], curves=tuple(curves))
 
 

@@ -1,9 +1,9 @@
 """Stage paths: fit the muscle-path model to the shipped squat (row/model/pathfit.py), gate it, and write
 pathmodel.json.
 
-Needs the pinned OpenSim model file (python -m row fetch model); CI has none and never runs this. About 40
-minutes on one core, most of it the five gastrocnemius curves; --workers runs curves side by side and writes the
-same bytes.
+Needs the pinned OpenSim model file (python -m row fetch model); CI has none and never runs this. About 2,300 s
+on one core (38 minutes), most of it the five gastrocnemius curves; --workers runs curves side by side and writes
+the same bytes.
 """
 import dataclasses
 import time
@@ -84,10 +84,11 @@ def run(paths, in_dir, out_dir, log=print, workers=1):
     for line in gate.lines(verdict):
         log(line)
     write_json(out_path(reports, GATE_REPORT), verdict)
+    # newline='\n': the file's bytes are pinned, and without it a run on Windows would write CRLF
     if not verdict['ok']:
-        out_path(reports, FAILED).write_text(pathmodel.dump(res.model), encoding='utf-8')
+        out_path(reports, FAILED).write_text(pathmodel.dump(res.model), encoding='utf-8', newline='\n')
         raise gate.GateError(verdict)
     out = out_path(out_dir, OUTPUTS[0])
-    out.write_text(pathmodel.dump(res.model), encoding='utf-8')
+    out.write_text(pathmodel.dump(res.model), encoding='utf-8', newline='\n')
     log('fitted and placed in %.0f s' % res.report['seconds'])
     return {OUTPUTS[0]: out}

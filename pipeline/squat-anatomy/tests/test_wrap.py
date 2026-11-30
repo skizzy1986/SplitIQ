@@ -1,6 +1,7 @@
 """core/wrap.py: one segment over one cylinder (the OpenSim port and this project's two additions), a path over
 several, and the helpers. Everything is in the cylinder's own frame (axis z) unless a test says otherwise."""
 import dataclasses
+import warnings
 
 import numpy as np
 import pytest
@@ -151,6 +152,20 @@ def test_fixed_wrap_runs_z_linearly_in_the_unrolled_length():
     assert abs(length - np.hypot(arc, slope * arc)) < 1e-12
 
 
+@pytest.mark.parametrize('p1, p2', [(_a(0.05, 0, -0.1), _a(0.05, 0, 0.1)), (_a(0.05, 0.01, 0.02), _a(0.05, 0.01, 0.02))],
+                         ids=['parallel to the axis', 'of no length'])
+def test_fixed_wrap_refuses_a_segment_that_is_one_point_seen_along_the_axis(p1, p2):
+    """Outside the radius, with no extent across the axis, there is nothing to wind round: no wrap, and no
+    division by that zero extent on the way. wrap_line already gives NOWRAP for the same segments."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert wrap.fixed_wrap(p1, p2, R, 1) is None and wrap.fixed_wrap(p1, p2, R, -1) is None
+        assert wrap.wrap_line(p1, p2, R, LENGTH, None, 0, True)[0] == NOWRAP
+        # and so a held path leaves such a span straight
+        spans, state = wrap.path([p1, p2], [_cyl((0, 0, 0), lo=0, hi=1, fixed=1)], EYE, held=True)
+    assert state == {} and np.array_equal(spans[0], [p1, p2])
+
+
 # ---------------------------------------------------------------- keep (this project's)
 
 def _sweep_in(keep):
@@ -188,6 +203,11 @@ def test_without_keep_the_wrap_is_dropped_from_the_first_step_inside():
 
 def test_keep_gives_up_when_the_point_is_on_the_axis():
     assert wrap.wrap_line(_a(5e-5, 0, 0), _a(0.1, 0.02, 0.01), R, LENGTH, None, 0, True, keep=True)[0] == NOWRAP
+
+
+def test_the_two_keep_constants_are_the_specs():
+    """As literals: the tests above read the constants, so they would follow a drift."""
+    assert wrap.KEEP_SHRINK == 1 - 1e-6 and wrap.KEEP_MIN_R == 1e-4
 
 
 # ---------------------------------------------------------------- path
@@ -228,6 +248,32 @@ def test_path_over_two_cylinders(monkeypatch):
     assert all(abs(_radius(p - _a(0.2, 0, 0)) - 0.02) < 1e-12 for p in spans[1][1:-1])
     # the 0.5 mm stop: the second pass changes nothing, so there is no third (eight are allowed)
     assert calls == [R, 0.02, R, 0.02]
+
+
+def test_a_third_pass_follows_only_while_the_length_still_changes_by_half_a_millimetre(monkeypatch):
+    """Cylinder 0 is clear of the straight line and cylinder 1 bends the path into it. The first pass wraps only
+    cylinder 1; the second adds cylinder 0, and with it 0.70 mm of length: more than the 0.5 mm stop, so a third
+    pass follows, which changes nothing. With cylinder 0 two centimetres back the second pass adds 0.47 mm, and
+    there is no third."""
+    knots = [_a(-0.1, 0.0, 0.0), _a(0.3, 0.0, 0.0)]
+    bender = dataclasses.replace(_cyl((0.2, -0.03, 0), lo=0, hi=1), r=0.05)
+    calls = _spy(monkeypatch)
+
+    def length(cyls, passes):
+        with monkeypatch.context() as m:
+            m.setattr(wrap, 'MAX_PASSES', passes)
+            spans, _ = wrap.path(knots, cyls, EYE)
+        return sum(np.linalg.norm(np.diff(np.array(s), axis=0), axis=1).sum() for s in spans)
+    for x, passes, added in ((0.10, 3, 0.70e-3), (0.08, 2, 0.47e-3)):
+        cyls = [_cyl((x, 0.034, 0), lo=0, hi=1), bender]
+        after = [length(cyls, n) for n in (1, 2, 3)]
+        assert abs(after[1] - after[0] - added) < 0.005e-3 and abs(after[2] - after[1]) < 1e-6
+        assert (after[1] - after[0] > wrap.PASS_TOL) == (passes == 3)
+        calls.clear()
+        spans, state = wrap.path(knots, cyls, EYE)
+        assert set(state) == {0, 1}
+        # per pass after the first: cylinder 0 once, cylinder 1 on the segment before cylinder 0's wrap and after it
+        assert calls == [R, 0.05] + [R, 0.05, 0.05] * (passes - 1)
 
 
 def test_one_cylinder_takes_one_pass(monkeypatch):

@@ -48,11 +48,27 @@ def committed_model(paths, shipped):
     return pathmodel.load(rowpaths.caches(paths) / 'pathmodel.json', shipped.cv)
 
 
+_GATE_REPORTS = []      # the gate's report on the committed model, once a test of this session has asked for it
+
+
 @pytest.fixture(scope='session')
 def gate_report(committed_model, shipped):
     """The gate on the committed model. It takes about half a minute, so it is run once for the session."""
     from row.model import gate
-    return gate.run(committed_model, shipped)
+    report = gate.run(committed_model, shipped)
+    _GATE_REPORTS.append(report)
+    return report
+
+
+def pytest_terminal_summary(terminalreporter):
+    """The gate's own tables at the end of the session, when a test computed them: pytest shows nothing of a
+    passing test, so without this the only record from another machine (CI's runner) is pass or fail. Runs
+    nothing itself, and prints nothing when no test asked for the report."""
+    if _GATE_REPORTS:
+        from row.model import gate
+        terminalreporter.section('the gate on the committed path model (pipeline/row/pathmodel.json)')
+        for line in gate.lines(_GATE_REPORTS[-1]):
+            terminalreporter.write_line(line)
 
 
 @pytest.fixture(scope='session')

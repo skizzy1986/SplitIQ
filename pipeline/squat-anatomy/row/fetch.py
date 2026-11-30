@@ -24,6 +24,9 @@ class RowDataError(FileNotFoundError):
         self.kind = kind
         super().__init__(msg)
 
+    def __reduce__(self):       # a stage's worker process hands it back by pickle, which needs both arguments
+        return type(self), (self.args[0], self.kind)
+
 
 def rowing_dir(paths):
     return paths.data / 'ext' / 'rowing'

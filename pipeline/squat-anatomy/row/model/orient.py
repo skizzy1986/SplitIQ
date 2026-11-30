@@ -51,7 +51,9 @@ def tangent(P):
 
 def least_turn(a, b):
     """The rotations (m, 3, 3) taking unit vectors a (m, 3) onto b (m, 3) about a x b by the angle between them:
-    no turn about either vector. The identity where they are parallel."""
+    no turn about either vector. The identity where they are parallel. Also the identity where they are opposite:
+    a x b is then zero and names no axis, so that result does not take a onto b. A tangent does not reverse
+    against its reference frame in the squat; a caller for whom it could must check."""
     axis = np.cross(a, b)
     s = np.linalg.norm(axis, axis=1)
     angle = np.arctan2(s, np.einsum('ij,ij->i', a, b))

@@ -293,7 +293,10 @@ def fixed_wrap(p1, p2, r, sense, step=STEP):
     if da <= r or db <= r:
         return None
     ab = b - a
-    t = np.clip(-(a @ ab) / (ab @ ab), 0.0, 1.0)
+    across = ab @ ab
+    if across == 0.0:       # parallel to the axis, or of no length: seen along the axis it is one point, outside r
+        return None
+    t = np.clip(-(a @ ab) / across, 0.0, 1.0)
     if np.linalg.norm(a + t * ab) >= r or t <= 0.0 or t >= 1.0:
         return None
     th1 = np.arctan2(a[1], a[0]) + sense * np.arccos(r / da)

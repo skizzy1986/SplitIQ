@@ -1,11 +1,13 @@
 """row/model/orient.py: the tangent and sig rules, and the twist read from the squat. From the shipped squat
-alone: the model here has knots and no cylinders, so it needs no model file and no committed cache."""
+alone: the model here has knots and no cylinders, so it needs no model file and no committed cache. One test
+reads the committed model, for its switch records."""
 import dataclasses
 
 import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation as Rot
 
+from core import wrap
 from row.model import orient, pathfit, pathmodel
 
 X = np.array([1.0, 0.0, 0.0])
@@ -62,6 +64,12 @@ def test_least_turn_has_no_twist():
     assert np.array_equal(orient.least_turn(a[:3], a[:3]), np.tile(np.eye(3), (3, 1, 1)))      # parallel: no turn
 
 
+def test_least_turn_of_opposite_vectors_is_the_identity():
+    """Its docstring says so: a x b is zero and names no axis, so this result does not take a onto b."""
+    a = np.array([[1.0, 0.0, 0.0], [0.6, 0.0, 0.8]])
+    assert np.array_equal(orient.least_turn(a, -a), np.tile(np.eye(3), (2, 1, 1)))
+
+
 def test_continuous_leaves_no_negative_dot():
     rng = np.random.default_rng(7)
     i, j = np.meshgrid(np.arange(12), np.arange(17), indexing='ij')
@@ -108,6 +116,35 @@ def test_reference_reads_sample_i_at_squat_sample_i(sh, model, refs):
                     static += {A, B} == STATIC
                     assert x == (0.0 if {A, B} == STATIC else float(i)), (i, ci, A, B, x)
     assert static > 0
+
+
+def test_reference_reads_sample_i_at_all_41_samples_with_the_committed_switch_records(sh, committed_model):
+    """The same property as the gate meets it: the committed model with its ten switch records, every one of the
+    41 samples, and each path's own shape there, so both sides of every switch are read through the switch rule.
+    Every span of every curve reads its own sample; the calcaneus-to-toes spans read the first, as above."""
+    refs = orient.refs(committed_model, sh)
+    switching = [ci for ci, sw in enumerate(refs.switch) if sw is not None]
+    assert len(switching) == 10
+    shapes = {ci: [] for ci in switching}
+    cases = static = 0
+    for i in range(sh.ns):
+        G = _frames(committed_model, sh, i)
+        for ci, c in enumerate(committed_model.curves):
+            shape = wrap.shape(pathmodel.points(committed_model, ci, G)[1]) if c.cylinders else 'straight'
+            if ci in shapes:
+                shapes[ci].append(shape)
+            bones = [b for b, _ in c.knots]
+            for A, B in zip(bones, bones[1:]):
+                if A != B:
+                    x = orient.reference(refs, ci, A, B, G, shape)
+                    cases += 1
+                    static += {A, B} == STATIC
+                    assert x == (0.0 if {A, B} == STATIC else float(i)), (i, ci, A, B, shape, x)
+    assert (cases, static) == (41 * 70, 41 * 5)
+    for ci in switching:            # the shapes on each side of a switch are the ones its record names
+        sw = refs.switch[ci]
+        assert sorted(set(shapes[ci][:sw['after'] + 1])) == sw['before'], ci
+        assert sorted(set(shapes[ci][sw['after'] + 1:])) == sw['behind'], ci
 
 
 def test_a_span_across_two_joints_reads_the_knee(sh, model, refs):
@@ -160,6 +197,8 @@ def test_a_curve_that_switches_reads_the_side_with_its_shape(sh, model, refs):
 
 def test_orient_is_rigid_with_the_bone_on_a_bone_fixed_span(sh, model, refs):
     """A span whose two knots sit on one bone carries its frames rigidly with that bone, whatever the pose."""
+    # pelvis_rest spans are left out: their knots ride the curves' own pelvis frame, which turns against the bone
+    # as the hip flexes (up to 0.86 degrees), so they are rigid with that frame and not with the bone
     spans = [(ci, k) for ci, c in enumerate(model.curves) for k in range(len(c.knots) - 1)
              if c.knots[k][0] == c.knots[k + 1][0] and c.knots[k][0] != 'pelvis_rest']
     assert len(spans) > 20

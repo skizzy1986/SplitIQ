@@ -1,12 +1,15 @@
 """Placing a wrap cylinder in its window (row/model/pathfit.py: window, target, place), on made-up error
-functions: no data. A wrap switch is a step in the error, so the toy errors are steps."""
+functions: no data. A wrap switch is a step in the error, so the toy errors are steps. And the recipe's two other
+refusals, which must come out as one line each."""
+import pickle
 import re
 
 import numpy as np
 import pytest
 
 from core import wrap
-from row.model import pathfit
+from row.fetch import RowDataError
+from row.model import pathfit, register
 from row.model.pathfit import PlacementError, Window
 from row.thresholds import PLACE_EDGE_MM, PLACE_MIN_WINDOW_MM, PLACE_SCAN_MM
 
@@ -149,3 +152,40 @@ def test_place_refuses_a_window_under_the_floor():
 def test_place_refuses_when_no_position_passes():
     with pytest.raises(PlacementError, match='curve 7 cylinder toy: no position within 3 mm either way along its own x'):
         pathfit.place(Toy(lambda x, y: [FAR, FINE]), 0)
+
+
+# ---------------------------------------------------------------- the recipe's other refusals: one line each
+
+class Idle:
+    """A curve whose second cylinder bends the path at no sample, and yet dropping it moves a point (as the
+    tangent re-adjustment does when a cylinder is left alone)."""
+    ci = 31
+
+    def engaged(self, cyls):
+        return np.array([41, 0][:len(cyls)])
+
+    def points(self, cyls):
+        return np.full((41, 3, 3), float(len(cyls)))
+
+
+def test_dropping_an_idle_cylinder_that_moves_a_point_is_a_refusal():
+    """Before the fit, dropping a cylinder that never engages must change nothing. If it does the recipe stops
+    with its own error (CLI exit 6, one line), not an AssertionError's traceback."""
+    a, b = (wrap.Cylinder(bone='b', R=np.eye(3), o=np.zeros(3), r=0.02, length=0.1, name=n) for n in ('A_r', 'B_r'))
+    with pytest.raises(PlacementError) as e:
+        pathfit._drop_idle(Idle(), [a, b], must_be_free=True)
+    assert str(e.value) == 'curve 31: dropping B_r (engaged at no squat sample) moved a point'
+    # after the placement the same finding is no refusal: the cylinders stay as they are
+    assert pathfit._drop_idle(Idle(), [a, b], must_be_free=False) == ([a, b], [])
+
+
+def test_a_wrap_object_the_model_file_does_not_define_is_a_bad_model_file():
+    """The row's error for a bad model file (CLI exit 5, one line), not a StopIteration from inside the recipe.
+    A stage's worker process hands its errors back by pickle, so it must survive that trip."""
+    reg = register.Registration(bones={}, curves={3: ('muscle_r', ())})
+    osim = dict(muscles={'muscle_r': dict(wraps=[dict(object='Nowhere_r', range=(-1, -1))])}, bodies={'pelvis': []})
+    with pytest.raises(RowDataError) as e:
+        pathfit.registered(None, osim, reg, 3)
+    assert str(e.value) == "model file: muscle_r wraps over 'Nowhere_r', which no body defines" and e.value.kind == 'model'
+    back = pickle.loads(pickle.dumps(e.value))
+    assert type(back) is RowDataError and (str(back), back.kind) == (str(e.value), 'model')

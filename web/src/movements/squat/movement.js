@@ -8,6 +8,7 @@
 import {
   ROUTE_PATH,
   PAGE_DESCRIPTION,
+  PAGE_HEADING,
   PAGE_TITLE,
 } from '../../squat/constants/page.js';
 import { DATA_ASSET } from '../../squat/constants/dataAsset.js';
@@ -19,6 +20,10 @@ import {
 import { MUSCLE_SYNONYMS } from '../../squat/constants/muscleSynonyms.js';
 import {
   ACT_BANDS,
+  ACT_BASIS,
+  ACT_NONE,
+  ACT_NOTE,
+  HEAT_LEGEND,
   HEAT_STOPS,
   TOP_N,
 } from '../../squat/constants/activationBands.js';
@@ -47,7 +52,11 @@ import { SQUAT_COPY } from '../../squat/constants/copy.js';
 export const SQUAT_MOVEMENT = Object.freeze({
   id: 'squat',
   route: Object.freeze({ path: ROUTE_PATH }),
-  page: Object.freeze({ title: PAGE_TITLE, description: PAGE_DESCRIPTION }),
+  page: Object.freeze({
+    title: PAGE_TITLE,
+    description: PAGE_DESCRIPTION,
+    heading: PAGE_HEADING,
+  }),
   data: DATA_ASSET,
   phases: PHASES,
   timeline: Object.freeze({ kind: 'rep', directions: DIRECTION_NAMES }),
@@ -60,6 +69,10 @@ export const SQUAT_MOVEMENT = Object.freeze({
     bands: ACT_BANDS,
     heatStops: HEAT_STOPS,
     topN: TOP_N,
+    note: ACT_NOTE,
+    basis: ACT_BASIS,
+    none: ACT_NONE,
+    legend: HEAT_LEGEND,
   }),
   guide: Object.freeze({
     panes: GUIDE_PANES,

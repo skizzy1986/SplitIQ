@@ -8,3 +8,6 @@ export const ROUTE_PATH = '/squat';
 export const PAGE_TITLE = 'High-bar squat — SplitIQ';
 export const PAGE_DESCRIPTION =
   'An interactive coaching model of the high-bar back squat: the five phases, what to look for, common faults and cues, and form targets from published research.';
+
+// The page's h1, read by the shell's header through the config (#758 5d).
+export const PAGE_HEADING = 'High-bar back squat';

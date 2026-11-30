@@ -4,6 +4,7 @@ import { SQUAT_MOVEMENT } from '../movement.js';
 import { LAYER_IDS } from '../../../squat/utils/squatHash.js';
 import {
   PAGE_DESCRIPTION,
+  PAGE_HEADING,
   PAGE_TITLE,
   ROUTE_PATH,
 } from '../../../squat/constants/page.js';
@@ -16,6 +17,10 @@ import {
 import { MUSCLE_SYNONYMS } from '../../../squat/constants/muscleSynonyms.js';
 import {
   ACT_BANDS,
+  ACT_BASIS,
+  ACT_NONE,
+  ACT_NOTE,
+  HEAT_LEGEND,
   HEAT_STOPS,
   STALE_LINK,
   TOP_N,
@@ -40,6 +45,7 @@ import { BARBELL } from '../../../squat/constants/barbell.js';
 import { SQUAT_STAGE } from '../../../squat/constants/stage.js';
 import { SQUAT_LAYERS } from '../../../squat/constants/layers.js';
 import { SQUAT_SHARE } from '../../../squat/constants/share.js';
+import { SQUAT_COPY } from '../../../squat/constants/copy.js';
 import * as SHARE from '../../../squat/constants/share.js';
 import { SCENE_STYLE } from '../../../anatomy/constants/sceneStyle.js';
 import {
@@ -111,6 +117,7 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.route.path).toBe(ROUTE_PATH);
     expect(M.page.title).toBe(PAGE_TITLE);
     expect(M.page.description).toBe(PAGE_DESCRIPTION);
+    expect(M.page.heading).toBe(PAGE_HEADING);
     expect(M.data).toBe(DATA_ASSET);
     expect(M.phases).toBe(PHASES);
     expect(M.timeline.directions).toBe(DIRECTION_NAMES);
@@ -120,6 +127,10 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.activation.bands).toBe(ACT_BANDS);
     expect(M.activation.heatStops).toBe(HEAT_STOPS);
     expect(M.activation.topN).toBe(TOP_N);
+    expect(M.activation.note).toBe(ACT_NOTE);
+    expect(M.activation.basis).toBe(ACT_BASIS);
+    expect(M.activation.none).toBe(ACT_NONE);
+    expect(M.activation.legend).toBe(HEAT_LEGEND);
     expect(M.guide.panes).toBe(GUIDE_PANES);
     expect(M.guide.phasesIntro).toBe(PHASES_INTRO);
     expect(M.guide.phaseGuide).toBe(PHASE_GUIDE);
@@ -142,9 +153,9 @@ describe('SQUAT_MOVEMENT', () => {
     expect(M.copy.staleLink).toBe(STALE_LINK);
   });
 
-  // 5c (#758): the share strings by role, each the constant itself, and the
-  // one page string 5c needs in copy. Nothing else moves into copy yet.
-  it('carries the share strings by role, and only the stale-link line in copy', () => {
+  // 5c (#758): the share strings by role, each the constant itself. 5d (D10):
+  // copy is the squat's copy module itself, the stale-link line still in it.
+  it('carries the share strings by role, and the squat copy module as copy', () => {
     const S = SQUAT_MOVEMENT.share;
     expect(S).toEqual({
       title: SHARE.SHARE_TITLE,
@@ -159,7 +170,8 @@ describe('SQUAT_MOVEMENT', () => {
       copiedMs: SHARE.SHARE_COPIED_MS,
     });
     expect(Object.isFrozen(S)).toBe(true);
-    expect(SQUAT_MOVEMENT.copy).toEqual({ staleLink: STALE_LINK });
+    expect(SQUAT_MOVEMENT.copy).toBe(SQUAT_COPY);
+    expect(SQUAT_MOVEMENT.copy.staleLink).toBe(STALE_LINK);
     expect(Object.isFrozen(SQUAT_MOVEMENT.copy)).toBe(true);
   });
 

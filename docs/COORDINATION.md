@@ -5,7 +5,7 @@ before starting work. The official decision log is the private ops repo's
 `docs/ROADMAP.md` (D30 to D36). `VISION.md` still wins where docs disagree;
 see the VISION.md rule below.
 
-Last updated: 29 November 2026, 17:56 Perth (UTC+8). Re-query GitHub
+Last updated: 1 December 2026, 07:51 Perth (UTC+8). Re-query GitHub
 before treating the status section as live.
 
 ## Roadmap order (D31)
@@ -185,6 +185,11 @@ The PM5-lane rule below still applies: no tester slice may edit
   - `web/src/live-erg/liveErgFlag.js`
   - the PM5 BLE files above
   - `web/src/locales/**` and `docs/i18n/REVIEW-es-CO.md`
+- Claude Code in CI (`.github/workflows/claude.yml`) runs only when an issue
+  comment, a PR review, a PR review comment, or a new issue's title or body
+  starts with the mention (an at-sign followed by `claude`). A mention anywhere
+  else starts nothing (#912). A run can push and comment and is billed to the
+  API key, so automated posts never start with the mention.
 
 ## How to flag a clash
 

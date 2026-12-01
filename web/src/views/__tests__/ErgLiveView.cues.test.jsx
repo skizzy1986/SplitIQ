@@ -290,15 +290,20 @@ describe('ErgLiveView voice cues', () => {
 
   it('marks the onboarding heard only once it has started playing', async () => {
     turnOn();
-    playLifecycle.mockResolvedValueOnce('no-audio');
-    const { rerender, unmount } = render(tree());
-    pm5State = base({ status: 'connected' });
-    rerender(tree());
-    await flush();
-    expect(playLifecycle).toHaveBeenLastCalledWith('onboard', 'dry');
-    expect(window.localStorage.getItem(CUES_ONBOARDED_KEY)).toBeNull();
-    unmount();
-    pm5State = base();
+    // Every result but 'started' leaves it for the next connect: no audio,
+    // muted, a clip that failed to load, or no clip index.
+    for (const result of ['no-audio', 'muted', 'failed', 'no-index']) {
+      playLifecycle.mockResolvedValueOnce(result);
+      const { rerender, unmount } = render(tree());
+      pm5State = base({ status: 'connected' });
+      rerender(tree());
+      await flush();
+      expect(playLifecycle).toHaveBeenLastCalledWith('onboard', 'dry');
+      expect(window.localStorage.getItem(CUES_ONBOARDED_KEY)).toBeNull();
+      unmount();
+      pm5State = base();
+    }
+    expect(playLifecycle).toHaveBeenCalledTimes(4);
     const second = render(tree());
     pm5State = base({ status: 'connected' });
     second.rerender(tree());

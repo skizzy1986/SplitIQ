@@ -302,6 +302,20 @@ describe('cueTriggers: hit and miss while working (E5)', () => {
     ).toBe(false);
   });
 
+  it('judges a zone piece split against the full zone band, as the badge does', () => {
+    // UT2 at CP 200 is 110 to 140 W, midpoint 125 W. 136 W is inside the
+    // band but more than 5 W (plus the 2 W latch) off the midpoint.
+    expect(bandForInterval(dist, 1)).toMatchObject({ lo: 110, hi: 140 });
+    const twelve = createWorkout({ ...dist, total: 12000 });
+    const verdicts = (w) =>
+      drive(twelve, splits(w, 2))
+        .filter((i) => i.event === 'hit' || i.event === 'miss')
+        .map((i) => i.event);
+    expect(verdicts(136)).toEqual(['hit', 'hit']);
+    expect(verdicts(112)).toEqual(['hit', 'hit']);
+    expect(verdicts(145)).toEqual(['miss', 'miss']);
+  });
+
   it('gives no verdict for a split row under 20 s', () => {
     // The first 1000 m row lasts 19 s on the PM5 clock, the second 21 s.
     const twelve = createWorkout({ ...dist, total: 12000 });

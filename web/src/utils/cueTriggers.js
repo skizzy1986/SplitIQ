@@ -119,6 +119,9 @@ function remainingSeconds(seg, sample) {
 function hitBandFor(workout, intervalNo) {
   const base = bandForInterval(workout, intervalNo);
   if (!base || base.target == null) return null;
+  // A fixed zone piece is judged on the full zone band, as the badge and the
+  // zone-enter cue are (owner ruling, 1 Dec, PR #786; it may be overruled).
+  if (workout.type !== 'int' && base.zone) return base;
   return {
     lo: base.target - HIT_TOLERANCE_W,
     hi: base.target + HIT_TOLERANCE_W,

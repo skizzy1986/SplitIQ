@@ -49,6 +49,8 @@ def _parser():
     f.add_argument('--from-dir', type=Path, help='copy from a local mirror instead of the network (same sha checks)')
     x = sub.add_parser('fixture', help='write the skinning fixture the web runtime is tested against (#757)')
     x.add_argument('--out', type=Path, help=f'default: {FIXTURE_DIR}')
+    r = sub.add_parser('renders', help='draw the stroke from the committed caches: PNGs, GLBs and renders.json')
+    r.add_argument('--out', type=Path, help='default: out/row/renders')
     return p
 
 
@@ -78,6 +80,28 @@ def _gate(args, paths):
     print('\n'.join(gate.lines(report)))
     if not report['ok']:
         raise gate.GateError(report)
+    return 0
+
+
+def _renders(args, paths):
+    import numpy as np
+
+    from row import paths as rowpaths
+    from row.model import renders
+    from row.model.squatdata import load_shipped
+    from row.stages._io import cache
+    try:
+        renders.require_matplotlib()
+    except renders.RendersUnavailable as e:
+        print(f'row: {e}', file=sys.stderr)
+        return EXIT_MISSING
+    z = {}
+    for name in ('stroke.npz', 'motion.npz', 'upper.npz'):
+        with np.load(cache(paths, rowpaths.caches(paths), name)) as f:
+            z[name] = {k: f[k] for k in f.files}
+    out = args.out or rowpaths.out(paths) / 'renders'
+    entries = renders.run(load_shipped(paths), z['stroke.npz'], z['motion.npz'], z['upper.npz'], out)
+    print(f'{len(entries)} files and {renders.JSON} in {display(out)}')
     return 0
 
 
@@ -112,6 +136,8 @@ def _run(args, paths, parser):
         return _gate(args, paths)
     if args.cmd == 'list':
         return _list(paths)
+    if args.cmd == 'renders':
+        return _renders(args, paths)
     if args.cmd == 'fixture':
         from row.skinfixture import write_fixture
         for f in write_fixture(args.out or paths.repo / FIXTURE_DIR):

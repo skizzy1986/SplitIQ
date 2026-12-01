@@ -14,12 +14,14 @@ const real = vi.hoisted(() => ({
 }));
 const app = vi.hoisted(() => ({ listeners: {} }));
 // A sim whose 0031 cannot be subscribed, to reach connect()'s catch.
-const sim = vi.hoisted(() => ({ broken: false }));
+const sim = vi.hoisted(() => ({ broken: false, loadFails: false }));
 vi.mock('../../live-erg/sim/simPM5.js', async () => {
   const actual = await vi.importActual('../../live-erg/sim/simPM5.js');
   return {
     ...actual,
     connectSimulatedPM5: (preset) => {
+      if (sim.loadFails)
+        throw new Error('Failed to fetch dynamically imported module');
       const out = actual.connectSimulatedPM5(preset);
       if (!sim.broken) return out;
       out.chars.generalStatus.startNotifications = () =>
@@ -218,6 +220,27 @@ describe('usePM5 simulated pieces', () => {
     expect(window.localStorage.getItem(LAST_PM5_ID_KEY)).toBe('real-pm5');
     // Only the real link's timer is left.
     expect(vi.getTimerCount()).toBe(1);
+    hook.unmount();
+    realPm5.device.gatt.disconnect();
+  });
+
+  it('a sim that cannot load shows the connect error, reports nothing, and a real PM5 still connects', async () => {
+    sim.loadFails = true;
+    const hook = renderHook(() => usePM5());
+    await act(async () => {
+      await hook.result.current.connect({ simulated: preset('p3') });
+    });
+    sim.loadFails = false;
+    expect(hook.result.current.status).toBe('error');
+    expect(hook.result.current.error).toMatch(/dynamically imported module/);
+    expect(captureError).not.toHaveBeenCalled();
+    const realPm5 = connectSimulatedPM5(preset('p3'));
+    realPm5.device.id = 'real-pm5';
+    real.connect.mockResolvedValue(realPm5);
+    await act(async () => {
+      await hook.result.current.connect();
+    });
+    expect(hook.result.current.status).toBe('connected');
     hook.unmount();
     realPm5.device.gatt.disconnect();
   });

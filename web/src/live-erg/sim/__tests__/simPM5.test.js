@@ -8,7 +8,9 @@ import {
 } from '../simPM5.js';
 import { SIM_PACKET_S, simScript } from '../simScript.js';
 import { SIM_PRESETS } from '../simPresets.js';
+import { createSplitTracker, trackSample } from '../../pm5Splits.js';
 import {
+  mergeStatus,
   parseAdditionalStatus1,
   parseAdditionalStatus2,
   parseGeneralStatus,
@@ -62,6 +64,30 @@ describe('simPM5 packets through the real parsers', () => {
       }
     }
     expect(checked).toBe(4400);
+  });
+
+  it('P1 through the real parsers and split tracker: three work splits, two rests, targets 190/205/220', () => {
+    const p = preset('p1');
+    let tracker = createSplitTracker();
+    let add1 = null;
+    let add2 = null;
+    for (let t = 0; t < 1100; t += SIM_PACKET_S) {
+      const out = simScript(p, t);
+      if (out.add1) add1 = parseAdditionalStatus1(encodeAdd1(out.add1));
+      if (out.add2) add2 = parseAdditionalStatus2(encodeAdd2(out.add2));
+      const g = parseGeneralStatus(encodeGeneral(out.general));
+      tracker = trackSample(tracker, mergeStatus(g, add1, add2), p.plan);
+    }
+    expect(tracker.phase).toBe('done');
+    expect(tracker.splits).toHaveLength(3);
+    expect(tracker.splits.map((s) => s.rest)).toEqual([120, 120, 0]);
+    tracker.splits.forEach((s, i) => {
+      expect(s.m).toBeGreaterThan(990);
+      expect(s.m).toBeLessThanOrEqual(1000);
+      // Each split's average watts sit on its interval's target.
+      expect(Math.abs(s.w - p.plan.ints[i].watts)).toBeLessThanOrEqual(5);
+    });
+    expect(p.plan.ints.map((iv) => iv.watts)).toEqual([190, 205, 220]);
   });
 
   it('packs the general status at full length with the drag factor', () => {

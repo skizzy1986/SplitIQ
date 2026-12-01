@@ -429,6 +429,16 @@ function Gate() {
     };
   }, [queryClient]);
 
+  // Sign-out clears the cache before React re-renders, but the last commit's
+  // pending useQuery effects are flushed at the start of that render and can
+  // rebuild (and start fetching) queries after the clear (#900). Clear again
+  // once the signed-out tree has committed and those queries have lost their
+  // observers; removing a query cancels its in-flight fetch.
+  const signedOut = session === null;
+  useEffect(() => {
+    if (signedOut) queryClient?.clear();
+  }, [signedOut, queryClient]);
+
   let body;
   if (session === undefined) {
     body = showSplash ? null : <LoadingPane />;

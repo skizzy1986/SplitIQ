@@ -17,13 +17,14 @@ from row.stages import PINS, STAGES
 from row.stages import armik as armik_stage
 from row.stages import paths as stage
 from row.stages import stroke as stroke_stage
+from row.stages import motion as motion_stage
 from row.stages import upper as upper_stage
 from row.stages._io import quiet
 from squat.inputs import STL_BUILD
 
 
 def test_registry():
-    assert list(STAGES) == ['paths', 'stroke', 'armik', 'upper']
+    assert list(STAGES) == ['paths', 'stroke', 'armik', 'upper', 'motion']
     s = STAGES['paths']
     assert s.fn is stage.run and s.outputs == stage.OUTPUTS == ('pathmodel.json',) and s.ci is False
     s = STAGES['stroke']
@@ -35,6 +36,9 @@ def test_registry():
     s = STAGES['upper']
     assert s.fn is upper_stage.run and s.outputs == upper_stage.OUTPUTS == ('upper.npz',) and s.ci is False
     assert s.needs == 'the STLs' and {'stroke.npz', 'armik.npz'} <= set(s.inputs)
+    s = STAGES['motion']
+    assert s.fn is motion_stage.run and s.outputs == motion_stage.OUTPUTS == ('motion.npz',) and s.ci is False
+    assert {'pathmodel.json', 'stroke.npz', 'armik.npz'} <= set(s.inputs)
     assert set(PINS) == {name for s in STAGES.values() for name in s.outputs}
     assert all(len(sha) == 64 and set(sha) <= set('0123456789abcdef') for sha in PINS.values())
 

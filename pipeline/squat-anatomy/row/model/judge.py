@@ -104,10 +104,10 @@ def squat_body(sh, i, sets=SETS):
                 curve_ends=curve_ends)
 
 
-def legs_body(sh, F, curves):
+def legs_body(sh, F, curves, V=None):
     """The legs at the frames F with the curves ``curves`` [(P, Q, sig) per curve]: the curve-skinned set through
-    the runtime port, and the squat's bones."""
-    V = cs.skin_curve_set(curves, sh.cv, cs.cm_arrays(sh), sh.meta['LQ'])
+    the runtime port (or V, when the caller has skinned it already), and the squat's bones."""
+    V = cs.skin_curve_set(curves, sh.cv, cs.cm_arrays(sh), sh.meta['LQ']) if V is None else V
     return Body(bones=shipped_bones(sh, F), sets={'cm': (V, *topology(sh, 'cm'))}, curve_ends=ends(curves))
 
 

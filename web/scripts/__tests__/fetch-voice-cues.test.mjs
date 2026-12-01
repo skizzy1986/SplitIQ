@@ -18,6 +18,15 @@ import {
   verifyClips,
 } from '../fetch-voice-cues.mjs';
 
+// The PWA options as vite.config.js passes them, for the cues-v1 route test.
+const pwa = vi.hoisted(() => ({ options: null }));
+vi.mock('vite-plugin-pwa', () => ({
+  VitePWA: (options) => {
+    pwa.options = options;
+    return [];
+  },
+}));
+
 const here = dirname(fileURLToPath(import.meta.url));
 const FILES = {
   'dry/go-1.mp3': 'one',
@@ -139,5 +148,49 @@ describe('fetch-voice-cues', () => {
       await expect(fetchVoiceCues(h)).rejects.toThrow(/clip checks failed/);
       expect(existsSync(h.root)).toBe(false);
     }
+  });
+});
+
+describe('cues-v1 runtime cache route (vite.config.js)', () => {
+  it('caches clips and the index on first use, and never precaches them', async () => {
+    const mod = await import('../../vite.config.js');
+    const config =
+      typeof mod.default === 'function'
+        ? await mod.default({ command: 'build', mode: 'production' })
+        : mod.default;
+    expect(config.plugins).toBeDefined();
+    const { workbox } = pwa.options;
+    const route = workbox.runtimeCaching.find(
+      (r) => r.options?.cacheName === 'cues-v1'
+    );
+    expect(route).toBeDefined();
+    expect(route.handler).toBe('CacheFirst');
+    expect(route.options.cacheableResponse).toEqual({ statuses: [200] });
+    const index = JSON.parse(
+      readFileSync(
+        resolve(here, '../../public/audio/cues/cues.index.json'),
+        'utf8'
+      )
+    );
+    const clips = Object.values(index.clips).reduce(
+      (n, voice) => n + Object.keys(voice).length,
+      0
+    );
+    expect(clips).toBe(782);
+    expect(route.options.expiration.maxEntries).toBeGreaterThanOrEqual(clips);
+    for (const url of [
+      'https://splitiq.app/audio/cues/cues.index.json',
+      'https://splitiq.app/audio/cues/dry/go-1.mp3',
+      'https://splitiq.app/audio/cues/tones/hit.mp3',
+    ]) {
+      expect(route.urlPattern.test(url)).toBe(true);
+    }
+    for (const url of [
+      'https://splitiq.app/assets/index.js',
+      'https://splitiq.app/audio/other/x.mp3',
+    ]) {
+      expect(route.urlPattern.test(url)).toBe(false);
+    }
+    expect(workbox.globPatterns.join(' ')).not.toMatch(/mp3|json/);
   });
 });

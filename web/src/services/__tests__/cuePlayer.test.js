@@ -318,12 +318,19 @@ describe('cue runtime: a cue reaches the speaker', () => {
   let made;
   function FakeCtor() {
     const { ctx, sources } = fakeAudio();
+    const gains = [];
+    const makeGain = ctx.createGain;
+    ctx.createGain = () => {
+      const node = makeGain();
+      gains.push(node);
+      return node;
+    };
     ctx.state = 'suspended';
     ctx.resume = vi.fn(() => {
       ctx.state = 'running';
       return Promise.resolve();
     });
-    made.push({ ctx, sources });
+    made.push({ ctx, sources, gains });
     return ctx;
   }
   async function load() {
@@ -362,7 +369,22 @@ describe('cue runtime: a cue reaches the speaker', () => {
     expect(getCueAudio()).toBe(ctx);
   });
 
-  it('plays a go intent as a buffer source on that context', async () => {
+  it('finds the browser AudioContext, or the webkit one, when no constructor is passed', async () => {
+    for (const key of ['AudioContext', 'webkitAudioContext']) {
+      made = [];
+      vi.stubGlobal('AudioContext', undefined);
+      vi.stubGlobal('webkitAudioContext', undefined);
+      vi.stubGlobal(key, FakeCtor);
+      const { unlockCueAudio, getCueAudio } = await load();
+      const ctx = unlockCueAudio();
+      expect(made).toHaveLength(1);
+      expect(ctx).toBe(made[0].ctx);
+      expect(ctx.resume).toHaveBeenCalledTimes(1);
+      expect(getCueAudio()).toBe(ctx);
+    }
+  });
+
+  it('plays a go intent as a buffer source, through a full-level gain, to the output', async () => {
     const { unlockCueAudio, playIntent } = await load();
     const go = {
       event: 'go',
@@ -381,6 +403,14 @@ describe('cue runtime: a cue reaches the speaker', () => {
     expect(realIndex.clips.dry[sources[0].buffer.tag.slice(4)]).toBeDefined();
     expect(sources[0].start).toHaveBeenCalledTimes(1);
     expect(sources[0].when).toBeGreaterThan(ctx.currentTime);
+    // And it is audible: the source feeds one of the player's gain nodes,
+    // that gain is at full level, and it reaches the context's output.
+    const { gains } = made[0];
+    expect(sources[0].connect).toHaveBeenCalledTimes(1);
+    const gain = sources[0].connect.mock.calls[0][0];
+    expect(gains).toContain(gain);
+    expect(gain.gain.value).toBe(1);
+    expect(gain.connect).toHaveBeenCalledWith(ctx.destination);
   });
 
   it('stops speaking when the app goes to the background', async () => {

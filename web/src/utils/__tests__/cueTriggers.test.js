@@ -217,6 +217,19 @@ describe('cueTriggers: rest and the verdict (E5, E10)', () => {
     expect(tone(195)).toBe('miss');
   });
 
+  it('opens rest on PM5 rest states 8 and 9 too, not on a Just Row pause', () => {
+    for (const ws of [8, 9]) {
+      const out = named(drive(twoByK, interval(0, 210, ws)), 'rest');
+      expect(out.map((i) => [i.t, i.voiced])).toEqual([[2000, true]]);
+    }
+    const paused = drive(twoByK, [
+      s(0, 0, 0, WORK),
+      s(1000, 100, 500, WORK, { rowingState: 0 }),
+      s(2000, 101, 500, WORK, { rowingState: 0 }),
+    ]);
+    expect(named(paused, 'rest')).toHaveLength(0);
+  });
+
   it('keeps a short rest to its tone', () => {
     const short = createWorkout({
       type: 'int',
@@ -271,6 +284,18 @@ describe('cueTriggers: hit and miss while working (E5)', () => {
         (i) => i.voiced
       )
     ).toBe(false);
+  });
+
+  it('gives no verdict for a split row under 20 s', () => {
+    // The first 1000 m row lasts 19 s on the PM5 clock, the second 21 s.
+    const twelve = createWorkout({ ...dist, total: 12000 });
+    const out = drive(twelve, [
+      s(0, 0, 0, WORK),
+      s(9000, 5, 90, WORK),
+      s(30000, 19, 1000, WORK),
+      s(60000, 40, 2000, WORK),
+    ]).filter((i) => i.event === 'hit' || i.event === 'miss');
+    expect(out.map((i) => i.t)).toEqual([60000]);
   });
 
   it('voices misses, then tone only after two in a row, until a hit', () => {
@@ -539,6 +564,22 @@ describe('cueTriggers: rate (E11)', () => {
     expect(out[0].lead).toEqual({ kind: 'rate_n', value: 30 });
   });
 
+  it('speaks at most 3 rate cues in an interval', () => {
+    // Off by 6 spm for 300 s: cues are due at 25, 85, 145 and 205 s (15 s
+    // dwell, 60 s apart); the 4th is over the cap of 3.
+    const longer = createWorkout({
+      type: 'int',
+      ints: [iv(210, 60, { work: 9000 })],
+    });
+    const off = [];
+    for (let t = 0; t <= 300000; t += 1000) {
+      off.push(s(t, t / 1000, t / 100, WORK, { strokeRate: 30 }));
+    }
+    expect(named(drive(longer, off), 'rate').map((i) => i.t)).toEqual([
+      25000, 85000, 145000,
+    ]);
+  });
+
   it('stays quiet in range, and when quiet chattiness is set', () => {
     expect(named(drive(long, steps(25)), 'rate')).toHaveLength(0);
     expect(named(drive(long, steps(30), 'quiet'), 'rate')).toHaveLength(0);
@@ -631,7 +672,7 @@ describe('cueTriggers: limits', () => {
     ]);
   });
 
-  it('holds the 7th voiced cue in 60 s, counts a P1 in it, and never holds back a P1', () => {
+  it('speaks the 6th voiced cue in 60 s and holds the 7th, counts a P1 in it, and never holds back a P1', () => {
     // Interval 1 is 2000 m, so its last 500 m (P1) speaks at 1 s. With go,
     // rest, go, rest and go that is six voiced cues by 30 s, one of them a P1.
     // Interval 3's target changes; its announce at 38 s is 8 s clear of the
@@ -685,6 +726,23 @@ describe('cueTriggers: limits', () => {
     expect(show(rolled).slice(-2)).toEqual([
       ['target', 61000, 2, true],
       ['last500', 62000, 1, true],
+    ]);
+    // The 6th still speaks: without the P1 at 1 s (interval 1 is at 400 m,
+    // short of its last 500 m), five cues are voiced by 30 s, so the same
+    // target at 38 s is the 6th in the minute and is voiced.
+    const sixth = drive(three, [
+      s(0, 0, 0, WORK, p(210)),
+      s(1000, 60, 400, WORK, p(210)),
+      ...head.slice(2),
+      s(38000, 40, 200, WORK, p(230)),
+    ]);
+    expect(show(sixth)).toEqual([
+      ['go', 0, 0, true],
+      ['rest', 2000, 0, true],
+      ['go', 15000, 0, true],
+      ['rest', 17000, 0, true],
+      ['go', 30000, 0, true],
+      ['target', 38000, 2, true],
     ]);
   });
 

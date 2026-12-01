@@ -230,6 +230,22 @@ describe('cueTriggers: rest and the verdict (E5, E10)', () => {
     expect(named(paused, 'rest')).toHaveLength(0);
   });
 
+  it('opens rest once per switch into rest, not on every rest sample', () => {
+    const three = createWorkout({
+      type: 'int',
+      ints: [iv(210, 60), iv(210, 60), iv(210, 0)],
+    });
+    const resting = (t0) =>
+      [1, 2, 3, 4, 5].map((k) => s(t0 + k * 1000, k, 0, REST));
+    const out = drive(three, [
+      ...interval(0, 210),
+      ...resting(2000),
+      ...interval(70000, 210),
+      ...resting(72000),
+    ]);
+    expect(named(out, 'rest').map((i) => i.t)).toEqual([2000, 72000]);
+  });
+
   it('keeps a short rest to its tone', () => {
     const short = createWorkout({
       type: 'int',
@@ -294,8 +310,10 @@ describe('cueTriggers: hit and miss while working (E5)', () => {
       s(9000, 5, 90, WORK),
       s(30000, 19, 1000, WORK),
       s(60000, 40, 2000, WORK),
+      s(90000, 60, 3000, WORK),
     ]).filter((i) => i.event === 'hit' || i.event === 'miss');
-    expect(out.map((i) => i.t)).toEqual([60000]);
+    // The third row is exactly 20.0 s, so it counts.
+    expect(out.map((i) => i.t)).toEqual([60000, 90000]);
   });
 
   it('voices misses, then tone only after two in a row, until a hit', () => {
@@ -578,6 +596,30 @@ describe('cueTriggers: rate (E11)', () => {
     expect(named(drive(longer, off), 'rate').map((i) => i.t)).toEqual([
       25000, 85000, 145000,
     ]);
+  });
+
+  it('starts the rate cap again in the next interval', () => {
+    // 3 rate cues in interval 1 (25, 85 and 145 s), then rest, then off
+    // rate again in interval 2.
+    const two = createWorkout({
+      type: 'int',
+      ints: [iv(210, 60, { work: 2000 }), iv(210, 0, { work: 2000 })],
+    });
+    const samples = [];
+    for (let t = 0; t < 200000; t += 1000) {
+      samples.push(s(t, t / 1000, t / 100, WORK, { strokeRate: 30 }));
+    }
+    samples.push(s(200000, 200, 2000, REST, { strokeRate: 30 }));
+    for (let t = 0; t <= 60000; t += 1000) {
+      samples.push(s(261000 + t, t / 1000, t / 100, WORK, { strokeRate: 30 }));
+    }
+    const out = named(drive(two, samples), 'rate');
+    expect(out.filter((i) => i.t < 200000).map((i) => i.t)).toEqual([
+      25000, 85000, 145000,
+    ]);
+    const second = out.filter((i) => i.t > 261000);
+    expect(second).toHaveLength(1);
+    expect(second[0].voiced).toBe(true);
   });
 
   it('stays quiet in range, and when quiet chattiness is set', () => {

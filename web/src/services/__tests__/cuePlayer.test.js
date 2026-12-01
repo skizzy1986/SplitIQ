@@ -100,6 +100,13 @@ describe('cuePlayer', () => {
 
   it('plays a verdict tone before the line, and the end sting after it', async () => {
     const p = make({ seconds: 1 });
+    const gains = [];
+    const makeGain = audio.ctx.createGain;
+    audio.ctx.createGain = () => {
+      const node = makeGain();
+      gains.push(node);
+      return node;
+    };
     await p.play(
       cue('rest', 0, ['dry/a'], {
         tone: { id: 'tones/hit', durationMs: 180, after: false },
@@ -107,6 +114,13 @@ describe('cuePlayer', () => {
     );
     const [tone, voice] = audio.sources;
     expect(voice.when).toBeGreaterThan(tone.when);
+    // The tone feeds its own full-level gain, which reaches the output.
+    expect(tone.connect).toHaveBeenCalledTimes(1);
+    const toneGain = tone.connect.mock.calls[0][0];
+    expect(gains).toContain(toneGain);
+    expect(toneGain).not.toBe(voice.connect.mock.calls[0][0]);
+    expect(toneGain.gain.value).toBe(1);
+    expect(toneGain.connect).toHaveBeenCalledWith(audio.ctx.destination);
     p.cancelAll();
 
     const q = make({ seconds: 1 });

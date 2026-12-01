@@ -255,3 +255,45 @@ describe('#857 AC 7: copy', () => {
     expect(bootEn.filter((e) => e.refs.includes(SHELL))).toEqual([]);
   });
 });
+
+describe('#857 ruling item 2: a route change remounts the pane', () => {
+  it('Progress opens on its first sub-tab after Body (still loading) and back', async () => {
+    let release;
+    mocks.gate = { key: 'body', promise: new Promise((r) => (release = r)) };
+    const user = userEvent.setup();
+    vi.resetModules();
+    for (const [file, key, text] of PANE_FILES)
+      if (key !== 'progress') vi.doMock(file, () => mocks.pane(key, text));
+    // A Progress stub with its own sub-tab state, as the real pane has.
+    vi.doMock('../MobileProgress.jsx', async () => {
+      mocks.progress();
+      const { useState } = await import('react');
+      function ProgressStub() {
+        const [sub, setSub] = useState('load');
+        return (
+          <>
+            <span data-testid="progress-pane">{sub}</span>
+            <button type="button" onClick={() => setSub('history')}>
+              History pane
+            </button>
+          </>
+        );
+      }
+      return { default: ProgressStub };
+    });
+    const { default: MobileApp } = await import('../MobileApp.jsx');
+    render(<MobileApp />);
+    await user.click(tab('Progress'));
+    const pane = await within(main()).findByTestId('progress-pane');
+    expect(pane).toHaveTextContent('load');
+    await user.click(screen.getByRole('button', { name: 'History pane' }));
+    expect(pane).toHaveTextContent('history');
+    await user.click(tab('Body')); // Body's chunk is held, still loading
+    expect(mocks.body).toHaveBeenCalledTimes(1);
+    await user.click(tab('Progress'));
+    expect(
+      await within(main()).findByTestId('progress-pane')
+    ).toHaveTextContent('load');
+    release();
+  });
+});

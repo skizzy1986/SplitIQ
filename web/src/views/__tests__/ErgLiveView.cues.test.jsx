@@ -235,6 +235,37 @@ describe('ErgLiveView voice cues', () => {
     expect(starts).toEqual([['session_start', 'dry']]);
   });
 
+  it('says the onboarding, then the start line, once each on the app path (choosing then connected)', async () => {
+    // The native app scans with the picker: usePM5 goes idle -> choosing ->
+    // connected and never passes through `connecting`.
+    turnOn();
+    const run = async (statuses) => {
+      const { rerender, unmount } = render(tree());
+      for (const status of statuses) {
+        pm5State = base({
+          status,
+          metrics: status === 'rowing' ? { ...SAMPLE, workoutState: 1 } : null,
+        });
+        rerender(tree());
+        await flush();
+      }
+      unmount();
+      pm5State = base();
+    };
+    await run(['choosing', 'connected', 'rowing', 'connected']);
+    const starts = () =>
+      playLifecycle.mock.calls.filter(
+        ([e]) => e === 'session_start' || e === 'onboard'
+      );
+    expect(starts()).toEqual([['onboard', 'dry']]);
+    expect(window.localStorage.getItem(CUES_ONBOARDED_KEY)).toBe('1');
+    await run(['choosing', 'connected', 'rowing', 'connected']);
+    expect(starts()).toEqual([
+      ['onboard', 'dry'],
+      ['session_start', 'dry'],
+    ]);
+  });
+
   it('lets the session-end line finish on DONE and on leaving, clearing only the queue', async () => {
     turnOn();
     window.localStorage.setItem(CUES_ONBOARDED_KEY, '1');
@@ -247,6 +278,10 @@ describe('ErgLiveView voice cues', () => {
     pm5State = base({ status: 'idle' });
     rerender(tree());
     await flush();
+    // DONE also lifts a mute, so it does not carry into the next piece.
+    expect(player.clearPending).toHaveBeenCalledTimes(1);
+    expect(player.setMuted).toHaveBeenCalledTimes(1);
+    expect(player.setMuted).toHaveBeenCalledWith(false);
     unmount();
     await flush();
     expect(player.cancelAll).not.toHaveBeenCalled();
@@ -281,7 +316,7 @@ describe('ErgLiveView voice cues', () => {
     expect(playLifecycle).not.toHaveBeenCalledWith('finish', expect.anything());
   });
 
-  it('stops the cues when the PM5 drops, and clears only the queue when the view closes', async () => {
+  it('stops the cues when the connection fails, and clears only the queue when the view closes', async () => {
     turnOn();
     pm5State = base({
       status: 'rowing',

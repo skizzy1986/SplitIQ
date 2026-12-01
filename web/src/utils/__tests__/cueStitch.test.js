@@ -226,6 +226,17 @@ describe('cueStitch resolveIntent', () => {
     });
     expect(split.parts).toEqual([]);
     expect(split.tone.id).toBe('tones/split_change');
+    // Only Technical: Dry and Encouraging still say their last-split line.
+    for (const voice of ['dry', 'enc']) {
+      const said = resolveFor(voice, {
+        event: 'last',
+        line: 'last',
+        midPiece: true,
+        toneIfSilent: 'split_change',
+      });
+      expect(said.parts.length).toBeGreaterThan(0);
+      expect(said.parts[0].id).toMatch(new RegExp(`^${voice}/last-`));
+    }
     const go = resolveFor('tech', { event: 'go', line: 'last' });
     expect(go.parts.at(-1).id).toMatch(/^tech\/work_return-/);
   });

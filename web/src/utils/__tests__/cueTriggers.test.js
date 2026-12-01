@@ -406,6 +406,8 @@ describe('cueTriggers: hit and miss while working (E5)', () => {
     const out = named(drive(noBand, splits(150, 2)), 'last');
     expect(out).toHaveLength(1);
     expect(out[0].priority).toBe(1);
+    // Technical has no clip for it, so it falls back to this tone (item 4).
+    expect(out[0].toneIfSilent).toBe('split_change');
   });
 });
 

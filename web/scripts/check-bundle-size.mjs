@@ -262,8 +262,9 @@ const MAX_PRECACHE_FILE_BYTES = 2 * 1024 * 1024;
 // #857 (1 Dec 2026, approved by Scott): Settings, Train, Progress and Body
 // lazy in MobileApp.jsx. Desktop 318 -> 322 KB (Progress lazy re-chunks
 // recharts), phone 377 -> 214 KB, so a revert to eager panes fails here.
-// Measured on the CI-style build on main af75672: desktop 327,393 B
-// (319.72 KB), phone 217,609 B (212.51 KB).
+// Measured by CI's size step at this branch's head 7d4c65c (on main
+// e186f675, CI run 46618677179): desktop 327,404 B (319.73 KB), phone
+// 217,612 B (212.51 KB).
 const MAX_DESKTOP_FIRST_GZIP_KB = 322;
 const MAX_PHONE_FIRST_GZIP_KB = 214;
 

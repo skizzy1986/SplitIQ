@@ -45,10 +45,21 @@ const SCREENS = ['settings', 'session'];
 // Lazy, so the session page and its charts never join the shell's chunk.
 const SessionView = lazy(() => import('../SessionView.jsx'));
 // Lazy too (#857), so phone first load is the shell and Today only.
-const MobileSettings = lazy(() => import('./MobileSettings.jsx'));
-const MobileTrain = lazy(() => import('./MobileTrain.jsx'));
-const MobileProgress = lazy(() => import('./MobileProgress.jsx'));
-const MobileRecovery = lazy(() => import('./MobileRecovery.jsx'));
+// A failed pane chunk is tagged, so PaneErrorBoundary handles only those.
+const tagChunkLoad = (e) => {
+  e.chunkLoad = true;
+  throw e;
+};
+const MobileSettings = lazy(() =>
+  import('./MobileSettings.jsx').catch(tagChunkLoad)
+);
+const MobileTrain = lazy(() => import('./MobileTrain.jsx').catch(tagChunkLoad));
+const MobileProgress = lazy(() =>
+  import('./MobileProgress.jsx').catch(tagChunkLoad)
+);
+const MobileRecovery = lazy(() =>
+  import('./MobileRecovery.jsx').catch(tagChunkLoad)
+);
 
 function PaneLoadError() {
   const { t } = useLinguiMacro();
@@ -96,12 +107,14 @@ function PaneLoadError() {
 class PaneErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { failed: false };
+    this.state = { failed: false, error: null };
   }
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error) {
+    return { failed: true, error };
   }
   componentDidCatch(error, info) {
+    // Any other error goes to the root boundary, which reports it itself.
+    if (!error?.chunkLoad) return;
     captureError(error, {
       componentStack: info?.componentStack,
       pane: this.props.pane,
@@ -109,10 +122,13 @@ class PaneErrorBoundary extends Component {
   }
   componentDidUpdate(prev) {
     if (this.state.failed && prev.pane !== this.props.pane)
-      this.setState({ failed: false });
+      this.setState({ failed: false, error: null });
   }
   render() {
-    return this.state.failed ? <PaneLoadError /> : this.props.children;
+    if (!this.state.failed) return this.props.children;
+    // Not a failed chunk load: rethrow, so it reaches the root boundary as on main.
+    if (!this.state.error?.chunkLoad) throw this.state.error;
+    return <PaneLoadError />;
   }
 }
 

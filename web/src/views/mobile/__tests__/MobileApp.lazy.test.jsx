@@ -87,8 +87,9 @@ describe('#857 AC 1: the cut is at the MobileApp.jsx import sites', () => {
       MobileRecovery: './MobileRecovery.jsx',
     };
     const lazies = Object.entries(files).filter(([name, file]) =>
+      // Each factory tags a failed load (Scott's ruling 7313634750, item 1).
       new RegExp(
-        `^const ${name} = lazy\\(\\(\\) => import\\('${file.replaceAll('.', '\\.')}'\\)\\);$`,
+        `^const ${name} = lazy\\(\\(\\) =>\\s*import\\('${file.replaceAll('.', '\\.')}'\\)\\.catch\\(tagChunkLoad\\)\\s*\\);$`,
         'm'
       ).test(src)
     );
@@ -295,5 +296,49 @@ describe('#857 ruling item 2: a route change remounts the pane', () => {
       await within(main()).findByTestId('progress-pane')
     ).toHaveTextContent('load');
     release();
+  });
+});
+
+describe('#857 AC 5 and 6: a pane render error is not a failed chunk load', () => {
+  it('goes up to the root boundary as on main, without the load message or a second report', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bug = new Error('a render bug in Train');
+    const user = userEvent.setup();
+    vi.resetModules();
+    for (const [file, key, text] of PANE_FILES)
+      if (key !== 'train') vi.doMock(file, () => mocks.pane(key, text));
+    vi.doMock('../MobileTrain.jsx', () => {
+      mocks.train();
+      return {
+        default: () => {
+          throw bug;
+        },
+      };
+    });
+    const { default: MobileApp } = await import('../MobileApp.jsx');
+    // Stands in for the root Sentry.ErrorBoundary, which reports on its own.
+    const reachedRoot = vi.fn();
+    class Root extends React.Component {
+      state = { error: null };
+      static getDerivedStateFromError(error) {
+        return { error };
+      }
+      componentDidCatch(error) {
+        reachedRoot(error);
+      }
+      render() {
+        return this.state.error ? <p>ROOT FALLBACK</p> : this.props.children;
+      }
+    }
+    render(
+      <Root>
+        <MobileApp />
+      </Root>
+    );
+    await user.click(tab('Train'));
+    expect(await screen.findByText('ROOT FALLBACK')).toBeVisible();
+    expect(reachedRoot).toHaveBeenCalledWith(bug);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mocks.captureError).not.toHaveBeenCalled();
   });
 });

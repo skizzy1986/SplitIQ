@@ -93,11 +93,16 @@ describe('#857 AC 1: the cut is at the MobileApp.jsx import sites', () => {
       ).test(src)
     );
     expect(lazies.map(([n]) => n)).toEqual(Object.keys(files));
-    // Every static specifier, single- or multi-line (lazy ones use import()).
+    // Every static specifier: `... from '…'` (single- or multi-line) and bare
+    // side-effect imports. Lazy ones use import() and match neither.
+    const noExt = (f) => f.replace(/\.jsx?$/, '');
     const statics = [...src.matchAll(/ from '([^']+)';$/gm)].map((m) => m[1]);
+    const bare = [...src.matchAll(/^import '([^']+)';$/gm)].map((m) => m[1]);
     expect(statics.length).toBeGreaterThan(10);
+    expect(bare).toEqual(['../../i18n/views.js']);
+    const all = [...statics, ...bare].map(noExt);
     for (const file of [...Object.values(files), '../SettingsView.jsx'])
-      expect(statics, file).not.toContain(file);
+      expect(all, file).not.toContain(noExt(file));
   });
 });
 
@@ -156,7 +161,12 @@ describe('#857 AC 4: the first open of each pane', () => {
     expect(tab('Today')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Settings' })).toBeVisible();
     expect(screen.queryByText('PROGRESS PANE')).toBeNull();
-    expect(within(main()).getByText('TODAY')).not.toBeVisible();
+    // The old pane is gone at once: the route key unmounts it, as on main.
+    expect(within(main()).queryByText('TODAY')).toBeNull();
+    // Gate 2 decision 3: <main> is empty while it waits, so no fallback text
+    // and no element that shows.
+    expect(main().textContent.trim()).toBe('');
+    for (const el of main().querySelectorAll('*')) expect(el).not.toBeVisible();
     release();
     expect(await within(main()).findByText('PROGRESS PANE')).toBeVisible();
     expect(tab('Today')).toBeInTheDocument();
@@ -198,6 +208,19 @@ describe('#857 AC 6: a pane chunk that fails to load', () => {
     await user.click(tab('Today'));
     expect(within(main()).getByText('TODAY')).toBeInTheDocument();
     expect(within(main()).queryByRole('alert')).toBeNull();
+  });
+
+  it('clears when you open another lazy pane, which then loads', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.fail = 'train';
+    const user = userEvent.setup();
+    await renderShell();
+    await user.click(tab('Train'));
+    expect(await within(main()).findByRole('alert')).toBeInTheDocument();
+    await user.click(tab('Progress'));
+    expect(await within(main()).findByText('PROGRESS PANE')).toBeVisible();
+    expect(within(main()).queryByRole('alert')).toBeNull();
+    expect(mocks.progress).toHaveBeenCalledTimes(1);
   });
 });
 

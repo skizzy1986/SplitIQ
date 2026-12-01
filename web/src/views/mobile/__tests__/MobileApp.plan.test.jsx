@@ -113,7 +113,9 @@ describe('Today → Tweak (#774)', () => {
     const user = userEvent.setup();
     renderApp();
     await user.click(screen.getByRole('button', { name: 'Tweak' }));
-    expect(screen.getByRole('button', { name: /Erg session/ })).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: /Erg session/ })
+    ).toBeVisible();
     expect(screen.queryByTestId('live-erg-planner')).toBeNull();
     expect(screen.queryByRole('button', { name: /Plan a session/ })).toBeNull();
   });

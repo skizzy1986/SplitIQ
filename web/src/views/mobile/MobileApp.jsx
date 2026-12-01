@@ -362,7 +362,11 @@ export default function MobileApp() {
       {/* <main> scopes each view's own <header>, so the top bar stays the one banner. */}
       <main>
         <PaneErrorBoundary pane={route}>
-          <Suspense fallback={null}>{content}</Suspense>
+          {/* Keyed on the route so a tab change unmounts the old pane, as on
+              main, rather than hiding it while the next chunk loads. */}
+          <Suspense key={route} fallback={null}>
+            {content}
+          </Suspense>
         </PaneErrorBoundary>
       </main>
       {!live && <BottomTabBar activeTab={route} onTabChange={navigate} />}

@@ -162,7 +162,9 @@ describe('the top bar', () => {
     const user = userEvent.setup();
     render(<MobileApp />);
     await user.click(tab('Train'));
-    await user.click(screen.getByRole('button', { name: /Erg session/ }));
+    await user.click(
+      await screen.findByRole('button', { name: /Erg session/ })
+    );
     expect(screen.getByText('ERG LIVE')).toBeInTheDocument();
     expect(settings()).toBeNull();
     back();
@@ -179,7 +181,9 @@ describe('the top bar', () => {
     back();
     expect(settings()).toHaveFocus();
     await user.click(tab('Train'));
-    await user.click(screen.getByRole('button', { name: /Erg session/ }));
+    await user.click(
+      await screen.findByRole('button', { name: /Erg session/ })
+    );
     expect(settings()).toBeNull();
     back();
     expect(
@@ -194,7 +198,9 @@ describe('a live session owns the screen', () => {
     const user = userEvent.setup();
     render(<MobileApp />);
     await user.click(tab('Train'));
-    expect(screen.getByRole('button', { name: /Erg session/ })).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: /Erg session/ })
+    ).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: /Erg session/ }));
     expect(screen.getByText('ERG LIVE')).toBeInTheDocument();
@@ -209,7 +215,9 @@ describe('a live session owns the screen', () => {
     const user = userEvent.setup();
     render(<MobileApp />);
     await user.click(tab('Train'));
-    await user.click(screen.getByRole('button', { name: /Erg session/ }));
+    await user.click(
+      await screen.findByRole('button', { name: /Erg session/ })
+    );
     expect(screen.queryByRole('button', { name: /Body/ })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Erg exit' }));
@@ -224,7 +232,9 @@ describe('a live session owns the screen', () => {
     const user = userEvent.setup();
     render(<MobileApp />);
     await user.click(tab('Train'));
-    await user.click(screen.getByRole('button', { name: /Strength session/ }));
+    await user.click(
+      await screen.findByRole('button', { name: /Strength session/ })
+    );
     expect(screen.getByText('STRENGTH LOGGER')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Back to Train' }));
@@ -237,7 +247,9 @@ describe('a live session owns the screen', () => {
     const user = userEvent.setup();
     render(<MobileApp />);
     await user.click(tab('Train'));
-    await user.click(screen.getByRole('button', { name: /Strength session/ }));
+    await user.click(
+      await screen.findByRole('button', { name: /Strength session/ })
+    );
     expect(screen.getByText('STRENGTH LOGGER')).toBeInTheDocument();
 
     // Checking Body mid-workout must not discard the piece in progress.
@@ -308,7 +320,9 @@ describe('the session page', () => {
       const user = userEvent.setup();
       render(<MobileApp />);
       await user.click(tab('Progress'));
-      expect(screen.getByTestId('progress-pane')).toHaveTextContent('load');
+      expect(await screen.findByTestId('progress-pane')).toHaveTextContent(
+        'load'
+      );
       await user.click(screen.getByRole('button', { name: 'History pane' }));
       goTo('#/session/5');
       expect(await screen.findByText('SESSION 5 phone')).toBeInTheDocument();
@@ -359,7 +373,7 @@ describe('the hardware back button unwinds one level at a time', () => {
     const user = userEvent.setup();
     render(<MobileApp />);
     await user.click(tab('Body'));
-    expect(screen.getByText('BODY')).toBeInTheDocument();
+    expect(await screen.findByText('BODY')).toBeInTheDocument();
     back();
     expect(await screen.findByText('TODAY')).toBeInTheDocument();
     expect(mockMinimize).not.toHaveBeenCalled();

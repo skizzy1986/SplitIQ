@@ -104,7 +104,9 @@ describe('mobile Settings', () => {
   it('the Back control returns to Today', async () => {
     const user = userEvent.setup();
     await openSettings(user);
-    await user.click(screen.getByRole('button', { name: 'Back to Today' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Back to Today' })
+    );
     expect(screen.getByText('TODAY')).toBeInTheDocument();
     expect(window.location.hash).toBe('#/today');
   });
@@ -129,7 +131,7 @@ describe('mobile Settings', () => {
   it('the Back control is a 44px target', async () => {
     const user = userEvent.setup();
     await openSettings(user);
-    const back = screen.getByRole('button', { name: 'Back to Today' });
+    const back = await screen.findByRole('button', { name: 'Back to Today' });
     expect(back).toHaveStyle({ width: '44px', height: '44px' });
   });
 
@@ -137,17 +139,17 @@ describe('mobile Settings', () => {
     signOut.mockClear();
     const user = userEvent.setup();
     await openSettings(user);
-    const button = screen.getByRole('button', { name: 'Sign out' });
+    const button = await screen.findByRole('button', { name: 'Sign out' });
     expect(button).toHaveStyle({ minHeight: '44px' });
     await user.click(button);
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
-  it('deep-links from #/settings', () => {
+  it('deep-links from #/settings', async () => {
     window.location.hash = '#/settings';
     render(<MobileApp />);
     expect(
-      screen.getByRole('heading', { name: 'Settings' })
+      await screen.findByRole('heading', { name: 'Settings' })
     ).toBeInTheDocument();
   });
 });
@@ -162,11 +164,11 @@ describe('the Strava OAuth return on mobile', () => {
     ['#/settings', '/?strava=connected#/settings'],
   ])(
     'lands on Settings with the notice from %s, then cleans the URL',
-    (_label, url) => {
+    async (_label, url) => {
       setUrl(url);
       render(<MobileApp />);
       expect(
-        screen.getByRole('heading', { name: 'Settings' })
+        await screen.findByRole('heading', { name: 'Settings' })
       ).toBeInTheDocument();
       expect(screen.queryByText('TODAY')).toBeNull();
       expect(screen.getByRole('status')).toHaveTextContent('Strava connected.');
@@ -175,10 +177,10 @@ describe('the Strava OAuth return on mobile', () => {
     }
   );
 
-  it('reports a cancellation in the same place', () => {
+  it('reports a cancellation in the same place', async () => {
     setUrl('/?strava=error&reason=denied');
     render(<MobileApp />);
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(await screen.findByRole('status')).toHaveTextContent(
       'Strava connection cancelled.'
     );
     expect(window.location.search).toBe('');
@@ -188,7 +190,7 @@ describe('the Strava OAuth return on mobile', () => {
     const user = userEvent.setup();
     setUrl('/?strava=connected');
     render(<MobileApp />);
-    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to Today' }));
     await user.click(screen.getByRole('button', { name: 'Settings' }));
     expect(
@@ -208,13 +210,17 @@ describe('focus', () => {
   it('moves to the Settings heading when the screen opens', async () => {
     const user = userEvent.setup();
     await openSettings(user);
-    expect(screen.getByRole('heading', { name: 'Settings' })).toHaveFocus();
+    expect(
+      await screen.findByRole('heading', { name: 'Settings' })
+    ).toHaveFocus();
   });
 
   it('returns to the Settings button when Back is used', async () => {
     const user = userEvent.setup();
     await openSettings(user);
-    await user.click(screen.getByRole('button', { name: 'Back to Today' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Back to Today' })
+    );
     expect(screen.getByRole('button', { name: 'Settings' })).toHaveFocus();
   });
 
@@ -240,7 +246,7 @@ describe('Back returns to where Settings was opened', () => {
       await user.click(tab(label));
       await user.click(screen.getByRole('button', { name: 'Settings' }));
       await user.click(
-        screen.getByRole('button', { name: `Back to ${label}` })
+        await screen.findByRole('button', { name: `Back to ${label}` })
       );
       expect(screen.getByText(text)).toBeInTheDocument();
       expect(window.location.hash).toBe(hash);
@@ -262,7 +268,9 @@ describe('Back returns to where Settings was opened', () => {
     const user = userEvent.setup();
     window.location.hash = '#/settings';
     render(<MobileApp />);
-    await user.click(screen.getByRole('button', { name: 'Back to Today' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Back to Today' })
+    );
     expect(screen.getByText('TODAY')).toBeInTheDocument();
   });
 });
@@ -287,17 +295,17 @@ describe('in Spanish', () => {
     await user.click(tab('Progreso'));
     await user.click(screen.getByRole('button', { name: 'Configuración' }));
     expect(
-      screen.getByRole('button', { name: 'Volver a Progreso' })
+      await screen.findByRole('button', { name: 'Volver a Progreso' })
     ).toBeInTheDocument();
   });
 
-  it('names the screen, Back and Sign out in Spanish', () => {
+  it('names the screen, Back and Sign out in Spanish', async () => {
     i18n.load('es', { ...en, ...viewsEn, ...es, ...viewsEs });
     i18n.activate('es');
     window.location.hash = '#/settings';
     render(<MobileApp />);
     expect(
-      screen.getByRole('heading', { name: 'Configuración' })
+      await screen.findByRole('heading', { name: 'Configuración' })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Volver a Hoy' })

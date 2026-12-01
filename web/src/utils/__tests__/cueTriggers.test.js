@@ -599,10 +599,11 @@ describe('cueTriggers: limits', () => {
     ]);
   });
 
-  it('counts P0 and P1 cues in the budget, but never holds back a P0', () => {
+  it('counts P0 cues in the budget, but never holds back a P0', () => {
     // Four 1000 m intervals with 10 s rests: seven voiced P0 cues (go, rest)
-    // by 45 s. The fourth target changes, and its announce at 54 s is 9 s
-    // clear of the last cue, so only the budget (6 a minute) keeps it quiet.
+    // by 45 s, the 7th past the budget and still voiced. The fourth target
+    // changes, and its announce at 54 s (the 8th cue) is 9 s clear of the
+    // last cue, so only the budget (6 a minute) keeps it quiet.
     const four = createWorkout({
       type: 'int',
       ints: [iv(210, 10), iv(210, 10), iv(210, 10), iv(230, 0)],
@@ -627,6 +628,63 @@ describe('cueTriggers: limits', () => {
     ]);
     expect(named(out, 'target').map((i) => [i.t, i.voiced])).toEqual([
       [54000, false],
+    ]);
+  });
+
+  it('holds the 7th voiced cue in 60 s, counts a P1 in it, and never holds back a P1', () => {
+    // Interval 1 is 2000 m, so its last 500 m (P1) speaks at 1 s. With go,
+    // rest, go, rest and go that is six voiced cues by 30 s, one of them a P1.
+    // Interval 3's target changes; its announce at 38 s is 8 s clear of the
+    // last cue, so only the budget holds it, as the 7th. Interval 3's own
+    // last 500 m at 39 s is a P1 and speaks with the budget spent.
+    const three = createWorkout({
+      type: 'int',
+      ints: [
+        iv(210, 10, { work: 2000 }),
+        iv(210, 10),
+        iv(230, 0, { work: 2000 }),
+      ],
+    });
+    const p = (w) => ({
+      watts: w,
+      pace500: Math.round(wattsToPace500(w) * 100),
+    });
+    const head = [
+      s(0, 0, 0, WORK, p(210)),
+      s(1000, 240, 1600, WORK, p(210)),
+      s(2000, 4 * wattsToPace500(210), 2000, REST, p(210)),
+      ...interval(15000, 210),
+      s(30000, 0, 0, WORK, p(230)),
+    ];
+    const show = (list) =>
+      list
+        .filter((i) => i.voiced !== undefined)
+        .map((i) => [i.event, i.t, i.priority, i.voiced]);
+    const spent = drive(three, [
+      ...head,
+      s(38000, 40, 200, WORK, p(230)),
+      s(39000, 300, 1500, WORK, p(230)),
+    ]);
+    expect(show(spent)).toEqual([
+      ['go', 0, 0, true],
+      ['last500', 1000, 1, true],
+      ['rest', 2000, 0, true],
+      ['go', 15000, 0, true],
+      ['rest', 17000, 0, true],
+      ['go', 30000, 0, true],
+      ['target', 38000, 2, false],
+      ['last500', 39000, 1, true],
+    ]);
+    // Rolling: by 61 s the go at 0 s has left the window, so the same target
+    // speaks; the last 500 m 1 s after it is a P1, clear of the spacing too.
+    const rolled = drive(three, [
+      ...head,
+      s(61000, 40, 200, WORK, p(230)),
+      s(62000, 300, 1500, WORK, p(230)),
+    ]);
+    expect(show(rolled).slice(-2)).toEqual([
+      ['target', 61000, 2, true],
+      ['last500', 62000, 1, true],
     ]);
   });
 

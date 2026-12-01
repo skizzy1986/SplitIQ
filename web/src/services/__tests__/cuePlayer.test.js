@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CACHE_MAX_BYTES,
   END_STING_DELAY_MS,
@@ -164,6 +167,35 @@ describe('cuePlayer', () => {
     expect(audio.sources.at(-1).buffer.tag).toBe('dry/f');
   });
 
+  it('forgets the pending cue when finish cuts in, so nothing speaks after it', async () => {
+    const p = make();
+    await p.play(cue('miss', 2, ['dry/m']));
+    expect(await p.play(cue('last500', 1, ['dry/l']))).toBe('queued');
+    expect(await p.play(cue('finish', 0, ['dry/f']))).toBe('started');
+    const finish = audio.sources.at(-1);
+    expect(finish.buffer.tag).toBe('dry/f');
+    finish.onended();
+    await flush();
+    expect(audio.sources.map((x) => x.buffer.tag)).toEqual(['dry/m', 'dry/f']);
+  });
+
+  it('drops a cue that went stale while its clip was loading', async () => {
+    let release;
+    const gate = new Promise((r) => {
+      release = r;
+    });
+    const slow = vi.fn(async (url) => {
+      await gate;
+      return fakeFetch()(url);
+    });
+    const p = make({ fetchFn: slow });
+    const result = p.play(cue('half', 2, ['dry/h'], { ttlMs: 3000 }));
+    clock = 3001;
+    release();
+    expect(await result).toBe('stale');
+    expect(audio.sources).toHaveLength(0);
+  });
+
   it('drops a tone under speech, but plays one when quiet, at most every 400 ms', async () => {
     const p = make();
     const tone = (t) => ({
@@ -269,5 +301,100 @@ describe('cuePlayer', () => {
       source: 'cuePlayer',
       clip: 'cues.index.json',
     });
+  });
+});
+
+// From a tap to the speaker, through the real cueAudio and cueRuntime: the
+// tap makes and resumes the context, the runtime loads the real index, and a
+// go intent schedules a buffer source on that context.
+describe('cue runtime: a cue reaches the speaker', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const realIndex = JSON.parse(
+    readFileSync(
+      resolve(here, '../../../public/audio/cues/cues.index.json'),
+      'utf8'
+    )
+  );
+  let made;
+  function FakeCtor() {
+    const { ctx, sources } = fakeAudio();
+    ctx.state = 'suspended';
+    ctx.resume = vi.fn(() => {
+      ctx.state = 'running';
+      return Promise.resolve();
+    });
+    made.push({ ctx, sources });
+    return ctx;
+  }
+  async function load() {
+    vi.resetModules();
+    const audioMod = await import('../cueAudio.js');
+    const runtimeMod = await import('../cueRuntime.js');
+    return { ...audioMod, ...runtimeMod };
+  }
+
+  beforeEach(() => {
+    made = [];
+    const clips = fakeFetch();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) =>
+        url.endsWith('cues.index.json')
+          ? { ok: true, status: 200, json: async () => realIndex }
+          : clips(url)
+      )
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('resumes a suspended context inside the tap, once, and reuses it', async () => {
+    const { unlockCueAudio, getCueAudio } = await load();
+    expect(getCueAudio()).toBeNull();
+    const ctx = unlockCueAudio(FakeCtor);
+    expect(made).toHaveLength(1);
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+    expect(ctx.state).toBe('running');
+    expect(unlockCueAudio(FakeCtor)).toBe(ctx);
+    expect(made).toHaveLength(1);
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+    expect(getCueAudio()).toBe(ctx);
+  });
+
+  it('plays a go intent as a buffer source on that context', async () => {
+    const { unlockCueAudio, playIntent } = await load();
+    const go = {
+      event: 'go',
+      line: 'start',
+      priority: 0,
+      ttlMs: 1500,
+      voiced: true,
+      firstEdge: true,
+    };
+    expect(await playIntent(go, 'dry')).toBe('no-audio');
+    const ctx = unlockCueAudio(FakeCtor);
+    expect(await playIntent(go, 'dry')).toBe('started');
+    const { sources } = made[0];
+    expect(sources).toHaveLength(1);
+    expect(sources[0].buffer.tag).toMatch(/^dry\/start-\d+$/);
+    expect(realIndex.clips.dry[sources[0].buffer.tag.slice(4)]).toBeDefined();
+    expect(sources[0].start).toHaveBeenCalledTimes(1);
+    expect(sources[0].when).toBeGreaterThan(ctx.currentTime);
+  });
+
+  it('stops speaking when the app goes to the background', async () => {
+    const { unlockCueAudio, playIntent } = await load();
+    unlockCueAudio(FakeCtor);
+    await playIntent(
+      { event: 'go', line: 'start', priority: 0, ttlMs: 1500, voiced: true },
+      'dry'
+    );
+    const [src] = made[0].sources;
+    expect(src.stopped).toBeUndefined();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new globalThis.Event('visibilitychange'));
+    hidden.mockRestore();
+    expect(src.stopped).toBe(true);
   });
 });

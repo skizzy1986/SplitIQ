@@ -261,8 +261,9 @@ export function detectCues(prev, input) {
     const settled =
       sinceStart >= SETTLE_MS && !(untilEnd != null && untilEnd <= 10);
 
-    // E2 target announce, once per segment.
-    if (!s.targetDone && sinceStart >= TARGET_DELAY_MS) {
+    // E2 target announce, once per segment. Spec §7: no cues during a Just
+    // Row pause, so it waits until the athlete is rowing again.
+    if (!s.targetDone && !paused && sinceStart >= TARGET_DELAY_MS) {
       s.targetDone = true;
       const band = bandForInterval(workout, tracker.intervalNo);
       const target = band?.target ?? null;
@@ -344,8 +345,9 @@ export function detectCues(prev, input) {
       }
     }
 
-    // E6 half, E7 last 500 m, E8 last minute: once per segment.
-    if (seg && !s.mismatch) {
+    // E6 half, E7 last 500 m, E8 last minute: once per segment, and held
+    // back during a Just Row pause (spec §7) until rowing resumes.
+    if (seg && !s.mismatch && !paused) {
       const left = seg.length - seg.done;
       const { unit, length } = seg;
       if (

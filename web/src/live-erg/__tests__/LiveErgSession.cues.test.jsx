@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 
 // Voice cues (#785) on the v10 live screen: the triggers run on each new
 // sample, the mute button shows only when the cues are on, and with either
@@ -28,6 +28,9 @@ vi.mock('../../services/cueRuntime.js', () => ({
 import { LiveErgSessionView } from '../LiveErgSession.jsx';
 import { LIVE_ERG_FLAG_KEY } from '../liveErgFlag.js';
 import { CUES_ENABLED_KEY, CUES_VOICE_KEY } from '../../utils/cueSettings.js';
+import { useWorkoutCues } from '../../hooks/useWorkoutCues.js';
+import { createWorkout } from '../intervalModel.js';
+import { createSplitTracker, trackSample } from '../pm5Splits.js';
 
 function memory(seed = {}) {
   const m = new Map(Object.entries(seed));
@@ -91,13 +94,39 @@ describe('LiveErgSessionView voice cues', () => {
   });
 
   it('does not run the same sample twice when the plan changes', () => {
-    const storage = memory(on);
-    const m = sample(1, 3, 5);
-    const { rerender } = render(
-      <LiveErgSessionView storage={storage} metrics={m} />
-    );
-    rerender(<LiveErgSessionView storage={storage} metrics={m} />);
-    expect(playIntent).toHaveBeenCalledTimes(1);
+    // The effect re-runs on a new plan object with the same sample. Run
+    // again 9 s later, that sample would pass the 8 s target delay and
+    // announce the target, so a second call means it was run twice.
+    const now = vi.spyOn(globalThis.performance, 'now').mockReturnValue(0);
+    try {
+      const storage = memory(on);
+      const workout = createWorkout({ type: 'int', ints: plan.ints });
+      const m = sample(1, 3, 5);
+      const tracker = trackSample(createSplitTracker(), m, workout);
+      const { rerender } = renderHook((props) => useWorkoutCues(props), {
+        initialProps: { metrics: m, tracker, workout, storage },
+      });
+      expect(playIntent).toHaveBeenCalledTimes(1);
+      expect(playIntent.mock.calls[0][0]).toMatchObject({ event: 'go' });
+      now.mockReturnValue(9000);
+      rerender({ metrics: m, tracker, workout: { ...workout }, storage });
+      expect(playIntent).toHaveBeenCalledTimes(1);
+      // A new sample at 9 s does announce it, so the rerun above was the
+      // only thing kept quiet.
+      const next = sample(10, 40, 5);
+      rerender({
+        metrics: next,
+        tracker: trackSample(tracker, next, workout),
+        workout,
+        storage,
+      });
+      expect(playIntent.mock.calls.map((c) => c[0].event)).toEqual([
+        'go',
+        'target',
+      ]);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('does nothing with the cues off, or with the live-screen switch off', () => {

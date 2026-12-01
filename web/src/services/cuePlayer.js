@@ -237,6 +237,8 @@ export function createCuePlayer({
     if (!cue.parts.length) return playTone(cue);
     if (slot) {
       if (cue.event === 'finish') {
+        // Finish cuts anything, and nothing waiting may speak after it.
+        pending = null;
         stopSources(slot.sources);
         slot = null;
         return start(cue);

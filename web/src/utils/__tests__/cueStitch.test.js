@@ -291,6 +291,46 @@ describe('cueStitch resolveIntent', () => {
   });
 });
 
+describe('cueStitch: only stitches clips that exist (fake index)', () => {
+  const fake = (clips) => ({
+    v: 1,
+    gap_ms: 220,
+    clips: { tones: {}, ...clips },
+  });
+  const on = (voice, clips, intent) =>
+    resolveIntent(
+      { ...base, ...intent },
+      { voice, index: fake(clips), rotation: rotation() }
+    );
+
+  it('drops a lead whose clip is missing: split 7 with no split_n-7 is the line alone', () => {
+    const cue = on(
+      'dry',
+      { dry: { 'split-1': [800, 20, 20] } },
+      { line: 'split', lead: { kind: 'split_n', value: 7 } }
+    );
+    expect(ids(cue)).toEqual(['dry/split-1']);
+  });
+
+  it('never says a split number past 50, even if a clip for it exists', () => {
+    const cue = on(
+      'dry',
+      { dry: { 'split-1': [800, 20, 20], 'split_n-51': [700, 20, 20] } },
+      { line: 'split', lead: { kind: 'split_n', value: 51 } }
+    );
+    expect(ids(cue)).toEqual(['dry/split-1']);
+  });
+
+  it('gives Technical no delta lead, even where a delta clip exists', () => {
+    const cue = on(
+      'tech',
+      { tech: { 'under-1': [600, 20, 20], 'delta-10_under': [700, 20, 20] } },
+      { line: 'miss', dir: 'under', lead: { kind: 'delta', value: 10 } }
+    );
+    expect(ids(cue)).toEqual(['tech/under-1']);
+  });
+});
+
 describe('cueStitch warmStems', () => {
   it('lists the tones and the first cues, capped, all in the index', () => {
     const stems = warmStems({ voice: 'dry', index, targetW: 237 });

@@ -125,6 +125,24 @@ describe('ErgLiveView voice cues', () => {
     expect(playLifecycle).not.toHaveBeenCalled();
   });
 
+  it('does nothing with the live screen on and Voice cues off', async () => {
+    window.localStorage.setItem(LIVE_ERG_FLAG_KEY, 'v10'); // cues off
+    const { rerender } = render(tree());
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Connect to PM5' })
+    );
+    expect(pm5State.connect).toHaveBeenCalledTimes(1);
+    expect(unlockCueAudio).not.toHaveBeenCalled();
+    pm5State = base({ status: 'connected' });
+    rerender(tree());
+    await flush();
+    pm5State = base({ status: 'finished', summary: SUMMARY });
+    rerender(tree());
+    await flush();
+    expect(playLifecycle).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(CUES_ONBOARDED_KEY)).toBeNull();
+  });
+
   it('starts the audio inside the planner connect tap, then connects', async () => {
     turnOn();
     render(tree());

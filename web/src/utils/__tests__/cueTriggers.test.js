@@ -129,6 +129,65 @@ describe('cueTriggers: go (E1)', () => {
   });
 });
 
+describe('cueTriggers: target announce (E2)', () => {
+  // Each interval reaches 8 s of work so the announce has its chance.
+  const reached = (t0, watts) => [
+    s(t0, 0, 0, WORK),
+    s(t0 + 9000, 40, 200, WORK),
+    s(t0 + 10000, 2 * wattsToPace500(watts), 1000, REST),
+  ];
+
+  it('says the target once, then again only when it changes', () => {
+    const three = createWorkout({
+      type: 'int',
+      ints: [iv(210, 60), iv(210, 60), iv(230, 0)],
+    });
+    const out = named(
+      drive(three, [
+        ...reached(0, 210),
+        ...reached(70000, 210),
+        ...reached(140000, 230),
+      ]),
+      'target'
+    );
+    expect(out.map((i) => [i.t, i.lead])).toEqual([
+      [9000, { kind: 'target_w', value: bandForInterval(three, 1).target }],
+      [149000, { kind: 'target_w', value: bandForInterval(three, 3).target }],
+    ]);
+    expect(bandForInterval(three, 3).target).not.toBe(
+      bandForInterval(three, 1).target
+    );
+  });
+
+  it('holds the target and the half through a Just Row pause, then says them', () => {
+    const hold = drive(twoByK, [
+      s(0, 0, 0, WORK),
+      s(3000, 10, 30, WORK, { rowingState: 0 }),
+      s(9000, 10, 30, WORK, { rowingState: 0 }),
+      s(12000, 12, 40, WORK),
+    ]);
+    expect(named(hold, 'target').map((i) => [i.t, i.voiced])).toEqual([
+      [12000, true],
+    ]);
+    const timed = createWorkout({
+      type: 'time',
+      total: 600,
+      split: 600,
+      zone: null,
+      cp: 200,
+    });
+    const out = drive(timed, [
+      s(0, 0, 0, WORK),
+      s(1000, 300, 1000, WORK, { rowingState: 0 }),
+      s(2000, 310, 1030, WORK),
+      s(3000, 541, 1800, WORK, { rowingState: 0 }),
+      s(4000, 545, 1810, WORK),
+    ]);
+    expect(named(out, 'half').map((i) => i.t)).toEqual([2000]);
+    expect(named(out, 'lastmin').map((i) => i.t)).toEqual([4000]);
+  });
+});
+
 describe('cueTriggers: rest and the verdict (E5, E10)', () => {
   it('opens rest with the rest length and a hit tone when the split is in the band', () => {
     const out = named(drive(twoByK, interval(0, 210)), 'rest');
@@ -214,10 +273,34 @@ describe('cueTriggers: hit and miss while working (E5)', () => {
     ).toBe(false);
   });
 
-  it('voices misses, then tone only after two in a row', () => {
-    const { target } = bandForInterval(dist, 1);
-    const out = named(drive(dist, splits(target + 30, 4)), 'miss');
-    expect(out.map((i) => i.voiced)).toEqual([true, true, false, false]);
+  it('voices misses, then tone only after two in a row, until a hit', () => {
+    // Twelve 1000 m splits planned and each closes 30 s apart on the wall
+    // clock, so no half, last-split, spacing or budget rule touches these.
+    const twelve = createWorkout({ ...dist, total: 12000 });
+    const { target } = bandForInterval(twelve, 1);
+    const watts = [target + 30, target + 30, target + 30, target, target + 30];
+    const steps = [s(0, 0, 0, WORK), s(9000, 20, 90, WORK)];
+    let secs = 0;
+    watts.forEach((w, i) => {
+      const k = i + 1;
+      secs += 2 * wattsToPace500(w);
+      steps.push(
+        s(k * 30000, secs, 1000 * k, WORK, {
+          pace500: Math.round(wattsToPace500(w) * 100),
+          watts: w,
+        })
+      );
+    });
+    const out = drive(twelve, steps).filter(
+      (i) => i.event === 'miss' || i.event === 'hit'
+    );
+    expect(out.map((i) => [i.event, i.t, i.voiced])).toEqual([
+      ['miss', 30000, true],
+      ['miss', 60000, true],
+      ['miss', 90000, false],
+      ['hit', 120000, true],
+      ['miss', 150000, true],
+    ]);
     expect(out[0]).toMatchObject({ dir: 'over', tone: 'miss' });
   });
 
@@ -347,6 +430,26 @@ describe('cueTriggers: zone (E4)', () => {
       drive(longInt, paused).filter((i) => i.event.startsWith('zone'))
     ).toHaveLength(0);
   });
+
+  it('waits 5 s back in the band before the welcome', () => {
+    // Below the band, then 4 s back in it, then below again: no welcome.
+    const out = drive(longInt, [
+      ...steps(190, 0, 12000),
+      ...steps(210, 13000, 16000),
+      ...steps(190, 17000, 21000),
+    ]);
+    expect(named(out, 'zone_enter')).toHaveLength(0);
+  });
+
+  it('leaves 20 s between two welcomes', () => {
+    const out = drive(longInt, [
+      ...steps(190, 0, 12000),
+      ...steps(210, 13000, 20000),
+      ...steps(190, 21000, 23000),
+      ...steps(210, 24000, 50000),
+    ]);
+    expect(named(out, 'zone_enter').map((i) => i.t)).toEqual([18000, 38000]);
+  });
 });
 
 describe('cueTriggers: half, last 500 m, last minute (E6 to E8)', () => {
@@ -469,7 +572,11 @@ describe('cueTriggers: limits', () => {
     const hits = named(out, 'hit');
     expect(hits).toHaveLength(6);
     const voiced = out.filter((i) => i.voiced && i.priority >= 2);
-    expect(voiced.length).toBeGreaterThanOrEqual(2);
+    // 12 s target, then the next hit at least 7 s on: 21 s.
+    expect(voiced.map((i) => [i.event, i.t])).toEqual([
+      ['target', 12000],
+      ['hit', 21000],
+    ]);
     for (let i = 1; i < voiced.length; i++) {
       expect(voiced[i].t - voiced[i - 1].t).toBeGreaterThanOrEqual(
         VOICE_SPACING_MS
@@ -489,6 +596,37 @@ describe('cueTriggers: limits', () => {
     expect(announce[0]).toMatchObject({ t: 9000, voiced: true });
     expect(named(rest, 'rest')).toEqual([
       expect.objectContaining({ t: 11000, priority: 0, voiced: true }),
+    ]);
+  });
+
+  it('counts P0 and P1 cues in the budget, but never holds back a P0', () => {
+    // Four 1000 m intervals with 10 s rests: seven voiced P0 cues (go, rest)
+    // by 45 s. The fourth target changes, and its announce at 54 s is 9 s
+    // clear of the last cue, so only the budget (6 a minute) keeps it quiet.
+    const four = createWorkout({
+      type: 'int',
+      ints: [iv(210, 10), iv(210, 10), iv(210, 10), iv(230, 0)],
+    });
+    expect(CHATTINESS.standard.budget).toBe(6);
+    const out = drive(four, [
+      ...interval(0, 210),
+      ...interval(15000, 210),
+      ...interval(30000, 210),
+      s(45000, 0, 0, WORK, { watts: 230 }),
+      s(54000, 40, 200, WORK, { watts: 230 }),
+    ]);
+    const p0 = out.filter((i) => i.priority === 0);
+    expect(p0.map((i) => [i.event, i.t, i.voiced])).toEqual([
+      ['go', 0, true],
+      ['rest', 2000, true],
+      ['go', 15000, true],
+      ['rest', 17000, true],
+      ['go', 30000, true],
+      ['rest', 32000, true],
+      ['go', 45000, true],
+    ]);
+    expect(named(out, 'target').map((i) => [i.t, i.voiced])).toEqual([
+      [54000, false],
     ]);
   });
 

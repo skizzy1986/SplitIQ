@@ -58,7 +58,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hdxhKx` | We could not sign you in. Try again. | No pudimos iniciar sesión. Inténtalo de nuevo. | Login error for any unrecognised cause. Only shown in Spanish. · src/utils/authError.js |
 | `y1oEoC` | Wrong email or password. | Correo o contraseña incorrectos. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 
-## Dashboard views (src/locales/views, 590 strings)
+## Dashboard views (src/locales/views, 591 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -452,7 +452,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `BPmK5_` | RESTING HR | FC EN REPOSO | All capitals · All capitals · src/views/mobile/MobileRecovery.jsx · src/views/RecoveryView.jsx |
 | `KqWf7J` | RESTING HR TREND | TENDENCIA DE FC EN REPOSO | Chart title, all capitals · src/views/RecoveryView.jsx |
 | `RTFfQq` | RESTING HR TREND — 14 DAYS | TENDENCIA DE FC EN REPOSO — 14 DÍAS | Chart title, all capitals · src/views/mobile/MobileRecovery.jsx |
-| `6gRgw8` | Retry | Reintentar | Button in the error state · Button in the error state · Button: load again · src/components/session/SessionState.jsx · src/components/StravaConnectPanel.jsx |
+| `6gRgw8` | Retry | Reintentar | Button in the error state · Button in the error state · Button: load again · Button: load again · src/components/session/SessionState.jsx · src/components/StravaConnectPanel.jsx · src/views/mobile/MobileApp.jsx |
 | `b-1bjs` | Row it again | Remarla de nuevo | src/views/mobile/MobileToday.jsx |
 | `c1IkzP` | Row your last piece again? | ¿Remar de nuevo tu última pieza? | src/views/mobile/MobileToday.jsx |
 | `9iZxB0` | ROWING | REMANDO | Live status, all capitals · src/views/ErgLiveView.jsx |
@@ -582,6 +582,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `TDJakS` | This activity is no longer on Strava, so there is no trace. | Esta actividad ya no está en Strava, así que no hay trazado. | Session page: trace unavailable · src/components/session/sourceCopy.js |
 | `Abevso` | This activity was recorded on a Garmin device. Its trace appears once Garmin attribution is in place. | Esta actividad se registró en un dispositivo Garmin. El trazado aparece cuando la atribución de Garmin esté lista. | Session page: trace unavailable. Garmin is a brand name · src/components/session/sourceCopy.js |
 | `Ji5D5_` | This phone can't use Bluetooth Low Energy, so it can't connect to a PM5. | Este teléfono no puede usar Bluetooth Low Energy, así que no puede conectarse a un PM5. | Android app error. Bluetooth Low Energy is a technology name; PM5 is the rowing machine monitor: keep both · src/constants/pm5ErrorMessages.js |
+| `Jsvx1L` | This screen didn't load. Check your connection. | Esta pantalla no cargó. Revisa tu conexión. | Shown in place of a phone screen whose code failed to load · src/views/mobile/MobileApp.jsx |
 | `ffbH3r` | This session has a summary only; no trace is linked to it. | Esta sesión solo tiene resumen; no tiene un trazado vinculado. | Session page: no series source · src/components/session/SessionState.jsx |
 | `2MpFog` | This session has no power reading, so no time in zone. | Esta sesión no tiene lectura de potencia, así que no hay tiempo en zona. | Session page zones · src/components/session/ZoneBar.jsx |
 | `KhVJOP` | THIS WEEK | ESTA SEMANA | Section heading, all capitals · src/views/mobile/MobileToday.jsx |

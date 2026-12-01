@@ -73,7 +73,7 @@ describe('mobile Settings', () => {
     const user = userEvent.setup();
     await openSettings(user);
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Settings' })
+      await screen.findByRole('heading', { level: 1, name: 'Settings' })
     ).toBeInTheDocument();
     expect(screen.getByText('Integrations')).toBeInTheDocument();
     expect(screen.getByTestId('strava-panel')).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe('mobile Settings', () => {
     const user = userEvent.setup();
     await openSettings(user);
     await user.click(tab('Progress'));
-    expect(screen.getByText('PROGRESS')).toBeInTheDocument();
+    expect(await screen.findByText('PROGRESS')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Settings' })).toBeNull();
   });
 

@@ -108,14 +108,14 @@ describe('MobileApp — the four destinations', () => {
       ['Body', 'BODY'],
     ]) {
       await user.click(tab(label));
-      expect(screen.getByText(marker), label).toBeInTheDocument();
+      expect(await screen.findByText(marker), label).toBeInTheDocument();
     }
   });
 
-  it('deep-links from the hash', () => {
+  it('deep-links from the hash', async () => {
     window.location.hash = '#/body';
     render(<MobileApp />);
-    expect(screen.getByText('BODY')).toBeInTheDocument();
+    expect(await screen.findByText('BODY')).toBeInTheDocument();
   });
 
   it('a retired #/coach deep link opens Today, not Body', () => {
@@ -139,7 +139,10 @@ describe('the top bar', () => {
       ['Body', 'BODY'],
     ]) {
       await user.click(tab(label));
-      expect(screen.getAllByText(marker).length, label).toBeGreaterThan(0);
+      expect(
+        (await screen.findAllByText(marker)).length,
+        label
+      ).toBeGreaterThan(0);
       expect(settings(), label).toHaveTextContent('Settings');
       expect(screen.getByText('SPLITIQ'), label).toBeInTheDocument();
     }
@@ -150,7 +153,7 @@ describe('the top bar', () => {
     render(<MobileApp />);
     await user.click(tab('Body'));
     await user.click(settings());
-    expect(screen.getByText('SETTINGS')).toBeInTheDocument();
+    expect(await screen.findByText('SETTINGS')).toBeInTheDocument();
     expect(settings()).toBeNull();
     expect(screen.queryByText('SPLITIQ')).toBeNull();
   });

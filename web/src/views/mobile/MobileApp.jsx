@@ -1,17 +1,21 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React, {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import '../../i18n/views.js';
 import MobileToday from './MobileToday.jsx';
-import MobileProgress from './MobileProgress.jsx';
-import MobileTrain from './MobileTrain.jsx';
-import MobileRecovery from './MobileRecovery.jsx';
-import MobileSettings from './MobileSettings.jsx';
 import MobileTopBar from '../../components/mobile/MobileTopBar.jsx';
 import BottomTabBar, {
   TAB_BAR_HEIGHT,
 } from '../../components/mobile/BottomTabBar.jsx';
 import { useLingui } from '@lingui/react';
+import { useLingui as useLinguiMacro } from '@lingui/react/macro';
 import { useHashRoute } from '../../hooks/useHashRoute.js';
 import { useHashSessionId } from '../../hooks/useHashSessionId.js';
 import {
@@ -26,11 +30,13 @@ import {
 import { readLiveErgFlag } from '../../live-erg/liveErgFlag.js';
 import { THEME } from '../../constants/theme.js';
 import { FONT } from '../../constants/type.js';
+import { RADIUS, SPACE, TYPE } from '../../constants/tokens.js';
 import {
   readStravaCallback,
   stravaCallbackMessage,
   clearStravaCallbackFromUrl,
 } from '../../utils/stravaCallback.js';
+import { captureError } from '../../utils/sentry.js';
 
 // Screens the shell shows that are not destinations: no tab of their own, so
 // the tab bar shows none active while one is open.
@@ -38,6 +44,77 @@ const SCREENS = ['settings', 'session'];
 
 // Lazy, so the session page and its charts never join the shell's chunk.
 const SessionView = lazy(() => import('../SessionView.jsx'));
+// Lazy too (#857), so phone first load is the shell and Today only.
+const MobileSettings = lazy(() => import('./MobileSettings.jsx'));
+const MobileTrain = lazy(() => import('./MobileTrain.jsx'));
+const MobileProgress = lazy(() => import('./MobileProgress.jsx'));
+const MobileRecovery = lazy(() => import('./MobileRecovery.jsx'));
+
+function PaneLoadError() {
+  const { t } = useLinguiMacro();
+  return (
+    <div
+      role="alert"
+      style={{
+        padding: SPACE.lg,
+        color: THEME.text,
+        fontSize: TYPE.body.size,
+        lineHeight: TYPE.body.lineHeight,
+      }}
+    >
+      <p style={{ margin: `0 0 ${SPACE.md}px` }}>
+        {t({
+          message: "This screen didn't load. Check your connection.",
+          comment: 'Shown in place of a phone screen whose code failed to load',
+        })}
+      </p>
+      {/* A re-render is not enough: React.lazy caches the rejected load. */}
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        style={{
+          minHeight: 44,
+          padding: `0 ${SPACE.lg}px`,
+          borderRadius: RADIUS.pill,
+          border: `1px solid ${THEME.border}`,
+          background: THEME.surface,
+          color: THEME.text,
+          fontFamily: FONT.sans,
+          fontSize: TYPE.body.size,
+          fontWeight: TYPE.label.weight,
+          cursor: 'pointer',
+        }}
+      >
+        {t({ message: 'Retry', comment: 'Button: load again' })}
+      </button>
+    </div>
+  );
+}
+
+// Keeps a failed pane chunk inside <main>, so the tab bar stays and the whole
+// app's error screen does not take over. Navigating away clears it.
+class PaneErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error, info) {
+    captureError(error, {
+      componentStack: info?.componentStack,
+      pane: this.props.pane,
+    });
+  }
+  componentDidUpdate(prev) {
+    if (this.state.failed && prev.pane !== this.props.pane)
+      this.setState({ failed: false });
+  }
+  render() {
+    return this.state.failed ? <PaneLoadError /> : this.props.children;
+  }
+}
 
 export default function MobileApp() {
   const { _ } = useLingui();
@@ -283,7 +360,11 @@ export default function MobileApp() {
         />
       )}
       {/* <main> scopes each view's own <header>, so the top bar stays the one banner. */}
-      <main>{content}</main>
+      <main>
+        <PaneErrorBoundary pane={route}>
+          <Suspense fallback={null}>{content}</Suspense>
+        </PaneErrorBoundary>
+      </main>
       {!live && <BottomTabBar activeTab={route} onTabChange={navigate} />}
     </div>
   );

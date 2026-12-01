@@ -58,7 +58,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hdxhKx` | We could not sign you in. Try again. | No pudimos iniciar sesión. Inténtalo de nuevo. | Login error for any unrecognised cause. Only shown in Spanish. · src/utils/authError.js |
 | `y1oEoC` | Wrong email or password. | Correo o contraseña incorrectos. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 
-## Dashboard views (src/locales/views, 603 strings)
+## Dashboard views (src/locales/views, 614 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -107,6 +107,9 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `vj52vO` | 🍴 MEAL SIZE | 🍴 TAMAÑO DE LA COMIDA | All capitals · src/components/WorkoutItem.jsx |
 | `NrZCI_` | 🍽 FUEL: | 🍽 ALIMENTACIÓN: | What to eat around the session, all capitals · src/components/WorkoutItem.jsx |
 | `HBily7` | 🔴 High fatigue — recent load well above fitness | 🔴 Fatiga alta: la carga reciente supera de lejos tu estado físico | src/views/OverviewView.jsx |
+| `rAlABi` | 1 × 2,000 m, tap End partway | 1 × 2.000 m, toca End a mitad de la pieza | src/live-erg/LiveErgSession.jsx |
+| `DgOBhK` | 1 × 500 m, the PM5 ends it | 1 × 500 m, el PM5 la termina | src/live-erg/LiveErgSession.jsx |
+| `XraJJm` | 3 × 1,000 m, 2:00 rest | 3 × 1.000 m, 2:00 de descanso | src/live-erg/LiveErgSession.jsx |
 | `XMMmV2` | 30-DAY LOAD TREND | TENDENCIA DE CARGA · 30 DÍAS | Chart title, all capitals · src/views/mobile/MobileAnalytics.jsx |
 | `bYJrTj` | 500m PACE | RITMO 500m | Live metric label: time per 500 metres; keep 500m · src/views/ErgLiveView.jsx |
 | `mdEzyZ` | 6/19/26 | mm/dd/aa | Date field placeholder. The app stores month/day/year, so in Spanish write the format (mm/dd/aa) rather than a sample date a reader would take as day/month · src/components/LogSessionForm.jsx |
@@ -121,6 +124,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `OJnS4k` | Activity ids: {0} | ID de actividades: {0} | Followed by a list of Strava activity numbers · placeholder {0}: (connection?.ambiguous_activity_ids ?? []).join(', ') · src/components/StravaConnectPanel.jsx |
 | `PEeHLd` | Add a session label (e.g. Lower 2). | Agrega un nombre para la sesión (p. ej., Tren inferior 2). | src/components/LogSessionForm.jsx |
 | `ka1Xir` | Add at least one exercise. | Agrega al menos un ejercicio. | src/components/LogSessionForm.jsx |
+| `5I6qeE` | Adds test rows to the planner, so the live screen and voice cues can be checked without a PM5. Simulated pieces are never saved. | Añade remadas de prueba al planificador, para revisar la pantalla en vivo y las indicaciones de voz sin un PM5. Las piezas simuladas nunca se guardan. | Under the simulated PM5 switch · src/views/mobile/MobileSettings.jsx |
 | `N40H-G` | All | Todas | Session filter chip · src/views/mobile/MobileSessionLog.jsx |
 | `DXBDkj` | AN | AN | Rowing zone; keep as is · src/components/session/zoneLabels.js |
 | `Ufz7rP` | Anaerobic capacity | Capacidad anaeróbica | Cycling power level (Coggan Z6) · src/components/session/zoneLabels.js |
@@ -216,6 +220,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `pvnfJD` | Dark | Oscuro | src/components/ThemeControl.jsx |
 | `mYGY3B` | Date | Fecha | src/components/session/SessionSummary.jsx |
 | `mMScjF` | DATE | FECHA (MES/DÍA/AÑO) | Field label, all capitals. The date is stored month/day/year; in Spanish say so, e.g. FECHA (MES/DÍA/AÑO) · context: log-form-date · src/components/LogSessionForm.jsx |
+| `WZJf9q` | Debug only. A made-up PM5 rows the plan, and nothing is saved. | Solo para depuración. Un PM5 simulado rema el plan y no se guarda nada. | src/live-erg/LiveErgSession.jsx |
 | `r2_GnS` | Decision limits: | Límites de decisión: | Followed by the names of the guideline sources · src/views/RecoveryView.jsx |
 | `Bn9-El` | default | predeterminado | Followed by a number: the population default baseline · src/views/RecoveryView.jsx |
 | `NsszZt` | Derived here: {derivedText}. | Calculado aquí: {derivedText}. | Session caption; the list is translated item by item · src/components/session/ProvenanceNote.jsx |
@@ -292,6 +297,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `nbfdhU` | Integrations | Integraciones | Settings section heading above the Strava panel · src/views/SettingsView.jsx |
 | `xOTzt5` | just now | justo ahora | src/utils/stravaStatus.js |
 | `9Fzwzd` | Just row | Solo remar | src/views/mobile/MobileToday.jsx |
+| `JXtXG8` | Just Row, 15 s pause | Just Row, pausa de 15 s | src/live-erg/LiveErgSession.jsx |
 | `8QgJZb` | Labs | Funciones en prueba | Settings section heading for features still being tested · src/views/mobile/MobileSettings.jsx |
 | `vXIe7J` | Language | Idioma | Settings section heading above the language control · src/views/SettingsView.jsx |
 | `HEIQ5F` | Lap | Vuelta | src/components/session/SplitsTable.jsx |
@@ -498,11 +504,16 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hCpwDU` | Short spoken cues while you row: go, targets, hit or miss, rest and finish. They only work with the new live screen on, and the clips are in English. | Indicaciones habladas mientras remas: salida, objetivos, acierto o fallo, descanso y final. Solo funcionan con la nueva pantalla en vivo activada, y las grabaciones están en inglés. | Under the voice cues switch. The cues are recorded in English and stay English in Spanish. Needs the new live screen · src/views/mobile/VoiceCuesLabs.jsx |
 | `FFnAXK` | Sign in again, then try once more. | Inicia sesión de nuevo e inténtalo otra vez. | Change-password error when there is no session. · src/components/ChangePasswordPanel.jsx |
 | `fcWrnU` | Sign out | Cerrar sesión | src/views/mobile/MobileSettings.jsx |
+| `2QrQT9` | Simulate (no PM5) | Simular (sin PM5) | src/live-erg/LiveErgSession.jsx |
+| `Rin4IC` | Simulated | Simulada | src/live-erg/LiveErgSession.jsx |
+| `kv8xfu` | SIMULATED · not saved | SIMULADA · no se guarda | Summary of a made-up PM5 piece (debug); it has no Save button · src/views/ErgLiveView.jsx |
+| `FjpDa5` | Simulated PM5 (debug) | PM5 simulado (depuración) | Settings switch for a made-up PM5, for testing · src/views/mobile/MobileSettings.jsx |
 | `aHb3Mx` | since {date} | desde el {date} | Injury onset date · src/views/RecoveryView.jsx |
 | `7ES24E` | Skip, and go by effort | Omitir y guiarme por el esfuerzo | Button: skip the strap question and go by effort. Skipping is the same as having no strap. · src/components/TrainingPathChoice.jsx |
 | `Z4Vby7` | SLEEP | SUEÑO | All capitals · All capitals · src/views/mobile/MobileRecovery.jsx · src/views/RecoveryView.jsx |
 | `Jrane6` | SLEEP — 14 DAYS | SUEÑO — 14 DÍAS | Chart title, all capitals · src/views/mobile/MobileRecovery.jsx |
 | `jI9fA1` | SLEEP SCORE | PUNTAJE DE SUEÑO | All capitals · All capitals · src/views/mobile/MobileRecovery.jsx · src/views/RecoveryView.jsx |
+| `-miBCR` | Smoke run, 250 m at 4× speed | Prueba rápida, 250 m a velocidad 4× | src/live-erg/LiveErgSession.jsx |
 | `OqpWY6` | Some activities could not be saved to the database. Run the sync again. | Algunas actividades no se pudieron guardar en la base de datos. Vuelve a sincronizar. | src/utils/stravaStatus.js |
 | `7-kTea` | Something went wrong finishing the connection. Try again. | Algo salió mal al terminar la conexión. Inténtalo de nuevo. | src/utils/stravaCallback.js |
 | `l9wI00` | Speed | Velocidad | src/components/session/SplitsTable.jsx · src/components/session/TraceTooltip.jsx |

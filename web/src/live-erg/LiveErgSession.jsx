@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { THEME } from '../constants/theme.js';
 import { FONT } from '../constants/type.js';
@@ -22,11 +22,19 @@ import {
   validateWorkout,
 } from './intervalModel.js';
 import { readSavedWorkout, saveWorkout } from './liveErgFlag.js';
+import { simAvailable } from './sim/simFlag.js';
 import {
   createSplitTracker,
   currentSplitOf,
   trackSample,
 } from './pm5Splits.js';
+
+// The simulated PM5's preset list and badge (#909): fetched only when the
+// debug switch is on or under `vite dev`.
+const SimPresetPicker = lazy(() => import('./sim/SimPresetPicker.jsx'));
+const SimBadge = lazy(() =>
+  import('./sim/SimPresetPicker.jsx').then((m) => ({ default: m.SimBadge }))
+);
 
 // Band colour is never the only signal: the arrow and word sit beside it.
 const BAND_INK = {
@@ -80,6 +88,7 @@ export function LiveErgSessionView({
   cp = null,
   termsMode = 'rowing',
   storage,
+  simulated = false,
 }) {
   const { t } = useLingui();
   const [workout, setWorkout] = useState(() => initialWorkout(cp, storage));
@@ -153,6 +162,11 @@ export function LiveErgSessionView({
           Live session
         </h1>
         <span style={labelStyle}>v10 beta</span>
+        {simulated && (
+          <Suspense fallback={null}>
+            <SimBadge label={t`Simulated`} />
+          </Suspense>
+        )}
         <CueMuteButton storage={storage} />
         {onEnd && (status === 'connected' || status === 'rowing') && (
           <button
@@ -440,6 +454,7 @@ export function LiveErgPlannerView({
   storage,
   pm5 = null,
   native = false,
+  onSimulate,
 }) {
   const { t } = useLingui();
   const [workout, setWorkout] = useState(() => initialWorkout(cp, storage));
@@ -512,6 +527,24 @@ export function LiveErgPlannerView({
         )}
       </section>
       {pm5 && <PlannerConnect {...pm5} native={native} />}
+      {onSimulate && simAvailable(storage) && (
+        <Suspense fallback={null}>
+          <SimPresetPicker
+            onSimulate={onSimulate}
+            storage={storage}
+            words={{
+              title: t`Simulate (no PM5)`,
+              note: t`Debug only. A made-up PM5 rows the plan, and nothing is saved.`,
+              badge: t`Simulated`,
+              p1: t`3 × 1,000 m, 2:00 rest`,
+              p2: t`Just Row, 15 s pause`,
+              p3: t`1 × 500 m, the PM5 ends it`,
+              p4: t`1 × 2,000 m, tap End partway`,
+              p5: t`Smoke run, 250 m at 4× speed`,
+            }}
+          />
+        </Suspense>
+      )}
       <IntervalBuilder
         workout={workout}
         onChange={change}

@@ -239,3 +239,42 @@ it('never clears on a same-account token refresh', async () => {
   expect(client.getQueryData(['private-test'])).toBe('record-A');
   expect(screen.getByTestId('private-probe')).toHaveTextContent('A:record-A');
 });
+
+// The effect must not stand in for the synchronous clear in acceptSession:
+// the cache is empty as the event arrives, while the signed-in tree is still
+// on screen and before any effect has run.
+it('empties the cache as the sign-out event arrives, before the re-render', async () => {
+  mocks.owner = 'A';
+  mocks.session = Promise.resolve({ data: { session: session('A') } });
+  const client = mount();
+  await waitFor(() =>
+    expect(screen.getByTestId('private-probe')).toHaveTextContent('A:record-A')
+  );
+  mocks.owner = null;
+  act(() => {
+    mocks.authCb('SIGNED_OUT', null);
+    expect(screen.getByTestId('private-probe')).toHaveTextContent('A:record-A');
+    expect(client.getQueryCache().getAll()).toEqual([]);
+  });
+});
+
+// The extra clear runs once, when the signed-out tree commits. It must never
+// reach the next account, even when that account signs in in the same task.
+it("keeps the next account's cache when it signs in straight after a sign-out commits", async () => {
+  mocks.owner = 'A';
+  mocks.session = Promise.resolve({ data: { session: session('A') } });
+  const client = mount();
+  await waitFor(() =>
+    expect(screen.getByTestId('private-probe')).toHaveTextContent('A:record-A')
+  );
+  fire('SIGNED_OUT', null);
+  expect(screen.queryByTestId('private-probe')).toBeNull();
+  fire('SIGNED_IN', session('B'));
+  await waitFor(() =>
+    expect(screen.getByTestId('private-probe')).toHaveTextContent('B:record-B')
+  );
+  await macrotask();
+  await macrotask();
+  expect(client.getQueryData(['private-test'])).toBe('record-B');
+  expect(screen.getByTestId('private-probe')).toHaveTextContent('B:record-B');
+});

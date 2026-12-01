@@ -69,6 +69,12 @@ def armik_cache(paths):
 
 
 @pytest.fixture(scope='session')
+def upper_cache(paths):
+    """The committed upper body (pipeline/row/upper.npz) as a dict of arrays, in the file's order."""
+    return _cache(paths, 'upper.npz')
+
+
+@pytest.fixture(scope='session')
 def stroke_setup(shipped, ctx, stroke_cache):
     """The joint model on the erg, rebuilt from the erg values the committed stroke was solved on: it needs the
     shipped squat and the fixed inputs, not the rowing data."""

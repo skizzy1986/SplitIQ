@@ -17,12 +17,13 @@ from row.stages import PINS, STAGES
 from row.stages import armik as armik_stage
 from row.stages import paths as stage
 from row.stages import stroke as stroke_stage
+from row.stages import upper as upper_stage
 from row.stages._io import quiet
 from squat.inputs import STL_BUILD
 
 
 def test_registry():
-    assert list(STAGES) == ['paths', 'stroke', 'armik']
+    assert list(STAGES) == ['paths', 'stroke', 'armik', 'upper']
     s = STAGES['paths']
     assert s.fn is stage.run and s.outputs == stage.OUTPUTS == ('pathmodel.json',) and s.ci is False
     s = STAGES['stroke']
@@ -31,8 +32,44 @@ def test_registry():
     s = STAGES['armik']
     assert s.fn is armik_stage.run and s.outputs == armik_stage.OUTPUTS == ('armik.npz',) and s.ci is False
     assert s.needs == 'the STLs' and 'stroke.npz' in s.inputs
+    s = STAGES['upper']
+    assert s.fn is upper_stage.run and s.outputs == upper_stage.OUTPUTS == ('upper.npz',) and s.ci is False
+    assert s.needs == 'the STLs' and {'stroke.npz', 'armik.npz'} <= set(s.inputs)
     assert set(PINS) == {name for s in STAGES.values() for name in s.outputs}
     assert all(len(sha) == 64 and set(sha) <= set('0123456789abcdef') for sha in PINS.values())
+
+
+def _table(depth, vol_gap, deep, vol):
+    """A two-muscle, three-sample judge table (stage upper's form) from per-muscle columns."""
+    import numpy as np
+    return dict(mids=np.array([0, 1]), depth=np.array(depth, float).T, dv=np.array(vol_gap, float).T,
+                dl=np.zeros((3, 2)), deep=np.array(deep, bool).T, vol=np.array(vol, bool).T)
+
+
+def test_a_miss_on_the_pinned_list_and_no_worse_passes_any_other_refuses():
+    """Errata row 21: the stage passes when every miss is pinned and no worse than its figure (2 dp); a new miss
+    or a worse one refuses. A pinned miss that has gone is no refusal."""
+    names = ['biceps', 'deltoid']
+    t = _table(depth=[[2.0, 4.384, 4.1], [1.0, 1.0, 1.0]], vol_gap=[[0.0, 0.0, 0.0], [12.0, 31.27, 3.0]],
+               deep=[[False, True, True], [False, False, False]], vol=[[False, False, False], [True, True, False]])
+    found = upper_stage.misses(t, names)
+    assert found == {('biceps', 'depth'): (4.38, 1), ('deltoid', 'volume'): (31.27, 1)}
+    pinned = (('biceps', 'depth', 4.38, 1), ('deltoid', 'volume', 31.27, 1), ('teres', 'depth', 5.0, 3))
+    assert upper_stage.beyond(found, pinned) == []
+    assert upper_stage.beyond(found, (('biceps', 'depth', 4.37, 1), pinned[1])) == [('biceps', 'depth', 4.38, 1, 4.37)]
+    assert upper_stage.beyond(found, pinned[:1]) == [('deltoid', 'volume', 31.27, 1, None)]
+    assert upper_stage.beyond(found, (('biceps', 'volume', 50.0, 1), pinned[1])) == [('biceps', 'depth', 4.38, 1, None)]
+
+
+def test_the_cached_upper_body_misses_nothing_but_its_pinned_list(upper_cache, shipped):
+    """From the committed cache: every miss after the repair is pinned at its figure, and nothing else misses."""
+    from row import upper_misses
+    names = [m['name'] for m in shipped.meta['muscles']]
+    t = dict(mids=upper_cache['mids'], depth=upper_cache['after_depth'], dv=upper_cache['after_dv'],
+             dl=upper_cache['after_dl'], deep=upper_cache['after_deep'], vol=upper_cache['after_vol'])
+    found = upper_stage.misses(t, names)
+    assert upper_stage.beyond(found, upper_misses.MISSES) == []
+    assert {(m, r): (w, s) for m, r, w, s in upper_misses.MISSES} == found
 
 
 def test_each_committed_cache_is_the_bytes_its_pin_names(paths):
@@ -107,6 +144,16 @@ def test_stage_armik_rewrites_its_cache(paths, need_stl, tmp_path):
     _rerun('armik', paths, tmp_path, lines)
     assert sum(ln.startswith('  grip start') for ln in lines) == 5 and any(ln.startswith('lap 1: ') for ln in lines)
     assert any(ln.endswith('carried all the way round') for ln in lines)
+
+
+@pytest.mark.slow
+@pytest.mark.stl
+def test_stage_upper_rewrites_its_cache(paths, need_stl, tmp_path):
+    """About two hours: the judge with the squat's weights, the repair, the judge again."""
+    need_stl(STL_BUILD)
+    lines = []
+    _rerun('upper', paths, tmp_path, lines)
+    assert any(ln.startswith('with the squat\'s weights') for ln in lines)
 
 
 def test_an_arm_solve_that_is_refused_leaves_its_partial_solution_and_one_line(tmp_path, monkeypatch, capsys):

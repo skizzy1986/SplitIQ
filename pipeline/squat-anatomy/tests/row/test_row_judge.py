@@ -50,6 +50,41 @@ def test_a_vertex_already_inside_at_the_squats_sample_0_is_not_judged():
     assert judge.upper(body, ref, {})['max_depth_mm'] == 0.0
 
 
+def _frame():
+    """An open part: a 60 mm square plate in z = 0 with a 20 mm square hole in its middle, and a tip up and a tip
+    down at two corners so that its bounding box has depth."""
+    O = [(0, 0), (0.06, 0), (0.06, 0.06), (0, 0.06)]
+    I = [(0.02, 0.02), (0.04, 0.02), (0.04, 0.04), (0.02, 0.04)]
+    V = np.array([(*p, 0.0) for p in O + I] + [(-0.01, -0.01, 0.01), (0.07, 0.07, -0.01)])
+    F = [f for k in range(4) for f in ((k, (k + 1) % 4, 4 + (k + 1) % 4), (k, 4 + (k + 1) % 4, 4 + k))]
+    F += [(0, 8, 1), (2, 9, 3)]
+    return V, np.array(F, np.int64), np.zeros(len(V), int)
+
+
+def test_the_parietal_bone_is_judged_on_a_stricter_normal_side():
+    """Errata row 21: near thoraxR part 30, an open part, a vertex is inside only when its offset lies within 60
+    degrees of the inward normal; every other open part keeps the bare sign. A vertex over the hole, 1 mm to the
+    inside of the plate's plane, is 10 mm from the hole's edge along the plate: inside by the bare sign, not by the
+    stricter one. One 2 mm to the inside under the plate itself is inside by both."""
+    V, F, pid = _frame()
+    parts = collide.bone_parts({'thoraxR': (V, F, pid + 30), 'thorax': (V, F, pid + 30)})
+    assert [(n, wt) for n, _, wt in parts] == [('thoraxR:30', False), ('thorax:30', False)]
+    assert collide.STRICT_SIDE == {'thoraxR:30'} and collide.STRICT_SIDE_DEG == 60.0
+    inward = -np.sign(parts[0][1].face_normals[0, 2])                  # the plate's inside, as bone_parts left it
+    P = np.array([[0.03, 0.03, 0.001 * inward], [0.01, 0.03, 0.002 * inward]])
+    strict, _ = collide.depth(P, parts[:1])
+    bare, _ = collide.depth(P, parts[1:])
+    assert strict[0] == 0.0 and bare[0] == pytest.approx(np.hypot(0.01, 0.001), abs=1e-9)
+    assert strict[1] == pytest.approx(0.002, abs=1e-12) and bare[1] == pytest.approx(0.002, abs=1e-12)
+
+
+def test_the_squats_own_upper_body_reads_2_99_mm_at_its_sample_19_not_33_61(shipped):
+    """The squat's own control read a trapezius vertex 33.61 mm inside the parietal bone at sample 19 only; it was
+    beside the bone, its offset 88 degrees from the face's normal."""
+    r = judge.upper(judge.squat_body(shipped, 19, ('st', 'lb')), judge.reference(shipped, ('st', 'lb')), {})
+    assert round(r['max_depth_mm'], 2) == 2.99 < th.UPPER_MAX_DEPTH_MM
+
+
 def test_comparisons_use_values_rounded_to_2_dp():
     assert not judge.over(3.004, 3.0) and judge.over(3.006, 3.0)
 

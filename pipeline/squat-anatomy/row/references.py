@@ -314,6 +314,66 @@ REFS = {
                                       'upper borders of the angles of the lower six ribs … and are inserted into the '
                                       'upper borders of the angles of the upper six ribs and into the back of the '
                                       'transverse process of the seventh cervical vertebra.'),
+            ('Latissimus dorsi', 'It arises by tendinous fibers from the spinous processes of the lower six thoracic '
+                                 'vertebrae and from the posterior layer of the lumbodorsal fascia … and is inserted into '
+                                 'the bottom of the intertubercular groove of the humerus'),
+            ('Pectoralis minor', 'It arises from the upper margins and outer surfaces of the third, fourth, and fifth ribs, '
+                                 'near their cartilage … which is inserted into the medial border and upper surface of the '
+                                 'coracoid process of the scapula.'),
+            ('Deltoid (acromial part)', 'from the lateral margin and upper surface of the acromion … which is inserted into '
+                                        'the deltoid prominence on the middle of the lateral side of the body of the '
+                                        'humerus.'),
+            ('Deltoid (clavicular part)', 'It arises from the anterior border and upper surface of the lateral third of '
+                                          'the clavicle … which is inserted into the deltoid prominence on the middle of '
+                                          'the lateral side of the body of the humerus.'),
+            ('Pectoralis major (clavicular part)', 'It arises from the anterior surface of the sternal half of the clavicle '
+                                                   '… which is inserted into the crest of the greater tubercle of the '
+                                                   'humerus.'),
+            ('Pectoralis major (sternocostal part)', 'from half the breadth of the anterior surface of the sternum, as low '
+                                                     'down as the attachment of the cartilage of the sixth or seventh rib; '
+                                                     'from the cartilages of all the true ribs … which is inserted into '
+                                                     'the crest of the greater tubercle of the humerus.'),
+            ('Pectoralis major (abdominal part)', 'and from the aponeurosis of the Obliquus externus abdominis. … which is '
+                                                  'inserted into the crest of the greater tubercle of the humerus.'),
+            ('Subscapularis', 'arises from its medial two-thirds and from the lower two-thirds of the groove on the axillary '
+                              'border of the bone. … end in a tendon which is inserted into the lesser tubercle of the '
+                              'humerus and the front of the capsule of the shoulder-joint.'),
+            ('Brachialis', 'It arises from the lower half of the front of the humerus … Its fibers converge to a thick '
+                           'tendon, which is inserted into the tuberosity of the ulna and the rough depression on the '
+                           'anterior surface of the coronoid process.'),
+            ('Triceps brachii (lateral head)', 'The lateral head arises from the posterior surface of the body of the '
+                                               'humerus, between the insertion of the Teres minor and the upper part of the '
+                                               'groove for the radial nerve … Some of the fibers are directed downward to '
+                                               'the olecranon'),
+            ('Brachioradialis', 'It arises from the upper two-thirds of the lateral supracondylar ridge of the humerus … a '
+                                'flat tendon, which is inserted into the lateral side of the base of the styloid process '
+                                'of the radius.'),
+            ('Extensor digitorum', 'The Extensor digitorum communis arises from the lateral epicondyle of the humerus, by '
+                                   'the common tendon … The tendons then diverge on the back of the hand, and are inserted '
+                                   'into the second and third phalanges of the fingers'),
+            ('Extensor carpi ulnaris (humeral head)', 'It arises from the lateral epicondyle of the humerus, by the common '
+                                                      'tendon … and is inserted into the prominent tubercle on the ulnar '
+                                                      'side of the base of the fifth metacarpal bone.'),
+            ('Extensor carpi ulnaris (ulnar head)', 'by an aponeurosis from the dorsal border of the ulna in common with the '
+                                                    'Flexor carpi ulnaris and the Flexor digitorum profundus … and is '
+                                                    'inserted into the prominent tubercle on the ulnar side of the base of '
+                                                    'the fifth metacarpal bone.'),
+            ('Palmaris longus', 'It arises from the medial epicondyle of the humerus by the common tendon … and is inserted '
+                                'into the central part of the transverse carpal ligament and lower part of the palmar '
+                                'aponeurosis'),
+            ('Flexor carpi ulnaris (ulnar head)', 'arises from the medial margin of the olecranon and from the upper '
+                                                  'two-thirds of the dorsal border of the ulna … and is inserted into the '
+                                                  'pisiform bone'),
+            ('Flexor digitorum superficialis (humeroulnar head)', 'The humeral head arises from the medial epicondyle of '
+                                                                  'the humerus by the common tendon … the tendon divides '
+                                                                  'and is inserted into the sides of the second phalanx '
+                                                                  'about its middle.'),
+            ('Flexor digitorum profundus', 'It arises from the upper three-fourths of the volar and medial surfaces of the '
+                                           'body of the ulna … and are finally inserted into the bases of the last '
+                                           'phalanges.'),
+            ('Extensor indicis', 'It arises, from the dorsal surface of the body of the ulna below the origin of the '
+                                 'Extensor pollicis longus … joins the ulnar side of the tendon of the Extensor digitorum '
+                                 'communis which belongs to the index finger.'),
         )),
     'gate1': dict(
         citation='SplitIQ #753, the Gate 1 packet of 2026-11-24, section 3, "Acceptance numbers": the bands and '

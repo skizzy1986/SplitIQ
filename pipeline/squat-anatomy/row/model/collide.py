@@ -20,6 +20,12 @@ DEEP, NOGO_DEEP, NOGO_FRAC = T_PEN / 1e3, NOGO_DEEP_MM / 1e3, NOGO_FRAC_PCT / 10
 # stays under this many pairs even if every ray kept every face.
 CONTAINS_PAIRS = 1_000_000
 RECAST_SEED = 759                   # the fixed seed of _seeded
+# Open parts judged on a stricter normal side (spec-759 errata row 21): the parietal bone (thoraxR part 30) is an
+# open, thin plate, and the bare sign read a vertex 33.61 mm from it as inside, its offset nearly along the nearest
+# face (88 degrees from the normal), in the shipped squat's own upper body at one sample. Near these parts a vertex
+# is inside only when its offset lies within STRICT_SIDE_DEG of the face's inward normal.
+STRICT_SIDE = frozenset({'thoraxR:30'})
+STRICT_SIDE_DEG = 60.0
 
 
 @contextlib.contextmanager
@@ -118,7 +124,7 @@ def depth(V, parts, force_sign=False, pairs=CONTAINS_PAIRS):
         else:
             cp, dist, fi = trimesh.proximity.closest_point(m, V[c])
             sgn = np.einsum('ij,ij->i', V[c] - cp, m.face_normals[fi])
-            keep = sgn < 0
+            keep = sgn < (-np.cos(np.radians(STRICT_SIDE_DEG)) * dist if name in STRICT_SIDE else 0)
             c, dist = c[keep], dist[keep]
         better = dist > d[c]
         d[c[better]] = dist[better]

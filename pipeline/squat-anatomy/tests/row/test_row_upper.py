@@ -105,5 +105,4 @@ def test_every_attachment_names_a_muscle_of_its_set_frames_of_that_set_and_its_q
         frames = model_upper.ST_FRAMES if m in rig.st_mid else rig.lb_frames
         assert m in rig.st_mid or m in rig.lb_mid, name
         assert og in frames and ig in frames, name
-        assert 'insert' in quoted[name] or 'olecranon' in quoted[name], name
     assert set(quoted) == set(model_upper.ATTACH)

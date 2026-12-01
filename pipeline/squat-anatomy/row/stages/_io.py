@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 # which stage writes each cache, for the "missing cache" hint
-PRODUCER = {'pathmodel.json': 'paths', 'stroke.npz': 'stroke', 'armik.npz': 'armik'}
+PRODUCER = {'pathmodel.json': 'paths', 'stroke.npz': 'stroke', 'armik.npz': 'armik', 'upper.npz': 'upper'}
 
 
 def cache(paths, in_dir, name):

@@ -4,7 +4,7 @@ are what the gate in CI, the later stages and the built manifest read."""
 from dataclasses import dataclass
 from typing import Callable
 
-from row.stages import armik, paths, stroke
+from row.stages import armik, paths, stroke, upper
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,8 @@ STAGES = {s.name: s for s in [
           'the rowing data', '~10', False),
     Stage('armik', armik.run, ('stroke.npz', 'the shipped squat', 'base', 'Tcur', 'girdle_p', 'armik4_x'), armik.OUTPUTS,
           'the STLs', '~4100', False),
+    Stage('upper', upper.run, ('stroke.npz', 'armik.npz', 'the shipped squat', 'base', 'st_W', 'Tcur'), upper.OUTPUTS,
+          'the STLs', '~3000', False),
 ]}
 
 # sha256 of each committed cache. Regenerate and re-pin only when the change is intended, and say which machine
@@ -34,4 +36,5 @@ PINS = {
     'pathmodel.json': 'c8281cef7b3cbf323ca7d7fd685c096a06bea1529b3e65c0831d1639d890b43f',
     'stroke.npz': '3ad3912844cf030807127c17c1d4f55231dca4a5b101da70b3da5f42bfa87eed',
     'armik.npz': '36662bbaaf38feababa3492dadad5f5f71bf001be5f594f21d2537eb7b65d622',
+    'upper.npz': 'f92ab4a9d37c34def75d4a7bb1a7b79ffad7e39a7cf85d0a754d804f083f518a',
 }

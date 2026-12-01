@@ -21,16 +21,21 @@ Each set is stored as four slots per vertex (row/skinfixture.py:pack_slots) and 
 is what the web runtime will draw, to the quantisation step.
 """
 import ast
+import dataclasses
 import inspect
 from dataclasses import dataclass
 from types import SimpleNamespace
 
 import numpy as np
+import scipy.sparse as sps
+from scipy.sparse.csgraph import dijkstra
+from scipy.spatial import cKDTree
 
 from core.dqs import dqs
 from core.geom import inv
 from core.skin import adjacency, group_of_pid, smooth
-from row.model import judge
+from row.model import collide, judge
+from row.thresholds import UPPER_MAX_DEPTH_MM, VOLUME_BAND_PTS
 from row.model.squatdata import TRUNK
 from row.skinfixture import dense, pack_slots
 from squat.stages import upper3
@@ -75,6 +80,25 @@ ATTACH = {
     'Internal oblique': ('pelvis_rest', 'thorax'),
     'Quadratus lumborum': ('pelvis_rest', 'thorax'),
     'Iliocostalis thoracis': ('thorax', 'thorax'),
+    'Latissimus dorsi': ('thorax', 'humerus_r'),
+    'Pectoralis minor': ('thorax', 'scapula_r'),
+    'Deltoid (acromial part)': ('scapula_r', 'humerus_r'),
+    'Deltoid (clavicular part)': ('clavicle_r', 'humerus_r'),
+    'Pectoralis major (clavicular part)': ('clavicle_r', 'humerus_r'),
+    'Pectoralis major (sternocostal part)': ('thorax', 'humerus_r'),
+    'Pectoralis major (abdominal part)': ('thorax', 'humerus_r'),
+    'Subscapularis': ('scapula_r', 'humerus_r'),
+    'Brachialis': ('humerus_r', 'ulna_r'),
+    'Triceps brachii (lateral head)': ('humerus_r', 'ulna_r'),
+    'Brachioradialis': ('humerus_r', 'radius_r'),
+    'Extensor digitorum': ('humerus_r', 'hand_r'),
+    'Extensor carpi ulnaris (humeral head)': ('humerus_r', 'hand_r'),
+    'Extensor carpi ulnaris (ulnar head)': ('ulna_r', 'hand_r'),
+    'Palmaris longus': ('humerus_r', 'hand_r'),
+    'Flexor carpi ulnaris (ulnar head)': ('ulna_r', 'hand_r'),
+    'Flexor digitorum superficialis (humeroulnar head)': ('humerus_r', 'hand_r'),
+    'Flexor digitorum profundus': ('ulna_r', 'hand_r'),
+    'Extensor indicis': ('ulna_r', 'hand_r'),
 }
 ANCHOR_W = 0.99                              # §2.9: a muscle's end is its vertices weighted at least this to a group
 
@@ -310,3 +334,181 @@ def body(sh, rig, F):
     st, lb = pose(rig, F)
     return judge.Body(bones=bones_at(sh, rig, F), curve_ends=None,
                       sets={'st': (st, rig.st_idx, rig.st_mid), 'lb': (lb, rig.lb_idx, rig.lb_mid)})
+
+
+# ---------------------------------------------------------------- the repair (D10, §2.9)
+
+NEAR_M = 0.005                               # an attachment: the muscle's vertices within this of its bone (upper3)
+GRID_A, GRID_SPAN = (0.1, 0.25, 0.4, 0.55, 0.7), (0.1, 0.2, 0.3, 0.4, 0.5)
+
+
+class UpperRefused(ValueError):
+    """The upper body misses a rule of D11 after the repair (CLI exit 6, one line); the report is written first."""
+
+
+def grid():
+    """§2.9's 5 x 5 grid of (a, b): b = a + span, capped at 1; a pair the cap makes twice is kept once."""
+    out = []
+    for a in GRID_A:
+        for s in GRID_SPAN:
+            p = (a, min(1.0, round(a + s, 10)))
+            if p not in out:
+                out.append(p)
+    return out
+
+
+def bone_rest(sh, rig, group):
+    """The rest positions (n, 3) of the bones a frame carries: an arm group's from the split; the thorax's, the rest
+    of thoraxR with the shipped groups on the thorax frame; a trunk frame's, the shipped groups on it; 'trunk',
+    every trunk frame's."""
+    if group in judge.ARM_GROUPS:
+        return rig.bones[group][0]
+    frames = TRUNK if group == 'trunk' else (group,)
+    out = [rig.bones['thoraxR'][0]] if 'thorax' in frames else []
+    out += [sh.bone(g)[0] for g, bm in sh.meta['bones'].items() if g != 'thoraxR' and bm['frame'].lstrip('@') in frames]
+    return np.vstack(out)
+
+
+def _graph(V, F):
+    e = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    w = np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1)
+    return sps.coo_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])),
+                          shape=(len(V), len(V))).tocsr()
+
+
+def handover(V, F, d_origin, d_insertion, delt=False, abdominal=False):
+    """t in [0, 1] per vertex of one muscle at rest, as squat/stages/upper3.py finds it: the insertion is the
+    vertices within NEAR_M of the insertion's bones (a deltoid part: only those in the lowest 28 % of its height;
+    fewer than five: the nearest 3 %), the origin those within NEAR_M of the origin's bones (fewer than five, or the
+    abdominal part of pectoralis major: the 6 % farthest along the mesh from the insertion), and t = d_o / (d_o +
+    d_i) by Dijkstra on the mesh graph. d_origin, d_insertion: each vertex's distance to those bones."""
+    G = _graph(V, F)
+    ins = d_insertion < NEAR_M
+    if delt:
+        ins &= V[:, 1] < V[:, 1].min() + 0.28 * (V[:, 1].max() - V[:, 1].min())
+    if ins.sum() < 5:
+        ins = d_insertion <= np.percentile(d_insertion, 3)
+    ori = d_origin < NEAR_M
+    if abdominal or ori.sum() < 5:
+        di = dijkstra(G, indices=np.flatnonzero(ins), min_only=True)
+        ori = di >= np.percentile(di[np.isfinite(di)], 94)
+    d_o = dijkstra(G, indices=np.flatnonzero(ori), min_only=True)
+    d_i = dijkstra(G, indices=np.flatnonzero(ins), min_only=True)
+    big = np.nanmax(np.r_[d_o[np.isfinite(d_o)], d_i[np.isfinite(d_i)]])
+    d_o[~np.isfinite(d_o)] = big
+    d_i[~np.isfinite(d_i)] = big
+    return d_o / (d_o + d_i + 1e-9)
+
+
+def smoothstep(a, b, t):
+    u = np.clip((t - a) / (b - a), 0, 1)
+    return u * u * (3 - 2 * u)
+
+
+def end_weights(sh, frames, group, rows):
+    """(n, len(frames)) one end's weights for the vertices ``rows`` of a set. In lb an end on a trunk frame takes
+    the squat's own two-frame trunk blend of each vertex (lb_i0, lb_w): a muscle along the spine, whose attachments
+    run over several vertebrae, keeps bending with it rather than riding one frame. Any other end: its own frame."""
+    out = np.zeros((len(rows), len(frames)))
+    if 'L1' in frames and group in TRUNK:
+        r = np.arange(len(rows))
+        i0 = sh.arr['lb_i0'][rows].astype(int)
+        w = sh.arr['lb_w'][rows].astype(float) / 255
+        np.add.at(out, (r, i0), w)
+        np.add.at(out, (r, np.minimum(i0 + 1, len(TRUNK) - 1)), 1 - w)
+    else:
+        out[:, list(frames).index(group)] = 1.0
+    return out
+
+
+@dataclass(frozen=True, eq=False)
+class Muscle:
+    """One muscle to repair: its set, rows, faces (local), attachments, and per (a, b) of ``options`` its
+    quantised weights, slots and two ends."""
+    m: int
+    key: str
+    rows: np.ndarray
+    faces: np.ndarray
+    pair: tuple
+    options: list
+    W: list
+    slots: list
+    ends: list
+
+
+def candidates(sh, rig, names, m, trees):
+    """The muscle m's repaired weights for each (a, b) of the grid; one option when both ends ride the trunk blend
+    (then the hand-over changes nothing)."""
+    key = 'st' if m in rig.st_mid else 'lb'
+    V, faces, mid = (rig.st, rig.st_idx, rig.st_mid) if key == 'st' else (rig.lb, rig.lb_idx, rig.lb_mid)
+    frames = ST_FRAMES if key == 'st' else rig.lb_frames
+    rows = np.flatnonzero(mid == m)
+    local = -np.ones(len(V), np.int64)
+    local[rows] = np.arange(len(rows))
+    F = local[faces[(mid[faces] == m).all(1)]]
+    name = names[m]
+    pair = ATTACH[name]
+    trunk = key == 'lb' and pair[0] in TRUNK and pair[1] in TRUNK
+    options = [(None, None)] if trunk else grid()
+    if not trunk:
+        near = [trees['trunk' if key == 'lb' and g in TRUNK else g].query(V[rows])[0] for g in pair]
+        t = handover(V[rows], F, *near, delt=name.startswith('Deltoid'),
+                     abdominal=name == 'Pectoralis major (abdominal part)')
+    Ws, slots, ends = [], [], []
+    for a, b in options:
+        w = np.zeros(len(rows)) if trunk else smoothstep(a, b, t)
+        Wd = (1 - w)[:, None] * end_weights(sh, frames, pair[0], rows) + w[:, None] * end_weights(sh, frames, pair[1],
+                                                                                                 rows)
+        bi, bw = pack_slots(Wd)
+        Wq = dense(bi, bw, len(frames))
+        Ws.append(Wq)
+        slots.append((bi, bw))
+        ends.append(tuple(np.flatnonzero(Wq[:, list(frames).index(g)] >= ANCHOR_W) for g in pair))
+    return Muscle(m=m, key=key, rows=rows, faces=F, pair=pair, options=options, W=Ws, slots=slots, ends=ends)
+
+
+def miss(depth_mm, dv, dl, watertight):
+    """How far one sample is outside D11's upper-body rules, in each rule's own unit (mm, points); <= 0 inside."""
+    return max(depth_mm - UPPER_MAX_DEPTH_MM, abs(dv - dl) - VOLUME_BAND_PTS if watertight else -np.inf)
+
+
+def repair(sh, rig, frames, ref, squat0, names, muscles, log=print):
+    """D10: each muscle of ``muscles`` (ids) rebuilt from its two attachments, (a, b) from §2.9's grid minimising its
+    worst miss over the samples (``frames``: per sample, name -> 4x4 with the arm frames; ``squat0``: the shipped
+    squat at sample 0, the reference of the length; ``ref``: judge.reference). Returns {muscle: (a, b, worst)} and
+    the rig with those muscles' slots replaced; every other vertex keeps its slots."""
+    groups = {g for m in muscles for g in ATTACH[names[m]]} | {'trunk'}
+    trees = {g: cKDTree(bone_rest(sh, rig, g)) for g in groups}
+    cands = [candidates(sh, rig, names, m, trees) for m in muscles]
+    worst = [np.full(len(c.options), -np.inf) for c in cands]
+    for s, F in enumerate(frames):
+        parts = collide.bone_parts(bones_at(sh, rig, F))
+        for c, wc in zip(cands, worst):
+            rest = rig.st if c.key == 'st' else rig.lb
+            Ms = [F[n] for n in (ST_FRAMES if c.key == 'st' else rig.lb_frames)]
+            base = ref.baseline[c.key][c.rows]
+            v0, wt = ref.volume[c.key][c.m], ref.watertight[c.key][c.m]
+            for j, (W, (o, i)) in enumerate(zip(c.W, c.ends)):
+                P = dqs(rest[c.rows], W, Ms)
+                d = np.where(base, 0.0, collide.depth(P, parts)[0])
+                dv = 100 * (collide.muscle_volumes(P, c.faces, np.zeros(len(P), int))[0] / v0 - 1)
+                dl = 0.0
+                if c.pair[0] != c.pair[1] and len(o) and len(i):
+                    Q = squat0.sets[c.key][0][c.rows]
+                    dl = 100 * (np.linalg.norm(P[o].mean(0) - P[i].mean(0))
+                                / np.linalg.norm(Q[o].mean(0) - Q[i].mean(0)) - 1)
+                wc[j] = max(wc[j], miss(float(d.max() * 1e3), dv, dl, wt))
+        log('  repair: sample %2d judged for %d muscles' % (s, len(cands)))
+    chosen = {}
+    st_bi, st_bw, lb_bi, lb_bw = rig.st_bi.copy(), rig.st_bw.copy(), rig.lb_bi.copy(), rig.lb_bw.copy()
+    for c, wc in zip(cands, worst):
+        j = int(np.argmin(wc))
+        chosen[c.m] = (*c.options[j], float(wc[j]))
+        bi, bw = c.slots[j]
+        if c.key == 'st':
+            st_bi[c.rows], st_bw[c.rows] = bi, bw
+        else:
+            lb_bi[c.rows], lb_bw[c.rows] = bi, bw
+    fixed = dataclasses.replace(rig, st_bi=st_bi, st_bw=st_bw, st_W=dense(st_bi, st_bw, len(ST_FRAMES)),
+                                lb_bi=lb_bi, lb_bw=lb_bw, lb_W=dense(lb_bi, lb_bw, len(rig.lb_frames)))
+    return chosen, fixed

@@ -126,7 +126,15 @@ it('quarantines unattributable work when a cold boot resolves to a different sav
 it('clears caches and quarantines unattributable work on sign-out', async () => {
   mocks.session = Promise.resolve({ data: { session: session('A') } });
   const client = mount();
-  await screen.findByTestId('private-probe');
+  // Sign out from a settled tree (#864). The probe is in the DOM as soon as its
+  // commit lands, but that commit's passive effects can still be pending, and
+  // React flushes them at the start of the sign-out render: useQuery's
+  // setOptions effect then rebuilds ['private-test'] and ['trainingSettings']
+  // after clear(), and they outlive the unmount. Its data only shows once the
+  // observer has subscribed, which is one of those effects.
+  await waitFor(() =>
+    expect(screen.getByTestId('private-probe')).toHaveTextContent('A:record-A')
+  );
   localStorage.setItem(DRAFT_KEY, 'draft A');
   act(() => mocks.authCb('SIGNED_OUT', null));
   expect(screen.queryByTestId('private-probe')).toBeNull();

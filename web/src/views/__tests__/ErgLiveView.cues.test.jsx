@@ -290,9 +290,20 @@ describe('ErgLiveView voice cues', () => {
 
   it('marks the onboarding heard only once it has started playing', async () => {
     turnOn();
-    // Every result but 'started' leaves it for the next connect: no audio,
-    // muted, a clip that failed to load, or no clip index.
-    for (const result of ['no-audio', 'muted', 'failed', 'no-index']) {
+    // Every result but 'started' leaves it for the next connect: every one
+    // cuePlayer.play() and cueRuntime.playIntent() can return.
+    const notStarted = [
+      'no-audio',
+      'muted',
+      'failed',
+      'no-index',
+      'cancelled',
+      'stale',
+      'queued',
+      'silent',
+      'dropped',
+    ];
+    for (const result of notStarted) {
       playLifecycle.mockResolvedValueOnce(result);
       const { rerender, unmount } = render(tree());
       pm5State = base({ status: 'connected' });
@@ -303,7 +314,7 @@ describe('ErgLiveView voice cues', () => {
       unmount();
       pm5State = base();
     }
-    expect(playLifecycle).toHaveBeenCalledTimes(4);
+    expect(playLifecycle).toHaveBeenCalledTimes(notStarted.length);
     const second = render(tree());
     pm5State = base({ status: 'connected' });
     second.rerender(tree());

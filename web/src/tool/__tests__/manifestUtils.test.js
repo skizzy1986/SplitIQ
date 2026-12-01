@@ -46,6 +46,31 @@ describe('validateManifest', () => {
     ).toThrow(/lists no arrays/);
   });
 
+  // #886 Test Results Analyser finding 4: the kind is the caller's, not
+  // always 'rep'. The cycle fixture locks two bins, which this one-bin binding
+  // still refuses (#760). That refusal comes after the kind check, so the
+  // exact message shows 'cycle' got through it and nothing failed earlier.
+  it('checks the timeline kind it is given', () => {
+    const cycle = JSON.parse(
+      readFileSync(
+        join(
+          process.cwd(),
+          'src/anatomy/utils/__tests__/fixtures/cycle/cycle-manifest.json'
+        ),
+        'utf8'
+      )
+    );
+    expect(() => validateManifest(manifest, null, 'cycle')).toThrow(
+      'The manifest is a rep timeline, not cycle.'
+    );
+    expect(() => validateManifest(cycle, null, 'rep')).toThrow(
+      'The manifest is a cycle timeline, not rep.'
+    );
+    expect(() => validateManifest(cycle, null, 'cycle')).toThrow(
+      'The manifest locks its bins.'
+    );
+  });
+
   it('accepts the real decompressed data', () => {
     const raw = gunzipSync(readFileSync(join(ASSETS, 'squat-anatomy.bin')));
     expect(raw.length).toBe(DATA_ASSET.bin.rawBytes);

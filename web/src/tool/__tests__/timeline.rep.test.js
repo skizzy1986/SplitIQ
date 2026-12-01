@@ -31,6 +31,18 @@ describe('the rep timeline (#758 D8), on the squat rep', () => {
     expect(rep.tick(last, 1, last)).toEqual({ frame: last, playing: false });
   });
 
+  // #886 Reality Checker N6: landing exactly on the last frame stops there.
+  it('Tick: a tick onto the last frame exactly stops on it', () => {
+    expect(rep.tick(last - 1, 1, last)).toEqual({
+      frame: last,
+      playing: false,
+    });
+    expect(rep.tick(last - 3, 3, last)).toEqual({
+      frame: last,
+      playing: false,
+    });
+  });
+
   it('Play: restarts from 0 on the last frame, otherwise continues', () => {
     expect(rep.play(last, last)).toBe(0);
     expect(rep.play(42, last)).toBe(42);

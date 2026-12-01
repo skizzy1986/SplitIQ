@@ -1,18 +1,15 @@
 import { THEME } from '../../constants/theme.js';
 import { FONT } from '../../constants/type.js';
 import { RADIUS, SPACE } from '../../constants/tokens.js';
-import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 import { microLabel, mono, secondaryButton } from './ui.js';
 
 const PAGE = 5;
 
-export const valueText = (view) =>
-  `${view.phase}, ${view.t.toFixed(2)} s, ${view.pct}% depth, modelled`;
+export const valueText = (view, movement) =>
+  `${view.phase}, ${view.t.toFixed(2)} s, ${view.pct}${movement.copy.repValue}`;
 
-export const readoutText = (view) =>
-  `${view.t.toFixed(2)} s · ${view.phase} · ${view.pct}% depth · ${view.direction} — modelled`;
-
-export const WAITING_TEXT = 'Rep controls are ready once the model data loads.';
+export const readoutText = (view, movement) =>
+  `${view.t.toFixed(2)} s · ${view.phase} · ${view.pct}${movement.copy.repDepth}${view.direction}${movement.copy.repModelled}`;
 
 // Disabled controls keep their size and place (no layout shift when they
 // come alive) and read as inactive; WCAG 1.4.3 exempts inactive controls.
@@ -65,9 +62,9 @@ const iconButton = (disabled) => ({
 
 // The one filled control on the rail: playback is the first thing to reach for.
 // `compact` (the phone bar) drops the word and keeps the name.
-export function PlayButton({ view, compact = false }) {
+export function PlayButton({ movement, view, compact = false }) {
   const disabled = !view.ready;
-  const label = view.playing ? 'Pause' : 'Play';
+  const label = view.playing ? movement.copy.pause : movement.copy.play;
   return (
     <button
       type="button"
@@ -91,12 +88,12 @@ export function PlayButton({ view, compact = false }) {
   );
 }
 
-export function StepButton({ view, dir }) {
+export function StepButton({ movement, view, dir }) {
   const disabled = !view.ready;
   return (
     <button
       type="button"
-      aria-label={dir < 0 ? 'Step back' : 'Step forward'}
+      aria-label={dir < 0 ? movement.copy.stepBack : movement.copy.stepForward}
       disabled={disabled}
       onClick={() => view.step(dir)}
       style={iconButton(disabled)}
@@ -112,7 +109,7 @@ export function StepButton({ view, dir }) {
  * the manifest arrives it renders the same frame, disabled, so nothing around
  * it moves when it comes alive.
  */
-export function timeSlider({ view, compact = false }) {
+export function timeSlider({ movement, view, compact = false }) {
   const { ready, frame, frames, dt } = view;
   const disabled = !ready;
   const last = ready ? frames - 1 : 1;
@@ -135,14 +132,16 @@ export function timeSlider({ view, compact = false }) {
   const slider = (
     <input
       type="range"
-      aria-label="Rep time"
+      aria-label={movement.copy.repTime}
       min={0}
       max={ready ? (last * dt).toFixed(2) : 1}
       step={ready ? dt : 1}
       value={ready ? view.t.toFixed(2) : 0}
       disabled={disabled}
       aria-describedby={disabled ? 'depth-readout' : undefined}
-      aria-valuetext={ready ? valueText(view) : WAITING_TEXT}
+      aria-valuetext={
+        ready ? valueText(view, movement) : movement.copy.repWaiting
+      }
       onChange={(e) => view.setTime(Number(e.target.value))}
       onKeyDown={onKeyDown}
       style={{
@@ -180,21 +179,26 @@ export function timeSlider({ view, compact = false }) {
     >
       {ready ? (
         <>
-          <span style={mono}>{view.t.toFixed(2)} s</span> · {view.phase} ·{' '}
-          {view.pct}% depth · {view.direction}{' '}
+          <span style={mono}>
+            {view.t.toFixed(2)}
+            {movement.copy.repSeconds}
+          </span>{' '}
+          · {view.phase} · {view.pct}
+          {movement.copy.repDepth}
+          {view.direction}{' '}
           <span style={{ color: THEME.textSubtle, fontWeight: 500 }}>
-            — modelled
+            {movement.copy.repModelledShort}
           </span>
         </>
       ) : (
-        WAITING_TEXT
+        movement.copy.repWaiting
       )}
     </p>
   );
   return { slider, readout };
 }
 
-export function PhasePills({ view, phases = SQUAT_MOVEMENT.phases }) {
+export function PhasePills({ movement, view, phases = movement.phases }) {
   const disabled = !view.ready;
   // Up to three chips share one row. From four, two rows that always balance
   // at any width the rail or bar has: the first half (rounded down) on top,
@@ -206,7 +210,7 @@ export function PhasePills({ view, phases = SQUAT_MOVEMENT.phases }) {
   return (
     <div
       role="group"
-      aria-label="Jump to phase"
+      aria-label={movement.copy.phaseJump}
       style={{
         display: 'grid',
         gridTemplateColumns: `repeat(${top * bottom}, minmax(0, 1fr))`,
@@ -241,24 +245,24 @@ export function PhasePills({ view, phases = SQUAT_MOVEMENT.phases }) {
 
 // The rail's rep group: transport, then the slider and its readout, then the
 // phase jumps. The phone bar composes the same parts in its own order.
-export default function TimeControls({ view, compact = false }) {
-  const { slider, readout } = timeSlider({ view, compact });
+export default function TimeControls({ movement, view, compact = false }) {
+  const { slider, readout } = timeSlider({ movement, view, compact });
   return (
     <section
       aria-labelledby="time-title"
       style={{ display: 'flex', flexDirection: 'column', gap: SPACE.sm }}
     >
       <h3 id="time-title" style={{ ...microLabel, margin: 0 }}>
-        Rep time
+        {movement.copy.repTime}
       </h3>
       <div style={{ display: 'flex', gap: SPACE.xs }}>
-        <StepButton view={view} dir={-1} />
-        <PlayButton view={view} />
-        <StepButton view={view} dir={1} />
+        <StepButton movement={movement} view={view} dir={-1} />
+        <PlayButton movement={movement} view={view} />
+        <StepButton movement={movement} view={view} dir={1} />
       </div>
       {slider}
       {readout}
-      <PhasePills view={view} />
+      <PhasePills movement={movement} view={view} />
     </section>
   );
 }

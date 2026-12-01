@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { DARK, LIGHT } from '../../constants/themeValues.js';
 import { GROUNDS, PAIRS } from '../constants/contrastPairs.js';
 
-const SQUAT_DIR = join(process.cwd(), 'src/squat');
+// The squat page's own folder and the movement-neutral shell it renders
+// (#758 5d moved the components to src/tool/), so every ink the page sets.
+const TOOL_DIRS = ['src/squat', 'src/tool'].map((d) => join(process.cwd(), d));
 
 const channels = (hex) =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -56,7 +58,7 @@ describe('squat tool contrast (WCAG 1.4.3)', () => {
 
   it('the pair list covers every ink the tool sets', () => {
     const inks = new Set();
-    for (const [, src] of sources(SQUAT_DIR)) {
+    for (const [, src] of TOOL_DIRS.flatMap(sources)) {
       for (const line of src.split('\n')) {
         if (/^\s*color:/.test(line)) {
           for (const m of line.matchAll(/THEME\.(\w+)/g)) inks.add(m[1]);
@@ -78,7 +80,7 @@ describe('squat tool contrast (WCAG 1.4.3)', () => {
   });
 
   it('never uses muted for text — it misses AA on dark cards', () => {
-    const offenders = sources(SQUAT_DIR)
+    const offenders = TOOL_DIRS.flatMap(sources)
       .filter(([, src]) => /THEME\.muted\b/.test(src))
       .map(([p]) => p);
     expect(offenders).toEqual([]);

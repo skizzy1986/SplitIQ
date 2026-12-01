@@ -50,7 +50,7 @@ describe('topActivated (criterion 8)', () => {
     expect(top[0].value).toBeCloseTo(250 / 255, 6);
   });
 
-  it(`returns N = ${TOP_N} by default, and honours n`, () => {
+  it(`returns the config's topN (${TOP_N} for the squat), and honours another`, () => {
     expect(TOP_N).toBe(3);
     const m = toy([100, 250, 240, 10, 50, 60, 0, 0, 0, 200]);
     expect(

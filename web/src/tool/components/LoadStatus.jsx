@@ -5,18 +5,18 @@ import { mono, primaryButton, srOnly } from './ui.js';
 
 const mb = (bytes) => (bytes / 1e6).toFixed(1);
 
-export function statusText({ stage, loaded, total, error }) {
+export function statusText({ movement, stage, loaded, total, error }) {
   switch (stage) {
     case 'fetching':
-      return `Downloading anatomy ${mb(loaded)} / ${mb(total)} MB`;
+      return `${movement.copy.loadFetching}${mb(loaded)} / ${mb(total)}${movement.copy.loadMb}`;
     case 'decoding':
-      return 'Unpacking';
+      return movement.copy.loadDecoding;
     case 'building':
-      return 'Building model';
+      return movement.copy.loadBuilding;
     case 'engine':
-      return 'Loading 3D engine';
+      return movement.copy.loadEngine;
     case 'scene':
-      return 'Building 3D model';
+      return movement.copy.loadScene;
     case 'ready':
       return '3D model ready';
     case 'error':
@@ -31,6 +31,7 @@ export function statusText({ stage, loaded, total, error }) {
 // screen reader can use. Once the model is drawn the region stays in the
 // document, visually hidden, so "3D model ready" is still announced.
 export default function LoadStatus({
+  movement,
   stage,
   loaded,
   total,
@@ -55,7 +56,7 @@ export default function LoadStatus({
         data-testid="load-status"
         style={srOnly}
       >
-        {statusText({ stage, loaded, total, error })}
+        {statusText({ movement, stage, loaded, total, error })}
       </div>
     );
   }
@@ -115,18 +116,19 @@ export default function LoadStatus({
       >
         {stage === 'fetching' ? (
           <>
-            Downloading anatomy{' '}
+            {movement.copy.loadFetchingLabel}{' '}
             <span style={mono}>
-              {mb(loaded)} / {mb(total)} MB
+              {mb(loaded)} / {mb(total)}
+              {movement.copy.loadMb}
             </span>
           </>
         ) : (
-          statusText({ stage, loaded, total, error })
+          statusText({ movement, stage, loaded, total, error })
         )}
       </p>
       {stage === 'error' && (
         <button type="button" onClick={onRetry} style={primaryButton}>
-          Retry
+          {movement.copy.retry}
         </button>
       )}
     </div>

@@ -29,7 +29,8 @@ function overlayStage(data, scene) {
  * the feet. The caller passes it only while the model can be drawn; when it
  * cannot, the readout goes to the controls instead, clear of the notice.
  */
-export default function SquatStage({
+export default function ToolStage({
+  movement,
   capabilities,
   data,
   scene,
@@ -61,13 +62,13 @@ export default function SquatStage({
         flexShrink: 0,
       }}
     >
-      Modelled, not measured
+      {movement.copy.stageFraming}
     </span>
   );
 
   return (
     <section
-      aria-label="3D model"
+      aria-label={movement.copy.stageLabel}
       style={{
         ...(wide ? card : { boxSizing: 'border-box' }),
         position: 'relative',
@@ -115,11 +116,16 @@ export default function SquatStage({
         }}
       >
         {blocked ? (
-          <CapabilityNotice capabilities={capabilities} />
+          <CapabilityNotice movement={movement} capabilities={capabilities} />
         ) : sceneFailed ? (
-          <SceneError kind={scene.errorKind} onRetry={scene.retry} />
+          <SceneError
+            movement={movement}
+            kind={scene.errorKind}
+            onRetry={scene.retry}
+          />
         ) : (
           <LoadStatus
+            movement={movement}
             stage={stage}
             loaded={data.loaded}
             total={data.total}

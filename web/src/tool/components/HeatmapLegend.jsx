@@ -1,6 +1,5 @@
 import { THEME } from '../../constants/theme.js';
 import { RADIUS, SPACE } from '../../constants/tokens.js';
-import { ACT_BANDS, HEAT_LEGEND } from '../constants/activationBands.js';
 import { card, microLabel, srOnly } from './ui.js';
 
 // The four ramp stops sit at 0, 0.30, 0.60 and 1 — the band cuts — so a band
@@ -24,13 +23,13 @@ const SWATCH = STOPS.slice(0, -1).map(
  * contrastPairs.js, where beside it the ink is THEME.text on surface — a pair
  * already measured.
  */
-export default function HeatmapLegend({ compact = false }) {
+export default function HeatmapLegend({ movement, compact = false }) {
   return (
     <div style={compact ? null : { ...card, padding: SPACE.lg }}>
       {/* Compact: the swatches speak for themselves on screen; the heading
           stays for assistive tech, one level under the panel's h2. */}
       <h3 style={compact ? srOnly : { ...microLabel, margin: 0 }}>
-        Activation key
+        {movement.copy.heatKeyTitle}
       </h3>
       <ul
         style={{
@@ -44,7 +43,7 @@ export default function HeatmapLegend({ compact = false }) {
           rowGap: SPACE.xs,
         }}
       >
-        {ACT_BANDS.map((b, i) => (
+        {movement.activation.bands.map((b, i) => (
           <li
             key={b.id}
             style={{
@@ -84,7 +83,7 @@ export default function HeatmapLegend({ compact = false }) {
             color: THEME.textSubtle,
           }}
         >
-          {HEAT_LEGEND}
+          {movement.activation.legend}
         </p>
       )}
     </div>

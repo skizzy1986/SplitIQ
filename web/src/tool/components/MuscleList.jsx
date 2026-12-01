@@ -21,6 +21,7 @@ const FLAT = (regions) => regions.flatMap((g) => g.items);
  * every step of a slider drag. The band belongs to the card.
  */
 export default function MuscleList({
+  movement,
   regions,
   total,
   matches,
@@ -79,13 +80,15 @@ export default function MuscleList({
       <label
         style={{ display: 'flex', flexDirection: 'column', gap: SPACE.xs }}
       >
-        <span style={{ ...microLabel, margin: 0 }}>Filter muscles</span>
+        <span style={{ ...microLabel, margin: 0 }}>
+          {movement.copy.filterLabel}
+        </span>
         <input
           type="search"
           value={query}
           onChange={(e) => onQuery(e.target.value)}
           aria-controls={listId}
-          placeholder="glutes, soleus, grip…"
+          placeholder={movement.copy.filterPlaceholder}
           style={{
             font: 'inherit',
             fontSize: 14,
@@ -110,8 +113,8 @@ export default function MuscleList({
         }}
       >
         {matches === total
-          ? `${total} muscles and tendons`
-          : `${matches} of ${total} match`}
+          ? `${total}${movement.copy.filterTotal}`
+          : `${matches}${movement.copy.formCheckOf}${total}${movement.copy.filterMatches}`}
       </p>
       {notice && (
         <p
@@ -127,7 +130,7 @@ export default function MuscleList({
         </p>
       )}
       <span id={`${listId}-label`} style={srOnly}>
-        Muscles by region
+        {movement.copy.listLabel}
       </span>
       {items.length === 0 ? (
         <p
@@ -138,7 +141,7 @@ export default function MuscleList({
             color: THEME.text,
           }}
         >
-          No muscle matches that.
+          {movement.copy.filterNone}
         </p>
       ) : (
         <div

@@ -1,4 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parse } from 'espree';
 
@@ -14,6 +23,23 @@ function sourceFiles(dir) {
     const p = join(dir, e.name);
     if (e.isDirectory()) return e.name === '__tests__' ? [] : sourceFiles(p);
     return /\.(js|jsx|mjs)$/.test(e.name) ? [p] : [];
+  });
+}
+
+// sourceFiles() reads only what it can parse, so anything else in a guarded
+// folder would be shipped unread (#886 Test Results Analyser Y4, Y5, Y6): a
+// symlink, a .cjs file, an upper-case .JS. Every entry, tests included, must be
+// a real folder, a file the scan reads, or one of the data types below.
+const DATA_FILE = /\.(json|bin|md|po)$/;
+function unscannedEntries(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    const st = lstatSync(p);
+    if (st.isSymbolicLink()) return [`${relativeToSrc(p)} (symlink)`];
+    if (st.isDirectory()) return unscannedEntries(p);
+    return /\.(js|jsx|mjs)$/.test(name) || DATA_FILE.test(name)
+      ? []
+      : [relativeToSrc(p)];
   });
 }
 
@@ -103,13 +129,16 @@ const target = (file, spec) => {
 
 const relativeToSrc = (target) => relative(SRC, target).split(sep).join('/');
 
+// A shipped file never imports from a __tests__ folder: sourceFiles() skips
+// those folders, so a helper there would be shipped unread (#886 Test Results
+// Analyser Y1, Y13).
+const intoTests = (target) =>
+  relativeToSrc(target).split('/').includes('__tests__');
+
 const forbidden = (target) => {
   const rel = relativeToSrc(target);
   return (
-    rel.startsWith('squat/') ||
-    rel.startsWith('row/') ||
-    rel.startsWith('tool/') ||
-    rel.startsWith('movements/') ||
+    /^(squat|row|tool|movements)(\/|$)/.test(rel) ||
     /^utils\/movementRoute(\.|$)/.test(rel)
   );
 };
@@ -124,7 +153,7 @@ function problemsIn(file, src, isBad, strict) {
     ...specs
       .filter((spec) => {
         const to = target(file, spec);
-        return to !== null && isBad(to);
+        return to !== null && (isBad(to) || intoTests(to));
       })
       .map((spec) => `${name} → ${spec}`),
   ];
@@ -176,6 +205,8 @@ const FORMS = (to) => [
   ['N5', `import.meta.glob('../../?${to.slice(1)}/a.js');`],
   ['N6', `import.meta.glob(/* c */ '../../${to}/a.js');`],
   ['N7', `((p) => import(p))('../../${to}/a.js');`],
+  // The folder itself, with nothing after its name (#886 Claude Code, 2).
+  ['bare folder', `import * as x from '../../${to}';`],
 ];
 
 describe('the import reader', () => {
@@ -247,6 +278,49 @@ describe('the import reader', () => {
   });
 });
 
+// What sourceFiles() would not read, and where a shipped file may not reach
+// (#886 Test Results Analyser Y1, Y4, Y5, Y6 and Y13).
+describe('file selection', () => {
+  it.each(['anatomy', 'row', 'squat', 'tool'])(
+    'src/%s holds only files the scan reads, or data',
+    (dir) => {
+      expect(unscannedEntries(join(SRC, dir))).toEqual([]);
+    }
+  );
+
+  it('would flag a symlink, a .cjs file and an upper-case extension', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'layering-'));
+    try {
+      writeFileSync(join(dir, 'a.js'), '');
+      writeFileSync(join(dir, 'b.json'), '{}');
+      writeFileSync(join(dir, 'leak.cjs'), '');
+      writeFileSync(join(dir, 'Leak.JS'), '');
+      symlinkSync(join(SRC, 'squat', 'utils'), join(dir, 'sq'));
+      const at = relativeToSrc(dir);
+      expect(unscannedEntries(dir).sort()).toEqual(
+        [`${at}/Leak.JS`, `${at}/leak.cjs`, `${at}/sq (symlink)`].sort()
+      );
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it.each([
+    ['tool', "export { a } from '../__tests__/leak.js';", true],
+    ['squat', "import { a } from '../__tests__/leak.js';", false],
+    ['anatomy', "import '../../tool/__tests__/leak.js';", false],
+    ['row', "import { a } from './__tests__/leak.js';", false],
+  ])(
+    'refuses a %s file that imports from a __tests__ folder',
+    (dir, line, strict) => {
+      const file = join(SRC, dir, 'utils/x.js');
+      expect(problemsIn(file, line, () => false, strict)).toEqual([
+        `${dir}/utils/x.js → ${line.match(/'(.*)'/)[1]}`,
+      ]);
+    }
+  );
+});
+
 describe('src/anatomy layering', () => {
   const files = sourceFiles(ANATOMY);
 
@@ -279,7 +353,7 @@ describe('src/anatomy layering', () => {
 // anatomy/ or tool/, where both can import it.
 describe('src/row layering', () => {
   const files = sourceFiles(join(SRC, 'row'));
-  const intoSquat = (target) => relativeToSrc(target).startsWith('squat/');
+  const intoSquat = (target) => /^squat(\/|$)/.test(relativeToSrc(target));
 
   it('finds the tool it is guarding', () => {
     expect(files.map((f) => relativeToSrc(f))).toContain('row/RowApp.jsx');
@@ -308,9 +382,7 @@ describe('src/tool layering', () => {
   const intoMovement = (target) => {
     const rel = relativeToSrc(target);
     return (
-      rel.startsWith('squat/') ||
-      rel.startsWith('row/') ||
-      rel.startsWith('movements/') ||
+      /^(squat|row|movements)(\/|$)/.test(rel) ||
       /^utils\/movementRoute(\.|$)/.test(rel)
     );
   };
@@ -367,7 +439,7 @@ describe('src/tool layering', () => {
 // One tool never reaches into another's folder: the squat is not the row.
 describe('src/squat layering', () => {
   const files = sourceFiles(join(SRC, 'squat'));
-  const intoRow = (target) => relativeToSrc(target).startsWith('row/');
+  const intoRow = (target) => /^row(\/|$)/.test(relativeToSrc(target));
 
   it('finds the tool it is guarding', () => {
     expect(files.map((f) => relativeToSrc(f))).toContain('squat/SquatApp.jsx');

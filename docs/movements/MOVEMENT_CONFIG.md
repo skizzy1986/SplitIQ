@@ -23,12 +23,13 @@ Rules every config is held to (`web/src/movements/__tests__/movementShape.test.j
   the ranges in `references`, `equipment` dimensions).
 - `timeline`, `layers`, `data`, `stage`, `body` and `brand` have the shapes below.
 - `route.path` is the path `utils/movementRoute.js` maps to its `id`.
-- Only the movement's own tool reads its config: for the squat, `SquatApp.jsx`, and
-  four modules that take it as a default argument so a test can hand them another
-  movement (`useAnatomyViewState`, `PhasePills` in `TimeControls.jsx`, `PhasesPane`
-  in `GuidePanes.jsx`, `peakBandOf` in `utils/activation.js`). The anatomy runtime
-  (`web/src/anatomy/`) never imports it. A movement's data is handed in as an
-  argument, which ESLint and `anatomy/__tests__/layering.test.js` both enforce.
+- Only the movement's own tool imports its config: for the squat, `SquatApp.jsx`.
+  It hands the config, or the fields a function needs, to the movement-neutral
+  shell in `web/src/tool/`: each component in `tool/components/` takes it as its
+  `movement` prop (5d), `useAnatomyViewState` as an argument, and `peakBandOf` the
+  directions and bands. Neither the shell nor the anatomy runtime
+  (`web/src/anatomy/`) imports it. A movement's data is handed in as an argument,
+  which ESLint and `anatomy/__tests__/layering.test.js` both enforce.
 - No shipped file outside `squat/constants/` and `movements/squat/` imports
   `phases.js`. The phases and the names of the rep's two halves reach the page
   through the config (R14, #442).
@@ -37,9 +38,9 @@ Its prose is held to the honesty rules by
 `web/src/movements/__tests__/proseScan.test.js` (R16, #444): no EMG in a muscle
 role, no "measured activation", no year in the activation copy, every region
 named and none called "Other", the share copy never measured or recorded, and the
-`referencesDoc` file present. One of these has no subject in the squat's config
-yet: its activation copy arrives in 5d. Until then the scan lists it as
-pending, and fails once the subject arrives so the pending entry has to go. The squat's fixture-shaped checks (exact counts,
+`referencesDoc` file present. Since 5d every rule has its subject in the squat's
+config (the activation copy arrived then), so the scan's pending list is empty. A
+rule listed there fails once its subject arrives, so the entry has to go. The squat's fixture-shaped checks (exact counts,
 pinned strings, the numbers matched against its references doc) stay in
 `web/src/squat/__tests__/content.test.js`.
 
@@ -53,36 +54,40 @@ Required: `id`, `route`, `page`, `data`, `phases`, `timeline`, `muscles`,
 `attribution`, `equipment`, `stage`, `layers`, `body`, `brand`, `referencesDoc`,
 `share`. Optional: `velocity`, `copy`. `share` is the share strings by role
 (`squat/constants/share.js`, `SQUAT_SHARE`, 5c). `copy` is the page's own words
-by role (`squat/constants/copy.js`, `SQUAT_COPY`): 5c moves only `staleLink`;
-the rest arrive with their components in 5d and 5e.
+by role (`squat/constants/copy.js`, `SQUAT_COPY`): 5c moved `staleLink`, and 5d
+the strings of the components in `tool/components/`, 96 keys, each pinned to a
+literal by `squat/__tests__/copy.test.js`. `SquatApp.jsx`'s own strings arrive
+in 5e.
 
-| Field           | Shape                                                                                   | Source                                                            | Read by                                                                                                                                                              |
-| --------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`            | `'squat'`                                                                               | literal                                                           | (reserved for a second movement)                                                                                                                                     |
-| `route`         | `{ path }`, `'/squat'`                                                                  | `constants/page.js` `ROUTE_PATH`                                  | test only. `RouteRoot` and `utils/movementRoute.js` keep their own literal so the dashboard's first paint never loads the tool's chunk. A test pins that both agree. |
-| `page`          | `{ title, description }`                                                                | `constants/page.js`                                               | `SquatApp.jsx` (document title, meta description)                                                                                                                    |
-| `data`          | `{ bin, manifest }`: file names, byte counts, sha256s (see below)                       | `constants/dataAsset.js` `DATA_ASSET`                             | via its module today (`useAnatomyData`, the decode worker)                                                                                                           |
-| `phases`        | the five phases: `index`, `id`, `name`, `heading`, `mode`, `goto`                       | `constants/phases.js` `PHASES`                                    | `useAnatomyViewState` (code count and names), `PhasePills`, `PhasesPane`, `SquatApp.jsx` (the phase strip)                                                           |
-| `timeline`      | `{ kind: 'rep', directions }`: the rep's two halves, `['lowering', 'drive']`            | literal; `constants/phases.js` `DIRECTION_NAMES`                  | `useAnatomyViewState` (the half a frame is in, as the readout's word), `SquatApp.jsx` (which half a muscle peaks in)                                                 |
-| `muscles`       | `{ regionNames, regionOf, synonyms }`                                                   | `constants/muscleRegions.js`, `constants/muscleSynonyms.js`       | via its modules today                                                                                                                                                |
-| `activation`    | `{ bands, heatStops, topN }`                                                            | `constants/activationBands.js` `ACT_BANDS`, `HEAT_STOPS`, `TOP_N` | via its module today                                                                                                                                                 |
-| `guide`         | `{ panes, phasesIntro, phaseGuide, metricsIntro, measuredPane }`                        | `constants/guide.js`                                              | via its module today                                                                                                                                                 |
-| `formCheck`     | `{ label, items }`                                                                      | `constants/formCheck.js`                                          | via its module today                                                                                                                                                 |
-| `metrics`       | the eighteen metric rows                                                                | `constants/metricsTable.js` `METRICS_TABLE`                       | via its module today                                                                                                                                                 |
-| `method`        | the "Method and limits" pane                                                            | `constants/method.js` `METHOD`                                    | via its module today                                                                                                                                                 |
-| `references`    | the fifteen cited sources                                                               | `constants/references.js` `REFERENCES`                            | via its module today                                                                                                                                                 |
-| `velocity`      | `[m/s, %1RM]` pairs, fastest first                                                      | `constants/velocityTable.js` `MV_TABLE`                           | the importer (PR4), not yet built                                                                                                                                    |
-| `attribution`   | third-party credit lines and URLs                                                       | `constants/attribution.js` `ATTRIBUTION`                          | via its module today                                                                                                                                                 |
-| `equipment`     | `{ bar }` (see below)                                                                   | `constants/barbell.js` `BARBELL`                                  | `SquatApp.jsx` → `useAnatomyScene` → `createAnatomyScene`                                                                                                            |
-| `stage`         | `{ model, camera, light, groundSize }`: where the squat stands in the scene (see below) | `constants/stage.js` `SQUAT_STAGE`                                | `SquatApp.jsx` → `useAnatomyScene` → `createAnatomyScene`                                                                                                            |
-| `layers`        | `{ available, defaults, hashKey }` (see below)                                          | `constants/layers.js` `SQUAT_LAYERS`                              | `useAnatomyViewState` (each layer's starting state)                                                                                                                  |
-| `body`          | `null`                                                                                  | literal                                                           | nothing: the squat page shows no body figures                                                                                                                        |
-| `brand`         | `null`                                                                                  | literal                                                           | nothing: the squat carries no brand                                                                                                                                  |
-| `referencesDoc` | `'docs/squat/REFERENCES.md'`                                                            | literal                                                           | test only (`proseScan.test.js`)                                                                                                                                      |
+| Field           | Shape                                                                                                                               | Source                                                                                                                | Read by                                                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`            | `'squat'`                                                                                                                           | literal                                                                                                               | (reserved for a second movement)                                                                                                                                     |
+| `route`         | `{ path }`, `'/squat'`                                                                                                              | `constants/page.js` `ROUTE_PATH`                                                                                      | test only. `RouteRoot` and `utils/movementRoute.js` keep their own literal so the dashboard's first paint never loads the tool's chunk. A test pins that both agree. |
+| `page`          | `{ title, description, heading }`                                                                                                   | `constants/page.js`                                                                                                   | `SquatApp.jsx` (document title, meta description), `ToolHeader` (the page's `h1`)                                                                                    |
+| `data`          | `{ bin, manifest }`: file names, byte counts, sha256s (see below)                                                                   | `constants/dataAsset.js` `DATA_ASSET`                                                                                 | `SquatApp.jsx` → `useAnatomyData`. The decode worker still imports its module                                                                                        |
+| `phases`        | the five phases: `index`, `id`, `name`, `heading`, `mode`, `goto`                                                                   | `constants/phases.js` `PHASES`                                                                                        | `useAnatomyViewState` (code count and names), `PhasePills`, `PhasesPane`, `SquatApp.jsx` (the phase strip)                                                           |
+| `timeline`      | `{ kind: 'rep', directions }`: the rep's two halves, `['lowering', 'drive']`                                                        | literal; `constants/phases.js` `DIRECTION_NAMES`                                                                      | `useAnatomyViewState` (the half a frame is in, as the readout's word), `SquatApp.jsx` (which half a muscle peaks in)                                                 |
+| `muscles`       | `{ regionNames, regionOf, synonyms }`                                                                                               | `constants/muscleRegions.js`, `constants/muscleSynonyms.js`                                                           | `SquatApp.jsx` → `buildMuscleIndex`, `topActivated`, `regionMuscles`; `StrainPanel` (`regionNames`)                                                                  |
+| `activation`    | `{ bands, heatStops, topN, note, basis, none, legend }`                                                                             | `constants/activationBands.js` `ACT_BANDS`, `HEAT_STOPS`, `TOP_N`, `ACT_NOTE`, `ACT_BASIS`, `ACT_NONE`, `HEAT_LEGEND` | `SquatApp.jsx` → `topActivated`, `bandOf`, `peakBandOf`; `MuscleCard`, `StrainPanel`, `HeatmapLegend` (the words, 5d). `heatStops`: nothing yet                      |
+| `guide`         | `{ panes, phasesIntro, phaseGuide, metricsIntro, measuredPane }`                                                                    | `constants/guide.js`                                                                                                  | `GuideDialog`, `GuidePanes`                                                                                                                                          |
+| `formCheck`     | `{ label, items }`                                                                                                                  | `constants/formCheck.js`                                                                                              | `FormCheck`                                                                                                                                                          |
+| `metrics`       | the eighteen metric rows                                                                                                            | `constants/metricsTable.js` `METRICS_TABLE`                                                                           | `GuidePanes` (`MetricsPane`)                                                                                                                                         |
+| `method`        | the "Method and limits" pane                                                                                                        | `constants/method.js` `METHOD`                                                                                        | `GuidePanes` (`MethodPane`)                                                                                                                                          |
+| `references`    | the fifteen cited sources                                                                                                           | `constants/references.js` `REFERENCES`                                                                                | `GuidePanes` (`SourcesPane`)                                                                                                                                         |
+| `velocity`      | `[m/s, %1RM]` pairs, fastest first                                                                                                  | `constants/velocityTable.js` `MV_TABLE`                                                                               | the importer (PR4), not yet built                                                                                                                                    |
+| `attribution`   | third-party credit lines and URLs                                                                                                   | `constants/attribution.js` `ATTRIBUTION`                                                                              | `AttributionFooter`                                                                                                                                                  |
+| `equipment`     | `{ bar }` (see below)                                                                                                               | `constants/barbell.js` `BARBELL`                                                                                      | `SquatApp.jsx` → `useAnatomyScene` → `createAnatomyScene`                                                                                                            |
+| `stage`         | `{ model, camera, light, groundSize }`: where the squat stands in the scene (see below)                                             | `constants/stage.js` `SQUAT_STAGE`                                                                                    | `SquatApp.jsx` → `useAnatomyScene` → `createAnatomyScene`                                                                                                            |
+| `layers`        | `{ available, defaults, hashKey }` (see below)                                                                                      | `constants/layers.js` `SQUAT_LAYERS`                                                                                  | `useAnatomyViewState` (each layer's starting state), `ViewOptions` (the switches, 5d)                                                                                |
+| `body`          | `null`                                                                                                                              | literal                                                                                                               | nothing: the squat page shows no body figures                                                                                                                        |
+| `brand`         | `null`                                                                                                                              | literal                                                                                                               | nothing: the squat carries no brand                                                                                                                                  |
+| `referencesDoc` | `'docs/squat/REFERENCES.md'`                                                                                                        | literal                                                                                                               | test only (`proseScan.test.js`)                                                                                                                                      |
+| `share`         | the share strings by role: title, button and field labels, the waiting, copied, blocked and unavailable messages, close, `copiedMs` | `constants/share.js` `SQUAT_SHARE`                                                                                    | `ShareLink`                                                                                                                                                          |
+| `copy`          | the shell's words by role (see above)                                                                                               | `constants/copy.js` `SQUAT_COPY`                                                                                      | `SquatApp.jsx` (`staleLink`), the components in `tool/components/` (5d)                                                                                              |
 
-"Via its module today" means the components still import the constant directly.
-The config makes the whole movement visible in one place now, and the readers move
-onto it field by field in later slices.
+Since 5d no shell component imports a squat constant: each reads its field from
+the config it is handed. The decode worker is the one reader left on its module
+(`data`).
 
 ## `phases` and `timeline`
 
@@ -130,8 +135,10 @@ the download's progress denominator; the sha256s pin the committed files.
 
 Today the view-state hook (`useAnatomyViewState`) and, since 5b, the share link
 (`squatHash.js`, whose `LAYER_IDS` is `SQUAT_LAYERS.available`) read `layers`.
-Until 5d the page's switches (`ViewOptions.jsx`) keep their own list, and
-`movement.test.js` holds all three equal.
+Since 5d the page's switches (`tool/components/ViewOptions.jsx`) read
+`layers.available` too and keep no list of their own; `movement.test.js` holds the
+config and the share link equal, and `controls.test.jsx` renders the switches from
+another movement's config to show they follow it.
 
 A link's hidden layers are turned off from their defaults. The scene's own
 `setLayers` defaults are unchanged; the page always passes every layer it shows.
@@ -210,10 +217,11 @@ takes the whole block or `null`:
 
 ## Out of scope
 
-The config does not yet hold the activation UI copy (`ACT_NOTE` and the rest) or
-the page's other inline strings. #758 moves them in through the `activation`
-strings (5d) and `copy` (5d, 5e), so the prose scan covers them. The share copy
-(`share`) and `copy.staleLink` arrived in 5c.
+The config does not yet hold `SquatApp.jsx`'s own inline strings; #758 moves them
+into `copy` in 5e. The activation UI copy (`ACT_NOTE` and the rest) arrived in
+5d through `activation`, and the shell components' strings through `copy`, so the
+prose scan covers them. The share copy (`share`) and `copy.staleLink` arrived in
+5c.
 `contrastPairs.js` stays out: it is test data, not a fact about the movement. Plate load is not data. Another implement
 is a new builder in `anatomy/scene/equipment/` (the erg is #760). The mesh sets are
 not config: they come from the data (`meta.sets`, or the default table in

@@ -14,25 +14,27 @@ import TimeControls, {
   PhasePills,
   readoutText,
   valueText,
-  WAITING_TEXT,
 } from '../components/TimeControls.jsx';
 import { PhasesPane } from '../components/GuidePanes.jsx';
-import CameraControls, {
-  CAMERA_WAITING,
-  cameraKey,
-} from '../components/CameraControls.jsx';
-import ViewOptions, { LAYERS_WAITING } from '../components/ViewOptions.jsx';
-import { reloadPage } from '../../tool/utils/reloadPage.js';
+import CameraControls, { cameraKey } from '../components/CameraControls.jsx';
+import ViewOptions from '../components/ViewOptions.jsx';
+import { reloadPage } from '../utils/reloadPage.js';
 
-vi.mock('../../tool/utils/reloadPage.js', () => ({ reloadPage: vi.fn() }));
-import SceneError, { SCENE_ERROR_MESSAGES } from '../components/SceneError.jsx';
+vi.mock('../utils/reloadPage.js', () => ({ reloadPage: vi.fn() }));
+import SceneError from '../components/SceneError.jsx';
 import {
   useAnatomyViewState,
   viewReducer,
-} from '../../tool/hooks/useAnatomyViewState.js';
-import { PHASES } from '../constants/phases.js';
+} from '../hooks/useAnatomyViewState.js';
+import { PHASES } from '../../squat/constants/phases.js';
 import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
-import { REP_TIMELINE } from '../../tool/timeline/rep.js';
+import { REP_TIMELINE } from '../timeline/rep.js';
+
+// Moved to the movement's copy in 5d (D10); same strings.
+const WAITING_TEXT = SQUAT_MOVEMENT.copy.repWaiting;
+const CAMERA_WAITING = SQUAT_MOVEMENT.copy.cameraWaiting;
+const LAYERS_WAITING = SQUAT_MOVEMENT.copy.layersWaiting;
+const SCENE_ERROR_MESSAGES = SQUAT_MOVEMENT.copy.sceneError;
 
 const REP = JSON.parse(
   readFileSync(
@@ -50,7 +52,7 @@ function Harness({ rep = REP, link }) {
   useLayoutEffect(() => {
     probe.view = view;
   });
-  return <TimeControls view={view} />;
+  return <TimeControls movement={SQUAT_MOVEMENT} view={view} />;
 }
 
 const slider = () => screen.getByRole('slider', { name: 'Rep time' });
@@ -69,7 +71,7 @@ describe('TimeControls', () => {
     fireEvent.keyDown(slider(), { key: 'End' });
     expect(readout()).toBe(END);
     expect(START).not.toBe(END);
-    expect(readoutText(probe.view)).toBe(END);
+    expect(readoutText(probe.view, SQUAT_MOVEMENT)).toBe(END);
   });
 
   it('AC2: is a rep-time slider in seconds with a full aria-valuetext', () => {
@@ -83,7 +85,9 @@ describe('TimeControls', () => {
       'aria-valuetext',
       'Drive, 2.44 s, 89% depth, modelled'
     );
-    expect(slider().getAttribute('aria-valuetext')).toBe(valueText(probe.view));
+    expect(slider().getAttribute('aria-valuetext')).toBe(
+      valueText(probe.view, SQUAT_MOVEMENT)
+    );
   });
 
   it('AC3: there is no depth slider, and the drive never reads as lowering', () => {
@@ -611,7 +615,7 @@ describe('PhasePills', () => {
   // style is read back from the DOM. PhasePills has no hooks, so it can be
   // called as a function.
   const styles = (props) => {
-    const element = PhasePills(props);
+    const element = PhasePills({ movement: SQUAT_MOVEMENT, ...props });
     return {
       columns: element.props.style.gridTemplateColumns,
       spans: element.props.children.map((chip) => chip.props.style.gridColumn),
@@ -624,7 +628,7 @@ describe('PhasePills', () => {
       columns: 'repeat(6, minmax(0, 1fr))',
       spans: five,
     });
-    render(<PhasePills view={viewAt(0)} />);
+    render(<PhasePills movement={SQUAT_MOVEMENT} view={viewAt(0)} />);
     expect(group().style.gridTemplateColumns).toBe(
       'repeat(6, minmax(0px, 1fr))'
     );
@@ -648,7 +652,9 @@ describe('PhasePills', () => {
       columns: `repeat(${columns}, minmax(0, 1fr))`,
       spans: each.map((n) => `span ${n}`),
     });
-    render(<PhasePills view={viewAt(1)} phases={phases} />);
+    render(
+      <PhasePills movement={SQUAT_MOVEMENT} view={viewAt(1)} phases={phases} />
+    );
     expect(group().style.gridTemplateColumns).toBe(
       `repeat(${columns}, minmax(0px, 1fr))`
     );
@@ -662,7 +668,9 @@ describe('PhasePills', () => {
 
   it('presses the chip of the phase the frame is in, and jumps by code', () => {
     const view = viewAt(1);
-    render(<PhasePills view={view} phases={phasesOf(2)} />);
+    render(
+      <PhasePills movement={SQUAT_MOVEMENT} view={view} phases={phasesOf(2)} />
+    );
     const chipsNow = within(group()).getAllByRole('button');
     expect(chipsNow.map((c) => c.getAttribute('aria-pressed'))).toEqual([
       'false',
@@ -675,10 +683,19 @@ describe('PhasePills', () => {
 
 describe('PhasesPane', () => {
   it('lists the movement’s phases, or the ones it is given', () => {
-    const { unmount } = render(<PhasesPane kv={{}} wide />);
+    const { unmount } = render(
+      <PhasesPane movement={SQUAT_MOVEMENT} kv={{}} wide />
+    );
     expect(screen.getAllByRole('article')).toHaveLength(PHASES.length);
     unmount();
-    render(<PhasesPane kv={{}} wide={false} phases={PHASES.slice(0, 2)} />);
+    render(
+      <PhasesPane
+        movement={SQUAT_MOVEMENT}
+        kv={{}}
+        wide={false}
+        phases={PHASES.slice(0, 2)}
+      />
+    );
     expect(
       screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
     ).toEqual(['01Setup and brace', '02Lowering (eccentric)']);
@@ -694,7 +711,7 @@ describe('CameraControls', () => {
   });
 
   it('is a labelled, focusable group with a visible key legend', () => {
-    render(<CameraControls camera={makeCamera()} />);
+    render(<CameraControls movement={SQUAT_MOVEMENT} camera={makeCamera()} />);
     const group = screen.getByRole('group', { name: 'Camera controls' });
     expect(group).toHaveAttribute('tabindex', '0');
     expect(group).toHaveAccessibleDescription('Arrows rotate · + / − zoom');
@@ -702,7 +719,7 @@ describe('CameraControls', () => {
 
   it('maps arrows to 15° orbits and +/− to zoom', () => {
     const camera = makeCamera();
-    render(<CameraControls camera={camera} />);
+    render(<CameraControls movement={SQUAT_MOVEMENT} camera={camera} />);
     const group = screen.getByRole('group', { name: 'Camera controls' });
     const step = (15 * Math.PI) / 180;
     fireEvent.keyDown(group, { key: 'ArrowLeft' });
@@ -729,7 +746,7 @@ describe('CameraControls', () => {
   it('wires every button', async () => {
     const user = userEvent.setup();
     const camera = makeCamera();
-    render(<CameraControls camera={camera} />);
+    render(<CameraControls movement={SQUAT_MOVEMENT} camera={camera} />);
     await user.click(screen.getByRole('button', { name: 'Reset' }));
     expect(camera.reset).toHaveBeenCalled();
     for (const [name, id] of [
@@ -749,7 +766,7 @@ describe('CameraControls', () => {
   // jsdom has no layout, so this checks only the declared style contract.
   // The rendered 44 × 44 px boxes are measured in e2e (smallTargets).
   it('declares the 44 px minimum on every button (style contract)', () => {
-    render(<CameraControls camera={makeCamera()} />);
+    render(<CameraControls movement={SQUAT_MOVEMENT} camera={makeCamera()} />);
     for (const b of screen.getAllByRole('button')) {
       expect(b.style.minHeight).toBe('44px');
       expect(b.style.minWidth).toBe('44px');
@@ -765,7 +782,9 @@ describe('CameraControls before the scene is ready', () => {
       orbit: vi.fn(),
       zoom: vi.fn(),
     };
-    const { rerender } = render(<CameraControls camera={camera} disabled />);
+    const { rerender } = render(
+      <CameraControls movement={SQUAT_MOVEMENT} camera={camera} disabled />
+    );
     const group = screen.getByRole('group', { name: 'Camera controls' });
     expect(group).toHaveAttribute('aria-disabled', 'true');
     expect(group).toHaveAttribute('tabindex', '-1');
@@ -778,7 +797,7 @@ describe('CameraControls before the scene is ready', () => {
     expect(camera.orbit).not.toHaveBeenCalled();
     expect(camera.zoom).not.toHaveBeenCalled();
 
-    rerender(<CameraControls camera={camera} />);
+    rerender(<CameraControls movement={SQUAT_MOVEMENT} camera={camera} />);
     expect(group).not.toHaveAttribute('aria-disabled');
     expect(group).toHaveAttribute('tabindex', '0');
     expect(group).toHaveAccessibleDescription('Arrows rotate · + / − zoom');
@@ -794,7 +813,12 @@ describe('ViewOptions', () => {
     const onLayer = vi.fn();
     const layers = { muscles: true, skeleton: true };
     const { rerender } = render(
-      <ViewOptions layers={layers} onLayer={onLayer} disabled />
+      <ViewOptions
+        movement={SQUAT_MOVEMENT}
+        layers={layers}
+        onLayer={onLayer}
+        disabled
+      />
     );
     const muscles = screen.getByRole('switch', { name: 'Muscles' });
     expect(muscles).toBeDisabled();
@@ -803,7 +827,13 @@ describe('ViewOptions', () => {
     ).toHaveAccessibleDescription(LAYERS_WAITING);
     await user.click(muscles);
     expect(onLayer).not.toHaveBeenCalled();
-    rerender(<ViewOptions layers={layers} onLayer={onLayer} />);
+    rerender(
+      <ViewOptions
+        movement={SQUAT_MOVEMENT}
+        layers={layers}
+        onLayer={onLayer}
+      />
+    );
     expect(muscles).toBeEnabled();
     await user.click(muscles);
     expect(onLayer).toHaveBeenCalledWith('muscles', false);
@@ -814,6 +844,7 @@ describe('ViewOptions', () => {
     const onLayer = vi.fn();
     render(
       <ViewOptions
+        movement={SQUAT_MOVEMENT}
         layers={{ muscles: true, skeleton: false }}
         onLayer={onLayer}
       />
@@ -824,6 +855,52 @@ describe('ViewOptions', () => {
     expect(screen.queryByRole('switch', { name: 'Body' })).toBeNull();
     await user.click(muscles);
     expect(onLayer).toHaveBeenCalledWith('muscles', false);
+  });
+});
+
+describe('ViewOptions reads the movement config', () => {
+  // A config unlike the squat's: one layer gone, one the squat does not offer,
+  // and names of its own. The switches must follow it, not a list of theirs.
+  // It also names a layer it does not offer (muscles), so a switch list read
+  // from the names rather than layers.available shows up as a Muscles switch.
+  const OTHER = {
+    ...SQUAT_MOVEMENT,
+    layers: { ...SQUAT_MOVEMENT.layers, available: ['skeleton', 'body'] },
+    copy: {
+      ...SQUAT_MOVEMENT.copy,
+      layerNames: {
+        skeleton: 'Bones',
+        body: 'Clothed figure',
+        muscles: 'Muscles',
+      },
+    },
+  };
+
+  it('offers exactly the layers and names the config gives, then the heatmap', async () => {
+    const user = userEvent.setup();
+    const onLayer = vi.fn();
+    render(
+      <ViewOptions
+        movement={OTHER}
+        layers={{ skeleton: true, body: false }}
+        onLayer={onLayer}
+      />
+    );
+    const labels = screen
+      .getAllByRole('switch')
+      .map((s) => s.closest('label').textContent);
+    expect(labels).toEqual([
+      'Bones',
+      'Clothed figure',
+      SQUAT_MOVEMENT.copy.heatmapSwitch,
+    ]);
+    expect(screen.getByRole('switch', { name: 'Bones' })).toBeChecked();
+    expect(
+      screen.getByRole('switch', { name: 'Clothed figure' })
+    ).not.toBeChecked();
+    expect(screen.queryByRole('switch', { name: 'Muscles' })).toBeNull();
+    await user.click(screen.getByRole('switch', { name: 'Clothed figure' }));
+    expect(onLayer).toHaveBeenCalledWith('body', true);
   });
 });
 
@@ -838,7 +915,9 @@ describe('SceneError', () => {
   ])('%s explains itself and retries in place', async (kind, text, label) => {
     reloadPage.mockClear();
     const onRetry = vi.fn();
-    render(<SceneError kind={kind} onRetry={onRetry} />);
+    render(
+      <SceneError movement={SQUAT_MOVEMENT} kind={kind} onRetry={onRetry} />
+    );
     expect(screen.getByRole('alert')).toHaveTextContent(text);
     await userEvent.click(screen.getByRole('button', { name: label }));
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -848,7 +927,9 @@ describe('SceneError', () => {
   it('a failed import offers a page reload, not an in-place retry', async () => {
     reloadPage.mockClear();
     const onRetry = vi.fn();
-    render(<SceneError kind="load" onRetry={onRetry} />);
+    render(
+      <SceneError movement={SQUAT_MOVEMENT} kind="load" onRetry={onRetry} />
+    );
     expect(screen.getByRole('alert')).toHaveTextContent(
       SCENE_ERROR_MESSAGES.load
     );
@@ -863,7 +944,9 @@ describe('SceneError', () => {
       configurable: true,
       get: () => false,
     });
-    render(<SceneError kind="load" onRetry={() => {}} />);
+    render(
+      <SceneError movement={SQUAT_MOVEMENT} kind="load" onRetry={() => {}} />
+    );
     expect(screen.getByRole('alert')).toHaveTextContent(
       SCENE_ERROR_MESSAGES.offline
     );

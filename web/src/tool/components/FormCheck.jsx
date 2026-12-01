@@ -2,15 +2,14 @@ import { THEME } from '../../constants/theme.js';
 import { FONT } from '../../constants/type.js';
 import { RADIUS, SPACE } from '../../constants/tokens.js';
 import { alpha } from '../../utils/themeCss.js';
-import { FORM_CHECK, FORM_CHECK_LABEL } from '../constants/formCheck.js';
 import RichText from './RichText.jsx';
 import { card, chip, mono } from './ui.js';
 
 // The reference ideal: the modelled rep scored against published targets.
 // Static in PR1; playback and a measured comparison arrive later. It must
 // never read as the visitor's own result.
-export default function FormCheck({ summary, kv, unavailable }) {
-  const n = FORM_CHECK.length;
+export default function FormCheck({ movement, summary, kv, unavailable }) {
+  const n = movement.formCheck.items.length;
   return (
     <section
       aria-labelledby="form-check-title"
@@ -35,9 +34,9 @@ export default function FormCheck({ summary, kv, unavailable }) {
             color: THEME.text,
           }}
         >
-          Form check
+          {movement.copy.formCheckTitle}
         </h2>
-        <span style={chip(THEME.modelled)}>{FORM_CHECK_LABEL}</span>
+        <span style={chip(THEME.modelled)}>{movement.formCheck.label}</span>
       </header>
       <p
         style={{
@@ -47,11 +46,13 @@ export default function FormCheck({ summary, kv, unavailable }) {
           color: THEME.textSubtle,
         }}
       >
-        The modelled reference rep scored against published targets — not a
-        measurement of you.{' '}
+        {movement.copy.formCheckNote}{' '}
         {summary && (
           <span style={{ ...mono, color: THEME.positive }}>
-            {n} of {n} targets met by the reference rep
+            {n}
+            {movement.copy.formCheckOf}
+            {n}
+            {movement.copy.formCheckMet}
           </span>
         )}
       </p>
@@ -64,7 +65,7 @@ export default function FormCheck({ summary, kv, unavailable }) {
           flexDirection: 'column',
         }}
       >
-        {FORM_CHECK.map((item, i) => (
+        {movement.formCheck.items.map((item, i) => (
           <li
             key={item.id}
             style={{
@@ -119,7 +120,7 @@ export default function FormCheck({ summary, kv, unavailable }) {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  Matches target
+                  {movement.copy.formCheckMatches}
                 </span>
               </div>
               <div
@@ -135,8 +136,8 @@ export default function FormCheck({ summary, kv, unavailable }) {
                 {summary
                   ? summary.checks[i]
                   : unavailable
-                    ? 'Model value unavailable'
-                    : 'Loading model value…'}
+                    ? movement.copy.modelValueMissing
+                    : movement.copy.modelValueLoading}
               </div>
               <div
                 style={{

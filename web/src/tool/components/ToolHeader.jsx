@@ -3,12 +3,6 @@ import { FONT } from '../../constants/type.js';
 import { LAYER, RADIUS, SPACE } from '../../constants/tokens.js';
 import { alpha } from '../../utils/themeCss.js';
 
-const OPTIONS = [
-  { id: 'system', label: 'Auto', title: 'Follow the device setting' },
-  { id: 'light', label: 'Light', title: 'Light theme' },
-  { id: 'dark', label: 'Dark', title: 'Dark theme' },
-];
-
 // 20 px glyphs on a 24 grid, drawn in currentColor so they take the ink.
 const ICON_PATHS = {
   system: (
@@ -56,19 +50,19 @@ function ThemeIcon({ id }) {
 // On a phone the three-way segmented control cost ~140 px the wordmark and the
 // "Open SplitIQ" link needed, so it collapses to one 44 px button that steps
 // Auto → Light → Dark and names both the current and the next state.
-function ThemeCycleButton({ preference, onThemeChange }) {
+function ThemeCycleButton({ movement, preference, onThemeChange }) {
   const i = Math.max(
     0,
-    OPTIONS.findIndex((o) => o.id === preference)
+    movement.copy.themes.findIndex((o) => o.id === preference)
   );
-  const current = OPTIONS[i];
-  const next = OPTIONS[(i + 1) % OPTIONS.length];
+  const current = movement.copy.themes[i];
+  const next = movement.copy.themes[(i + 1) % movement.copy.themes.length];
   return (
     <button
       type="button"
       onClick={() => onThemeChange(next.id)}
-      aria-label={`Theme: ${current.label}. Switch to ${next.label}`}
-      title={`Theme: ${current.label}`}
+      aria-label={`${movement.copy.themePrefix}${current.label}${movement.copy.themeSwitch}${next.label}`}
+      title={`${movement.copy.themePrefix}${current.label}`}
       style={{
         width: 44,
         height: 44,
@@ -89,11 +83,11 @@ function ThemeCycleButton({ preference, onThemeChange }) {
   );
 }
 
-function ThemeSegmented({ preference, onThemeChange }) {
+function ThemeSegmented({ movement, preference, onThemeChange }) {
   return (
     <div
       role="group"
-      aria-label="Theme"
+      aria-label={movement.copy.themeLabel}
       style={{
         display: 'inline-flex',
         padding: 2,
@@ -103,7 +97,7 @@ function ThemeSegmented({ preference, onThemeChange }) {
         borderRadius: RADIUS.sm + 2,
       }}
     >
-      {OPTIONS.map((o) => {
+      {movement.copy.themes.map((o) => {
         const on = preference === o.id;
         return (
           <button
@@ -142,7 +136,7 @@ function ThemeSegmented({ preference, onThemeChange }) {
 // the 1 px bottom rule. Change the row or the controls and change this.
 export const HEADER_HEIGHT = { wide: 59, compact: 57 };
 
-export function Wordmark({ size = 15 }) {
+export function Wordmark({ movement, size = 15 }) {
   // The SPLITIQ treatment the sign-in screen uses: bold caps, tracked, in the
   // positive ink.
   return (
@@ -155,12 +149,17 @@ export function Wordmark({ size = 15 }) {
         color: THEME.positive,
       }}
     >
-      SPLITIQ
+      {movement.copy.wordmark}
     </span>
   );
 }
 
-export default function SquatHeader({ preference, onThemeChange, compact }) {
+export default function ToolHeader({
+  movement,
+  preference,
+  onThemeChange,
+  compact,
+}) {
   return (
     <header
       style={{
@@ -196,7 +195,7 @@ export default function SquatHeader({ preference, onThemeChange, compact }) {
             whiteSpace: 'nowrap',
           }}
         >
-          <Wordmark size={compact ? 13 : 15} />
+          <Wordmark movement={movement} size={compact ? 13 : 15} />
           <span aria-hidden="true" style={{ color: THEME.border }}>
             /
           </span>
@@ -216,16 +215,18 @@ export default function SquatHeader({ preference, onThemeChange, compact }) {
               color: THEME.text,
             }}
           >
-            High-bar back squat
+            {movement.page.heading}
           </h1>
         </div>
         {compact ? (
           <ThemeCycleButton
+            movement={movement}
             preference={preference}
             onThemeChange={onThemeChange}
           />
         ) : (
           <ThemeSegmented
+            movement={movement}
             preference={preference}
             onThemeChange={onThemeChange}
           />
@@ -246,7 +247,7 @@ export default function SquatHeader({ preference, onThemeChange, compact }) {
             alignItems: 'center',
           }}
         >
-          Open SplitIQ
+          {movement.copy.homeLink}
           <span aria-hidden="true">&nbsp;→</span>
         </a>
       </div>

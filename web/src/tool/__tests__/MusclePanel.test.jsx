@@ -12,12 +12,9 @@ import {
   ACT_NONE,
   ACT_NOTE,
   HEAT_LEGEND,
-} from '../constants/activationBands.js';
-import {
-  buildMuscleIndex,
-  filterMuscles,
-} from '../../tool/utils/muscleIndex.js';
-import { bandOf, peakBandOf } from '../../tool/utils/activation.js';
+} from '../../squat/constants/activationBands.js';
+import { buildMuscleIndex, filterMuscles } from '../utils/muscleIndex.js';
+import { bandOf, peakBandOf } from '../utils/activation.js';
 import { SQUAT_MOVEMENT } from '../../movements/squat/movement.js';
 
 const manifest = JSON.parse(
@@ -34,6 +31,7 @@ function List(props = {}) {
   const { regions, matches } = filterMuscles(index, query);
   return (
     <MuscleList
+      movement={SQUAT_MOVEMENT}
       regions={regions}
       total={index.all.length}
       matches={matches}
@@ -227,6 +225,7 @@ describe('MuscleCard', () => {
   const card = (props = {}) =>
     render(
       <MuscleCard
+        movement={SQUAT_MOVEMENT}
         muscle={props.muscle === undefined ? entry : props.muscle}
         band={props.band === undefined ? ACT_BANDS[0] : props.band}
         peakBand={
@@ -286,6 +285,7 @@ describe('MuscleCard', () => {
 
   const cardWith = (muscle) => (
     <MuscleCard
+      movement={SQUAT_MOVEMENT}
       muscle={muscle}
       band={muscle ? ACT_BANDS[0] : null}
       peakBand={
@@ -360,7 +360,7 @@ describe('MuscleCard', () => {
 
 describe('HeatmapLegend', () => {
   it('has one swatch per band with its name BESIDE it, plus the caveat', () => {
-    render(<HeatmapLegend />);
+    render(<HeatmapLegend movement={SQUAT_MOVEMENT} />);
     for (const b of ACT_BANDS) {
       const swatch = screen.getByTestId(`heat-swatch-${b.id}`);
       expect(swatch).toHaveAttribute('aria-hidden', 'true');
@@ -373,7 +373,7 @@ describe('HeatmapLegend', () => {
   });
 
   it('draws each band as the ramp segment the model paints for it', () => {
-    render(<HeatmapLegend />);
+    render(<HeatmapLegend movement={SQUAT_MOVEMENT} />);
     const bg = ACT_BANDS.map(
       (b) => screen.getByTestId(`heat-swatch-${b.id}`).style.background
     );
@@ -396,10 +396,70 @@ describe('HeatmapLegend', () => {
   });
 });
 
+describe('HeatmapLegend reads the movement config', () => {
+  // Renamed and re-ided, but still three: the three swatches are the ramp's
+  // segments (HeatmapLegend.jsx:10-18), and a band count of the movement's own
+  // is #760's carry-over, not 5d's.
+  const BANDS = [
+    { id: 'quiet', name: 'Quiet', max: 0.3 },
+    { id: 'busy', name: 'Busy', max: 0.6 },
+    { id: 'flat-out', name: 'Flat out', max: 1 },
+  ];
+  const OTHER = {
+    ...SQUAT_MOVEMENT,
+    activation: {
+      ...SQUAT_MOVEMENT.activation,
+      bands: BANDS,
+      legend: 'A key of its own.',
+    },
+    copy: { ...SQUAT_MOVEMENT.copy, heatKeyTitle: 'Effort key' },
+  };
+
+  it('lists the bands, ids and caveat the config gives, in order', () => {
+    render(<HeatmapLegend movement={OTHER} />);
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((li) => li.textContent)).toEqual([
+      'Quiet',
+      'Busy',
+      'Flat out',
+    ]);
+    items.forEach((li, i) => {
+      expect(
+        within(li).getByTestId(`heat-swatch-${BANDS[i].id}`)
+      ).toBeInTheDocument();
+    });
+    for (const b of ACT_BANDS) {
+      expect(screen.queryByTestId(`heat-swatch-${b.id}`)).toBeNull();
+      expect(screen.queryByText(b.name)).toBeNull();
+    }
+    expect(screen.getByText('A key of its own.')).toBeInTheDocument();
+    expect(screen.queryByText(HEAT_LEGEND)).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'Effort key' })
+    ).toBeInTheDocument();
+  });
+
+  it('still draws the three ramp segments, in order, under the new ids', () => {
+    render(<HeatmapLegend movement={OTHER} />);
+    const stops = [
+      'var(--color-anatomy-heat-low)',
+      'var(--color-anatomy-heat-mid)',
+      'var(--color-anatomy-heat-high)',
+      'var(--color-anatomy-heat-peak)',
+    ];
+    BANDS.forEach((b, i) => {
+      const bg = screen.getByTestId(`heat-swatch-${b.id}`).style.background;
+      expect(bg, b.id).toContain(stops[i]);
+      expect(bg, b.id).toContain(stops[i + 1]);
+    });
+  });
+});
+
 describe('ViewOptions heatmap switch', () => {
   const opts = (props = {}) =>
     render(
       <ViewOptions
+        movement={SQUAT_MOVEMENT}
         layers={{ muscles: true, skeleton: true }}
         onLayer={props.onLayer ?? (() => {})}
         heatmap={props.heatmap ?? false}

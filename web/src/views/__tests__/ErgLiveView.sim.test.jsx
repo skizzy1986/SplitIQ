@@ -124,6 +124,24 @@ describe('ErgLiveView with the simulated PM5', () => {
     expect(db.insert).toHaveBeenCalledTimes(1);
   });
 
+  it('Done closes a simulated summary, beside Discard (AC10)', () => {
+    renderView();
+    const done = screen.getByRole('button', { name: 'DONE' });
+    expect(done).toBeVisible();
+    expect(screen.getByRole('button', { name: 'DISCARD' })).toBeVisible();
+    fireEvent.click(done);
+    expect(pm5State.reset).toHaveBeenCalledTimes(1);
+    expect(db.insert).not.toHaveBeenCalled();
+    expect(queue.addToQueue).not.toHaveBeenCalled();
+  });
+
+  it('a real unsaved summary still offers Save, not Done', () => {
+    pm5State = { ...pm5State, simulated: false };
+    renderView();
+    expect(screen.getByText('SAVE SESSION')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'DONE' })).toBeNull();
+  });
+
   it('Discard throws the simulated piece away', () => {
     renderView();
     fireEvent.click(screen.getByText('DISCARD'));

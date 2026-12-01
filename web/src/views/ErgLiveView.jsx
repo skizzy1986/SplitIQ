@@ -365,6 +365,26 @@ function SummaryScreen({
   const [notes, setNotes] = useState('');
   const saving = saveState === 'saving';
   const settled = saveState === 'saved' || saveState === 'queued';
+  // A simulated piece (#909) has nothing to save, so DONE stands in for SAVE.
+  const doneButton = (
+    <button
+      onClick={onDone}
+      style={{
+        padding: '14px',
+        fontSize: 13,
+        fontWeight: 700,
+        letterSpacing: 1,
+        background: THEME.positive,
+        color: THEME.surface,
+        border: 'none',
+        borderRadius: 8,
+        cursor: 'pointer',
+        fontFamily: 'inherit',
+      }}
+    >
+      <Trans comment="Button that closes the summary, all capitals">DONE</Trans>
+    </button>
+  );
 
   return (
     <div
@@ -603,28 +623,12 @@ function SummaryScreen({
 
       {/* Actions */}
       {settled ? (
-        <button
-          onClick={onDone}
-          style={{
-            padding: '14px',
-            fontSize: 13,
-            fontWeight: 700,
-            letterSpacing: 1,
-            background: THEME.positive,
-            color: THEME.surface,
-            border: 'none',
-            borderRadius: 8,
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-          }}
-        >
-          <Trans comment="Button that closes the summary, all capitals">
-            DONE
-          </Trans>
-        </button>
+        doneButton
       ) : (
         <div style={{ display: 'flex', gap: 12 }}>
-          {!simulated && (
+          {simulated ? (
+            doneButton
+          ) : (
             <button
               onClick={() => onSave({ srpe, notes })}
               disabled={saving}

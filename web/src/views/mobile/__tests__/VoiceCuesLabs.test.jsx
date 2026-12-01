@@ -14,8 +14,13 @@ vi.mock('../../../components/StravaConnectPanel.jsx', () => ({
 }));
 const unlockCueAudio = vi.hoisted(() => vi.fn());
 const playLifecycle = vi.hoisted(() => vi.fn());
+const captureError = vi.hoisted(() => vi.fn());
 vi.mock('../../../services/cueAudio.js', () => ({ unlockCueAudio }));
 vi.mock('../../../services/cueRuntime.js', () => ({ playLifecycle }));
+vi.mock('../../../utils/sentry.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  captureError,
+}));
 
 import { i18n } from '@lingui/core';
 import { messages as en } from '../../../locales/en.po';
@@ -86,6 +91,32 @@ describe('Settings › Labs › Voice cues (#785)', () => {
     expect(
       await screen.findByText(/Couldn.t play the cue/)
     ).toBeInTheDocument();
+  });
+
+  it('reports a player that fails to load, and says so', async () => {
+    const user = userEvent.setup();
+    // The runtime chunk fails to load: its import throws.
+    vi.doMock('../../../services/cueRuntime.js', () => {
+      throw new Error('chunk failed to load');
+    });
+    vi.resetModules();
+    try {
+      const { default: Settings } = await import('../MobileSettings.jsx');
+      render(<Settings onBack={() => {}} />);
+      await user.click(
+        await screen.findByRole('button', { name: 'Play a test cue' })
+      );
+      expect(
+        await screen.findByText(/Couldn.t play the cue/)
+      ).toBeInTheDocument();
+      expect(captureError).toHaveBeenCalledTimes(1);
+      expect(captureError).toHaveBeenCalledWith(expect.any(Error), {
+        source: 'VoiceCuesLabs',
+      });
+    } finally {
+      vi.doMock('../../../services/cueRuntime.js', () => ({ playLifecycle }));
+      vi.resetModules();
+    }
   });
 
   it('reads in Spanish, with the clips staying English', async () => {

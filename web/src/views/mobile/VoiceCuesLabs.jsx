@@ -4,6 +4,7 @@ import Button from '../../components/Button.jsx';
 import { THEME } from '../../constants/theme.js';
 import { RADIUS, SPACE, TYPE } from '../../constants/tokens.js';
 import { unlockCueAudio } from '../../services/cueAudio.js';
+import { captureError } from '../../utils/sentry.js';
 import {
   readCueVoice,
   readCuesEnabled,
@@ -51,8 +52,10 @@ export default function VoiceCuesLabs({ storage }) {
       const rt = await import('../../services/cueRuntime.js');
       const result = await rt.playLifecycle('test', voice);
       setTest(result === 'started' ? 'played' : 'failed');
-    } catch {
-      // The player has already reported what went wrong; say so on screen.
+    } catch (err) {
+      // The player reports its own failures and resolves; a throw here is
+      // the runtime chunk failing to load, which nothing else reports.
+      captureError(err, { source: 'VoiceCuesLabs' });
       setTest('failed');
     }
   }

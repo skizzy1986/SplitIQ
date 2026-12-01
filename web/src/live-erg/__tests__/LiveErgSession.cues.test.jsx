@@ -19,10 +19,11 @@ const player = vi.hoisted(() => ({
   },
 }));
 vi.mock('../../supabaseClient.js', () => ({ supabase: {} }));
+const getCueRuntime = vi.hoisted(() => vi.fn(() => ({ player })));
 vi.mock('../../services/cueRuntime.js', () => ({
   playIntent,
   warmVoice,
-  getCueRuntime: () => ({ player }),
+  getCueRuntime,
 }));
 
 import { LiveErgSessionView } from '../LiveErgSession.jsx';
@@ -142,6 +143,8 @@ describe('LiveErgSessionView voice cues', () => {
     }
     expect(playIntent).not.toHaveBeenCalled();
     expect(warmVoice).not.toHaveBeenCalled();
+    // The mute button does not make the player, or listen to it, when off.
+    expect(getCueRuntime).not.toHaveBeenCalled();
   });
 
   it('mutes and unmutes from the live screen', () => {

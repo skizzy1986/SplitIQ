@@ -15,6 +15,11 @@ import {
 // the piece finish. The player is loaded only when the cues are on.
 const loadRuntime = () => import('../services/cueRuntime.js');
 
+// usePM5 also sets `connected` whenever rowingState is not 1, so every
+// interval rest and Just Row pause goes rowing -> connected. The start line
+// is for a new connection only.
+const BEFORE_CONNECT = new Set(['connecting', 'choosing', 'idle']);
+
 export function useCueLifecycle(status, saveState, storage) {
   const [on] = useState(
     () => readLiveErgFlag(storage) && readCuesEnabled(storage)
@@ -27,15 +32,26 @@ export function useCueLifecycle(status, saveState, storage) {
     prevStatus.current = status;
     if (!on || status === before) return;
     const voice = readCueVoice(storage);
-    if (status === 'connected') {
+    if (status === 'connected' && BEFORE_CONNECT.has(before)) {
       const first = !readCuesOnboarded(storage);
-      if (first) markCuesOnboarded(storage);
-      loadRuntime().then((rt) =>
-        rt.playLifecycle(first ? 'onboard' : 'session_start', voice)
-      );
+      loadRuntime()
+        .then((rt) =>
+          rt.playLifecycle(first ? 'onboard' : 'session_start', voice)
+        )
+        .then((result) => {
+          // Heard only once it actually plays (no audio, muted or a failed
+          // load leaves it for next time).
+          if (first && result === 'started') markCuesOnboarded(storage);
+        });
     } else if (status === 'finished' && before !== 'idle') {
       loadRuntime().then((rt) => rt.playLifecycle('finish', voice));
-    } else if (status === 'idle' || status === 'error') {
+    } else if (status === 'idle') {
+      // DONE: the session-end line may be speaking; let it finish.
+      loadRuntime().then((rt) => {
+        rt.getCueRuntime().player.clearPending();
+        rt.getCueRuntime().player.setMuted(false);
+      });
+    } else if (status === 'error') {
       loadRuntime().then((rt) => {
         rt.getCueRuntime().player.cancelAll();
         rt.getCueRuntime().player.setMuted(false);
@@ -57,9 +73,10 @@ export function useCueLifecycle(status, saveState, storage) {
   useEffect(
     () => () => {
       if (!on) return;
+      // Leaving the screen lets a speaking line (session end) finish.
       loadRuntime().then((rt) => {
         const { player } = rt.getCueRuntime();
-        player.cancelAll();
+        player.clearPending();
         player.setMuted(false);
       });
     },

@@ -30,6 +30,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const CLIP_DIRS = ['dry', 'enc', 'tech', 'tones'];
 
+// The pinned clip bank: tag, asset, url and the tarball's SHA-256.
+export function readVoiceCuesPin() {
+  return JSON.parse(readFileSync(join(here, 'voice-cues.json'), 'utf8'));
+}
+
+// The service-worker cache for the clips, named after the bank's tag
+// (voice-cues-v1 -> cues-v1), so a new bank never serves the old clips.
+export function cueCacheName(tag) {
+  return tag.replace(/^voice-cues-/, 'cues-');
+}
+
 export function sha256(buffer) {
   return createHash('sha256').update(buffer).digest('hex');
 }
@@ -74,7 +85,7 @@ export function verifyClips(dir, sums) {
 
 export async function fetchVoiceCues({
   root = resolve(here, '..', 'public', 'audio', 'cues'),
-  config = JSON.parse(readFileSync(join(here, 'voice-cues.json'), 'utf8')),
+  config = readVoiceCuesPin(),
   sums = parseSums(readFileSync(join(here, 'voice-cues.sha256'), 'utf8')),
   fetchFn = globalThis.fetch,
   untar = (file, dest) => execFileSync('tar', ['-xzf', file, '-C', dest]),

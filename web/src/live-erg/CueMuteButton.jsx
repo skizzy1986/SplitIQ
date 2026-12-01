@@ -7,15 +7,19 @@ import { readLiveErgFlag } from './liveErgFlag.js';
 import { readCuesEnabled } from '../utils/cueSettings.js';
 
 // In-session mute for the voice cues (#785). Shown only when the cues are on.
-// It silences voice and tones until the session ends, then resets.
+// It silences voice and tones until the session ends, then resets. With the
+// cues off it renders nothing and never makes the player or listens to it.
 export default function CueMuteButton({ storage }) {
-  const { t } = useLingui();
   const [on] = useState(
     () => readLiveErgFlag(storage) && readCuesEnabled(storage)
   );
+  return on ? <MuteToggle /> : null;
+}
+
+function MuteToggle() {
+  const { t } = useLingui();
   const { player } = getCueRuntime();
   const muted = useSyncExternalStore(player.subscribe, player.isMuted);
-  if (!on) return null;
   return (
     <button
       type="button"

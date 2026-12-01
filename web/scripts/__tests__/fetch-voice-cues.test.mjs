@@ -193,4 +193,35 @@ describe('cues-v1 runtime cache route (vite.config.js)', () => {
     }
     expect(workbox.globPatterns.join(' ')).not.toMatch(/mp3|json/);
   });
+
+  it('names the cache after the clip bank tag in voice-cues.json', async () => {
+    const real = JSON.parse(
+      readFileSync(resolve(here, '../voice-cues.json'), 'utf8')
+    );
+    expect(real.tag).toBe('voice-cues-v1');
+    let tagNow = real.tag;
+    vi.doMock('../fetch-voice-cues.mjs', async (importOriginal) => ({
+      ...(await importOriginal()),
+      readVoiceCuesPin: () => ({ ...real, tag: tagNow }),
+    }));
+    const pinned = async (tag) => {
+      tagNow = tag;
+      vi.resetModules();
+      const mod = await import('../../vite.config.js');
+      if (typeof mod.default === 'function') {
+        await mod.default({ command: 'build', mode: 'production' });
+      }
+      return pwa.options.workbox.runtimeCaching
+        .filter((r) => String(r.urlPattern).includes('audio'))
+        .map((r) => r.options.cacheName);
+    };
+    try {
+      expect(await pinned('voice-cues-v1')).toEqual(['cues-v1']);
+      // A new bank gets a new cache, so no phone keeps the old clips.
+      expect(await pinned('voice-cues-v2')).toEqual(['cues-v2']);
+    } finally {
+      vi.doUnmock('../fetch-voice-cues.mjs');
+      vi.resetModules();
+    }
+  });
 });

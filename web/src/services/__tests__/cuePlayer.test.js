@@ -315,6 +315,22 @@ describe('cuePlayer', () => {
       source: 'cuePlayer',
       clip: 'cues.index.json',
     });
+    // Every later cue asks again, but the failure is reported once.
+    expect(await failing.getIndex()).toBeNull();
+    expect(await failing.getIndex()).toBeNull();
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears what is queued but lets the speaking cue finish', async () => {
+    const p = make({ seconds: 1 });
+    await p.play(cue('session_end', 0, ['dry/a']));
+    expect(await p.play(cue('go', 1, ['dry/b']))).toBe('queued');
+    p.clearPending();
+    const [speaking] = audio.sources;
+    expect(speaking.stopped).toBeUndefined();
+    speaking.onended();
+    await flush();
+    expect(audio.sources).toHaveLength(1);
   });
 });
 

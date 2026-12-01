@@ -15,6 +15,7 @@ import {
 import { HEALTH_NETWORK_ONLY_ROUTE } from './scripts/healthRoute.mjs';
 import { I18N_CODE_ROUTE, I18N_GLOB_IGNORES } from './scripts/i18nChunks.mjs';
 import { resolveAppBuild } from './scripts/appBuild.mjs';
+import { cueCacheName, readVoiceCuesPin } from './scripts/fetch-voice-cues.mjs';
 
 // The ground was written down in five places — index.html twice, two PWA
 // manifests and the Android launch theme — each with a "keep in sync" comment
@@ -108,11 +109,12 @@ export default defineConfig(({ command }) => ({
             // Voice cue clips (#785): fetched at build time into
             // public/audio/cues, never precached (every installed app would
             // download 15 MiB on each update), cached on first use. The index
-            // is cached with them, so a new bank needs a new cacheName.
+            // is cached with them, so the cache is named after the bank's tag
+            // in scripts/voice-cues.json: a new bank gets a new cache.
             urlPattern: /\/audio\/cues\/.*\.(mp3|json)$/,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'cues-v1',
+              cacheName: cueCacheName(readVoiceCuesPin().tag),
               expiration: { maxEntries: 800 },
               cacheableResponse: { statuses: [200] },
             },

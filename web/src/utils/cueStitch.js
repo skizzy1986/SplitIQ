@@ -180,6 +180,9 @@ function lineKindFor(intent, voice, hasLead) {
     if (voice === 'tech') return word;
     return hasLead ? word : `${word}_solo`;
   }
+  // Technical's `last` clip is `work_return`, said after a rest. The last
+  // split of a fixed piece (E9, event `last`) is mid-piece: tone alone.
+  if (voice === 'tech' && intent.event === 'last') return null;
   if (intent.line === 'miss' && voice === 'tech') {
     return intent.dir === 'over' ? 'over' : 'under';
   }

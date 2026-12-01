@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 let pm5State;
 const player = vi.hoisted(() => ({
   cancelAll: vi.fn(),
+  clearPending: vi.fn(),
   setMuted: vi.fn(),
 }));
 const playLifecycle = vi.hoisted(() => vi.fn(() => Promise.resolve('started')));
@@ -207,6 +208,70 @@ describe('ErgLiveView voice cues', () => {
     expect(playLifecycle).toHaveBeenCalledWith('finish', 'dry');
   });
 
+  it('says the start line once per connect, not after each rest or Just Row pause', async () => {
+    // usePM5 sets `connected` whenever rowingState is not 1: every interval
+    // rest and every pause goes rowing -> connected.
+    turnOn();
+    window.localStorage.setItem(CUES_ONBOARDED_KEY, '1');
+    const { rerender } = render(tree());
+    for (const status of [
+      'connecting',
+      'connected',
+      'rowing',
+      'connected',
+      'rowing',
+      'connected',
+    ]) {
+      pm5State = base({
+        status,
+        metrics: status === 'rowing' ? { ...SAMPLE, workoutState: 1 } : null,
+      });
+      rerender(tree());
+      await flush();
+    }
+    const starts = playLifecycle.mock.calls.filter(
+      ([e]) => e === 'session_start' || e === 'onboard'
+    );
+    expect(starts).toEqual([['session_start', 'dry']]);
+  });
+
+  it('lets the session-end line finish on DONE and on leaving, clearing only the queue', async () => {
+    turnOn();
+    window.localStorage.setItem(CUES_ONBOARDED_KEY, '1');
+    pm5State = base({ status: 'connected' });
+    const { rerender, unmount } = render(tree());
+    pm5State = base({ status: 'finished', summary: SUMMARY });
+    rerender(tree());
+    await flush();
+    // DONE: reset() sets idle while the session-end line may be speaking.
+    pm5State = base({ status: 'idle' });
+    rerender(tree());
+    await flush();
+    unmount();
+    await flush();
+    expect(player.cancelAll).not.toHaveBeenCalled();
+    expect(player.clearPending).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks the onboarding heard only once it has started playing', async () => {
+    turnOn();
+    playLifecycle.mockResolvedValueOnce('no-audio');
+    const { rerender, unmount } = render(tree());
+    pm5State = base({ status: 'connected' });
+    rerender(tree());
+    await flush();
+    expect(playLifecycle).toHaveBeenLastCalledWith('onboard', 'dry');
+    expect(window.localStorage.getItem(CUES_ONBOARDED_KEY)).toBeNull();
+    unmount();
+    pm5State = base();
+    const second = render(tree());
+    pm5State = base({ status: 'connected' });
+    second.rerender(tree());
+    await flush();
+    expect(playLifecycle).toHaveBeenLastCalledWith('onboard', 'dry');
+    expect(window.localStorage.getItem(CUES_ONBOARDED_KEY)).toBe('1');
+  });
+
   it('does not play a finish cue when no piece was connected', async () => {
     turnOn();
     const { rerender } = render(tree());
@@ -216,7 +281,7 @@ describe('ErgLiveView voice cues', () => {
     expect(playLifecycle).not.toHaveBeenCalledWith('finish', expect.anything());
   });
 
-  it('stops the cues when the PM5 drops and when the view closes', async () => {
+  it('stops the cues when the PM5 drops, and clears only the queue when the view closes', async () => {
     turnOn();
     pm5State = base({
       status: 'rowing',
@@ -231,6 +296,8 @@ describe('ErgLiveView voice cues', () => {
     player.cancelAll.mockClear();
     unmount();
     await flush();
-    expect(player.cancelAll).toHaveBeenCalled();
+    // Item 2 of the 1 Dec ruling on #786: a speaking line is let finish.
+    expect(player.cancelAll).not.toHaveBeenCalled();
+    expect(player.clearPending).toHaveBeenCalledTimes(1);
   });
 });

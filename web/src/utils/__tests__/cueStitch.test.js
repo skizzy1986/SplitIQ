@@ -216,6 +216,20 @@ describe('cueStitch resolveIntent', () => {
     ).toEqual([{ id: 'tech/rate_n-28', startMs: 0 }]);
   });
 
+  it('gives Technical the tone alone for the last split, keeping its after-rest line for the last interval', () => {
+    // E9 (event 'last') is mid-piece; `work_return` is said after a rest.
+    const split = resolveFor('tech', {
+      event: 'last',
+      line: 'last',
+      midPiece: true,
+      toneIfSilent: 'split_change',
+    });
+    expect(split.parts).toEqual([]);
+    expect(split.tone.id).toBe('tones/split_change');
+    const go = resolveFor('tech', { event: 'go', line: 'last' });
+    expect(go.parts.at(-1).id).toMatch(/^tech\/work_return-/);
+  });
+
   it('falls back to the tone when a cue is not allowed to speak', () => {
     const cue = resolveFor('dry', { line: 'hit', voiced: false, tone: 'hit' });
     expect(cue.parts).toEqual([]);

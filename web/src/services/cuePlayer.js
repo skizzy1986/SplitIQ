@@ -38,6 +38,7 @@ export function createCuePlayer({
   const listeners = new Set();
   let index = null;
   let indexLoading = null;
+  let indexReported = false;
   let gains = null;
   let slot = null;
   let pending = null;
@@ -65,7 +66,11 @@ export function createCuePlayer({
           if (!res.ok) throw new Error(`cue index HTTP ${res.status}`);
           index = await res.json();
         } catch (err) {
-          report(err, { source: 'cuePlayer', clip: 'cues.index.json' });
+          // Each later cue asks again; the failure is reported once.
+          if (!indexReported) {
+            indexReported = true;
+            report(err, { source: 'cuePlayer', clip: 'cues.index.json' });
+          }
         }
         indexLoading = null;
         return index;
@@ -260,10 +265,16 @@ export function createCuePlayer({
     toneSources.clear();
   }
 
+  // Drops what is waiting, but lets the speaking cue and tones finish.
+  function clearPending() {
+    pending = null;
+  }
+
   return {
     getIndex,
     play,
     cancelAll,
+    clearPending,
     warm(ids) {
       if (!getContext()) return;
       ids.reduce(

@@ -861,12 +861,18 @@ describe('ViewOptions', () => {
 describe('ViewOptions reads the movement config', () => {
   // A config unlike the squat's: one layer gone, one the squat does not offer,
   // and names of its own. The switches must follow it, not a list of theirs.
+  // It also names a layer it does not offer (muscles), so a switch list read
+  // from the names rather than layers.available shows up as a Muscles switch.
   const OTHER = {
     ...SQUAT_MOVEMENT,
     layers: { ...SQUAT_MOVEMENT.layers, available: ['skeleton', 'body'] },
     copy: {
       ...SQUAT_MOVEMENT.copy,
-      layerNames: { skeleton: 'Bones', body: 'Clothed figure' },
+      layerNames: {
+        skeleton: 'Bones',
+        body: 'Clothed figure',
+        muscles: 'Muscles',
+      },
     },
   };
 

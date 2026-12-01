@@ -137,7 +137,8 @@ Today the view-state hook (`useAnatomyViewState`) and, since 5b, the share link
 (`squatHash.js`, whose `LAYER_IDS` is `SQUAT_LAYERS.available`) read `layers`.
 Since 5d the page's switches (`tool/components/ViewOptions.jsx`) read
 `layers.available` too and keep no list of their own; `movement.test.js` holds the
-config and the share link equal and checks the switches read the config.
+config and the share link equal, and `controls.test.jsx` renders the switches from
+another movement's config to show they follow it.
 
 A link's hidden layers are turned off from their defaults. The scene's own
 `setLayers` defaults are unchanged; the page always passes every layer it shows.

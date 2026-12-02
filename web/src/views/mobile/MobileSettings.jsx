@@ -10,6 +10,12 @@ import {
 } from '../../live-erg/liveErgFlag.js';
 // Loaded on demand so the voice cue Labs block stays out of phone first load.
 const VoiceCuesLabs = lazy(() => import('./VoiceCuesLabs.jsx'));
+// The simulated PM5 switch (#909), in the sim's own lazy chunk.
+const SimLabsSwitch = lazy(() =>
+  import('../../live-erg/sim/SimPresetPicker.jsx').then((m) => ({
+    default: m.SimLabsSwitch,
+  }))
+);
 
 // Beta opt-in for the v10 live screen (#768). Off by default; it only swaps
 // the screen shown mid-piece, so connecting, the PM5 list, the summary and
@@ -75,6 +81,19 @@ function LiveErgLabs() {
       </label>
       <Suspense fallback={null}>
         <VoiceCuesLabs />
+        <SimLabsSwitch
+          title={
+            <Trans comment="Settings switch for a made-up PM5, for testing">
+              Simulated PM5 (debug)
+            </Trans>
+          }
+          body={
+            <Trans comment="Under the simulated PM5 switch">
+              Adds test rows to the planner, so the live screen and voice cues
+              can be checked without a PM5. Simulated pieces are never saved.
+            </Trans>
+          }
+        />
       </Suspense>
     </section>
   );

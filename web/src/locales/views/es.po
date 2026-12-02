@@ -206,6 +206,18 @@ msgstr "🍽 ALIMENTACIÓN:"
 msgid "🔴 High fatigue — recent load well above fitness"
 msgstr "🔴 Fatiga alta: la carga reciente supera de lejos tu estado físico"
 
+#: src/live-erg/LiveErgSession.jsx
+msgid "1 × 2,000 m, tap End partway"
+msgstr "1 × 2.000 m, toca End a mitad de la pieza"
+
+#: src/live-erg/LiveErgSession.jsx
+msgid "1 × 500 m, the PM5 ends it"
+msgstr "1 × 500 m, el PM5 la termina"
+
+#: src/live-erg/LiveErgSession.jsx
+msgid "3 × 1,000 m, 2:00 rest"
+msgstr "3 × 1.000 m, 2:00 de descanso"
+
 #. Chart title, all capitals
 #: src/views/mobile/MobileAnalytics.jsx
 msgid "30-DAY LOAD TREND"
@@ -269,6 +281,11 @@ msgstr "Agrega un nombre para la sesión (p. ej., Tren inferior 2)."
 #: src/components/LogSessionForm.jsx
 msgid "Add at least one exercise."
 msgstr "Agrega al menos un ejercicio."
+
+#. Under the simulated PM5 switch
+#: src/views/mobile/MobileSettings.jsx
+msgid "Adds test rows to the planner, so the live screen and voice cues can be checked without a PM5. Simulated pieces are never saved."
+msgstr "Añade remadas de prueba al planificador, para revisar la pantalla en vivo y las indicaciones de voz sin un PM5. Las piezas simuladas nunca se guardan."
 
 #. Session filter chip
 #: src/views/mobile/MobileSessionLog.jsx
@@ -726,6 +743,10 @@ msgctxt "log-form-date"
 msgid "DATE"
 msgstr "FECHA (MES/DÍA/AÑO)"
 
+#: src/live-erg/LiveErgSession.jsx
+msgid "Debug only. A made-up PM5 rows the plan, and nothing is saved."
+msgstr "Solo para depuración. Un PM5 simulado rema el plan y no se guarda nada."
+
 #. Followed by the names of the guideline sources
 #: src/views/RecoveryView.jsx
 msgid "Decision limits:"
@@ -1099,6 +1120,10 @@ msgstr "justo ahora"
 #: src/views/mobile/MobileToday.jsx
 msgid "Just row"
 msgstr "Solo remar"
+
+#: src/live-erg/LiveErgSession.jsx
+msgid "Just Row, 15 s pause"
+msgstr "Just Row, pausa de 15 s"
 
 #. Settings section heading for features still being tested
 #: src/views/mobile/MobileSettings.jsx
@@ -2064,6 +2089,24 @@ msgstr "Inicia sesión de nuevo e inténtalo otra vez."
 msgid "Sign out"
 msgstr "Cerrar sesión"
 
+#: src/live-erg/LiveErgSession.jsx
+msgid "Simulate (no PM5)"
+msgstr "Simular (sin PM5)"
+
+#: src/live-erg/LiveErgSession.jsx
+msgid "Simulated"
+msgstr "Simulada"
+
+#. Summary of a made-up PM5 piece (debug); it has no Save button
+#: src/views/ErgLiveView.jsx
+msgid "SIMULATED · not saved"
+msgstr "SIMULADA · no se guarda"
+
+#. Settings switch for a made-up PM5, for testing
+#: src/views/mobile/MobileSettings.jsx
+msgid "Simulated PM5 (debug)"
+msgstr "PM5 simulado (depuración)"
+
 #. Injury onset date
 #: src/views/RecoveryView.jsx
 msgid "since {date}"
@@ -2092,6 +2135,10 @@ msgstr "SUEÑO — 14 DÍAS"
 #: src/views/RecoveryView.jsx
 msgid "SLEEP SCORE"
 msgstr "PUNTAJE DE SUEÑO"
+
+#: src/live-erg/LiveErgSession.jsx
+msgid "Smoke run, 250 m at 4× speed"
+msgstr "Prueba rápida, 250 m a velocidad 4×"
 
 #: src/utils/stravaStatus.js
 msgid "Some activities could not be saved to the database. Run the sync again."

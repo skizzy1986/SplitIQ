@@ -65,6 +65,12 @@ async function subscribeOptional(
   }
 }
 
+// The simulated PM5's timer runs until its link closes; a real PM5's link is
+// left exactly as before.
+function stopSim(device) {
+  if (device?.id === 'simulated') disconnectPM5(device);
+}
+
 export function usePM5() {
   const [status, setStatus] = useState('idle');
   // idle | choosing | connecting | connected | rowing | finished | error
@@ -79,6 +85,8 @@ export function usePM5() {
   const [scanPhase, setScanPhase] = useState('searching');
   const [connectingId, setConnectingId] = useState(null);
   const [locationOff, setLocationOff] = useState(false);
+  // True while the piece comes from the simulated PM5 (#909).
+  const [simulated, setSimulated] = useState(false);
 
   const deviceRef = useRef(null);
   // Notification callbacks are created once per connect, so everything they
@@ -281,6 +289,7 @@ export function usePM5() {
       attemptRef.current += 1;
       stopScanning();
       connectAbortRef.current?.abort();
+      stopSim(deviceRef.current);
     },
     [stopScanning]
   );
@@ -401,45 +410,54 @@ export function usePM5() {
   );
 
   // On Android, Connect opens the list of PM5s in range; in the browser it
-  // opens the browser's own chooser, as before.
-  const connect = useCallback(async () => {
-    setError(null);
-    setErrorCode(null);
-    setSummary(null);
-    pieceRef.current = freshPiece();
-    if (Capacitor.isNativePlatform()) {
-      rowsRef.current = [];
-      setMonitors([]);
-      setConnectingId(null);
-      autoSkipRef.current = null;
-      return beginScan();
-    }
-    setStatus('connecting');
-    attemptRef.current += 1;
-    const attempt = attemptRef.current;
-
-    let device = null;
-    try {
-      const connected = await connectToPM5();
-      device = connected.device;
-      await startPiece(connected, attempt);
-      if (device?.id) writeLastPm5Id(device.id);
-
-      // 0031 packets can land during the awaits above; don't clobber them.
-      setStatus((prev) => (prev === 'connecting' ? 'connected' : prev));
-    } catch (err) {
-      // Only failures after the link is up are reported: before that the
-      // rejection is usually the user dismissing the device chooser.
-      if (device) {
-        captureError(err, { source: 'pm5Bluetooth' });
-        disconnectPM5(device);
-        deviceRef.current = null;
+  // opens the browser's own chooser, as before. connect({ simulated: preset })
+  // skips both and runs the same piece on the lazy simulated PM5 (#909).
+  const connect = useCallback(
+    async (options) => {
+      const sim = options?.simulated;
+      stopSim(deviceRef.current);
+      setError(null);
+      setErrorCode(null);
+      setSummary(null);
+      pieceRef.current = freshPiece();
+      setSimulated(!!sim);
+      if (!sim && Capacitor.isNativePlatform()) {
+        rowsRef.current = [];
+        setMonitors([]);
+        setConnectingId(null);
+        autoSkipRef.current = null;
+        return beginScan();
       }
-      setError(err.message);
-      setErrorCode(typeof err.code === 'string' ? err.code : null);
-      setStatus('error');
-    }
-  }, [beginScan, startPiece]);
+      setStatus('connecting');
+      attemptRef.current += 1;
+      const attempt = attemptRef.current;
+
+      let device = null;
+      try {
+        const connected = sim
+          ? (await import('../live-erg/sim/simPM5.js')).connectSimulatedPM5(sim)
+          : await connectToPM5();
+        device = connected.device;
+        await startPiece(connected, attempt);
+        if (!sim && device?.id) writeLastPm5Id(device.id);
+
+        // 0031 packets can land during the awaits above; don't clobber them.
+        setStatus((prev) => (prev === 'connecting' ? 'connected' : prev));
+      } catch (err) {
+        // Only failures after the link is up are reported: before that the
+        // rejection is usually the user dismissing the device chooser.
+        if (device) {
+          captureError(err, { source: sim ? 'pm5Sim' : 'pm5Bluetooth' });
+          disconnectPM5(device);
+          deviceRef.current = null;
+        }
+        setError(err.message);
+        setErrorCode(typeof err.code === 'string' ? err.code : null);
+        setStatus('error');
+      }
+    },
+    [beginScan, startPiece]
+  );
 
   // The user tapped a row. Only that id is ever connected, and further taps
   // are ignored until this attempt ends.
@@ -563,6 +581,7 @@ export function usePM5() {
     disconnect,
     reset,
     finish,
+    simulated,
     monitors,
     scanPhase,
     connectingId,

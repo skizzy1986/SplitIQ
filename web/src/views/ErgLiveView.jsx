@@ -352,12 +352,39 @@ function RowingScreen({ metrics, status, todaySession, onEnd }) {
 }
 
 // ── SCREEN C: Session Summary + Save ─────────────────────────────
-function SummaryScreen({ summary, onSave, onDiscard, onDone, saveState }) {
+function SummaryScreen({
+  summary,
+  onSave,
+  onDiscard,
+  onDone,
+  saveState,
+  simulated,
+}) {
   const { t, i18n } = useLingui();
   const [srpe, setSrpe] = useState(5);
   const [notes, setNotes] = useState('');
   const saving = saveState === 'saving';
   const settled = saveState === 'saved' || saveState === 'queued';
+  // A simulated piece (#909) has nothing to save, so DONE stands in for SAVE.
+  const doneButton = (
+    <button
+      onClick={onDone}
+      style={{
+        padding: '14px',
+        fontSize: 13,
+        fontWeight: 700,
+        letterSpacing: 1,
+        background: THEME.positive,
+        color: THEME.surface,
+        border: 'none',
+        borderRadius: 8,
+        cursor: 'pointer',
+        fontFamily: 'inherit',
+      }}
+    >
+      <Trans comment="Button that closes the summary, all capitals">DONE</Trans>
+    </button>
+  );
 
   return (
     <div
@@ -374,6 +401,13 @@ function SummaryScreen({ summary, onSave, onDiscard, onDone, saveState }) {
           SESSION COMPLETE
         </Trans>
       </div>
+      {simulated && (
+        <div data-testid="sim-summary" style={{ color: THEME.caution }}>
+          <Trans comment="Summary of a made-up PM5 piece (debug); it has no Save button">
+            SIMULATED · not saved
+          </Trans>
+        </div>
+      )}
 
       {/* Totals */}
       <div
@@ -589,50 +623,36 @@ function SummaryScreen({ summary, onSave, onDiscard, onDone, saveState }) {
 
       {/* Actions */}
       {settled ? (
-        <button
-          onClick={onDone}
-          style={{
-            padding: '14px',
-            fontSize: 13,
-            fontWeight: 700,
-            letterSpacing: 1,
-            background: THEME.positive,
-            color: THEME.surface,
-            border: 'none',
-            borderRadius: 8,
-            cursor: 'pointer',
-            fontFamily: 'inherit',
-          }}
-        >
-          <Trans comment="Button that closes the summary, all capitals">
-            DONE
-          </Trans>
-        </button>
+        doneButton
       ) : (
         <div style={{ display: 'flex', gap: 12 }}>
-          <button
-            onClick={() => onSave({ srpe, notes })}
-            disabled={saving}
-            style={{
-              flex: 1,
-              padding: '14px',
-              fontSize: 13,
-              fontWeight: 700,
-              letterSpacing: 1,
-              background: saving ? THEME.border : THEME.positive,
-              color: THEME.surface,
-              border: 'none',
-              borderRadius: 8,
-              cursor: saving ? 'default' : 'pointer',
-              fontFamily: 'inherit',
-            }}
-          >
-            {saving ? (
-              <Trans>SAVING…</Trans>
-            ) : (
-              <Trans comment="Button, all capitals">SAVE SESSION</Trans>
-            )}
-          </button>
+          {simulated ? (
+            doneButton
+          ) : (
+            <button
+              onClick={() => onSave({ srpe, notes })}
+              disabled={saving}
+              style={{
+                flex: 1,
+                padding: '14px',
+                fontSize: 13,
+                fontWeight: 700,
+                letterSpacing: 1,
+                background: saving ? THEME.border : THEME.positive,
+                color: THEME.surface,
+                border: 'none',
+                borderRadius: 8,
+                cursor: saving ? 'default' : 'pointer',
+                fontFamily: 'inherit',
+              }}
+            >
+              {saving ? (
+                <Trans>SAVING…</Trans>
+              ) : (
+                <Trans comment="Button, all capitals">SAVE SESSION</Trans>
+              )}
+            </button>
+          )}
           <button
             onClick={onDiscard}
             style={{
@@ -690,6 +710,7 @@ export default function ErgLiveView({
     connect: connectPM5,
     reset,
     finish,
+    simulated,
     disconnect,
     monitors,
     scanPhase,
@@ -706,9 +727,9 @@ export default function ErgLiveView({
   // Voice cues (#785): the finish and session cues read `status` here, and the
   // tap that connects is where the audio context may start.
   const cues = useCueLifecycle(status, saveState);
-  const connect = () => {
+  const connect = (options) => {
     cues.unlock();
-    return connectPM5();
+    return connectPM5(options);
   };
   const [liveErgV10] = useState(() => readLiveErgFlag());
   // With the v10 screen on, the planner is the pre-session screen: you
@@ -730,7 +751,8 @@ export default function ErgLiveView({
     null;
 
   async function saveSession({ srpe, notes }) {
-    if (!isCurrentProducer()) return;
+    // A simulated piece (#909) never reaches Supabase or the offline queue.
+    if (simulated || !isCurrentProducer()) return;
     setSaveState('saving');
 
     const now = new Date();
@@ -832,6 +854,10 @@ export default function ErgLiveView({
       <Suspense fallback={null}>
         <LiveErgPlanner
           onStart={() => setSessionStarted(true)}
+          onSimulate={(preset) => {
+            setSessionStarted(true);
+            connect({ simulated: preset });
+          }}
           native={Capacitor.isNativePlatform()}
           pm5={{
             status,
@@ -896,6 +922,7 @@ export default function ErgLiveView({
         }}
         onDone={done}
         saveState={saveState}
+        simulated={simulated}
       />
     );
   } else {
@@ -914,6 +941,7 @@ export default function ErgLiveView({
           status={status}
           todaySession={todaySession}
           onEnd={finish}
+          simulated={simulated}
         />
       </Suspense>
     ) : (

@@ -130,8 +130,8 @@ describe('claude.yml trigger gate (#912)', () => {
   });
 
   it('leaves the action on its defaults: no assignee trigger, no bots', () => {
-    // #912 relies on those defaults as part of the gate; changing either is a
-    // decision (#915), so it must show up here.
+    // #912 relies on those defaults as part of the gate, and assignment is not
+    // a trigger (#915); changing either is a decision, so it must show up here.
     const withBlock = actionWith();
     // The key input proves the extraction found the block. Its name is
     // concatenated so check:no-llm, which greps web/ for it, stays quiet.
@@ -145,7 +145,7 @@ describe('claude.yml trigger gate (#912)', () => {
       issue_comment: ['created'],
       pull_request_review_comment: ['created'],
       pull_request_review: ['submitted'],
-      issues: ['opened', 'assigned'],
+      issues: ['opened'],
     });
   });
 });

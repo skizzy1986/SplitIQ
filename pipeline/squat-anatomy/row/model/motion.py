@@ -12,7 +12,10 @@ row/model/orient.py, then signs chosen so that the runtime's raw lerps are safe:
 sample to the next, and round the closing pair.
 
 The self-checks refuse a bake the runtime could not draw, or in which a path or the muscle on it jumps: with the
-ten curves held nothing in the stroke should move more than 15 mm against its neighbouring steps.
+ten curves held, no path and no muscle on it should leave its neighbouring steps by more than 15 mm beyond what its
+own knots do (spec-759 errata row 34). The knots, fixed in their bones, carry the pose's own pace; on stroke v2 the
+knee stops within a sample at legsFlat, so the knots alone depart up to 79 mm there, while a path that switches
+departs beyond them.
 """
 from dataclasses import dataclass
 
@@ -145,6 +148,17 @@ def departures(model, sh, P, V, G):
     return points, vertices
 
 
+def knot_departures(model, G):
+    """Step departure (mm) around the cycle, (54, 48): of every curve's knots alone, each fixed in its bone with no
+    wrap, in the curve's carrier bone. It is what the pose's own pace gives a curve; the self-checks judge a curve's
+    points and vertices beyond it (spec-759 errata row 34)."""
+    out = np.zeros((len(model.curves), len(G)))
+    for ci, c in enumerate(model.curves):
+        K = np.array([[G[k][b][:3, :3] @ X + G[k][b][:3, 3] for b, X in c.knots] for k in range(len(G))])
+        out[ci] = pathmodel.departure(local(K, G, carrier(model, ci)), cyclic=True)
+    return out
+
+
 def twist(Q):
     """The turn about the tangent between adjacent curve points (deg), Q (..., n, 4) -> (..., n - 1)."""
     r = Rot.from_quat(Q[..., :-1, :].reshape(-1, 4)).inv() * Rot.from_quat(Q[..., 1:, :].reshape(-1, 4))
@@ -181,8 +195,9 @@ def muscle_lengths(sh, P):
     return np.array(ids), np.array(out)
 
 
-def self_checks(P, Q, frames, points, vertices):
-    """What a bake must satisfy before it is written: a list of failures, empty when it passes."""
+def self_checks(P, Q, frames, points, vertices, knots):
+    """What a bake must satisfy before it is written: a list of failures, empty when it passes. ``points``,
+    ``vertices`` and ``knots`` are the step departures of departures() and knot_departures()."""
     bad = []
     reach = max(float(np.abs(p - CENTRE).max()) for p in P)
     if reach >= RANGE_M:
@@ -201,8 +216,9 @@ def self_checks(P, Q, frames, points, vertices):
     if not closes:
         bad.append('sample 48 is not sample 0')
     for what, J in (('points', points), ('skinned vertices', vertices)):
-        if J.max() > JUMP_MM:
-            ci, k = np.unravel_index(np.argmax(J), J.shape)
-            bad.append('curve %d: its %s jump %.1f mm between samples %d and %d (limit %g)' % (
-                ci, what, J.max(), k, k + 1, JUMP_MM))
+        E = J - knots           # beyond the pose's own pace (errata row 34): only a switch departs further
+        if E.max() > JUMP_MM:
+            ci, k = np.unravel_index(np.argmax(E), E.shape)
+            bad.append('curve %d: its %s jump %.1f mm beyond its knots between samples %d and %d (limit %g)' % (
+                ci, what, E.max(), k, k + 1, JUMP_MM))
     return bad

@@ -1,12 +1,16 @@
 """row/model/motion.py and stage motion (spec-759 §2.10): from the committed cache, the self-checks, the legs at
-all 49 samples against D11 (22.0 mm, 3.77 %), no step departure over 15 mm, the ten held curves read from the
-model, the twist table, the closing sample; and the self-checks refusing constructed faults."""
+all 49 samples against D11 (22.0 mm, 3.77 %), no step departure over 15 mm beyond the curve's own knots (errata
+row 34), the ten held curves read from the model, the twist table, the closing sample; and the self-checks refusing
+constructed faults."""
+import re
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
 from row import paths as rowpaths
 from row import thresholds as th
-from row.model import motion, pathmodel
+from row.model import motion, pathmodel, stroke
 
 
 @pytest.fixture(scope='module')
@@ -29,7 +33,8 @@ def _curves(z, cv):
 def test_the_cached_bake_passes_its_self_checks(motion_cache, shipped):
     z = motion_cache
     P, Q = _curves(z, shipped.cv)
-    assert motion.self_checks(P, Q, z['frames'], z['departure_points'], z['departure_vertices']) == []
+    assert motion.self_checks(P, Q, z['frames'], z['departure_points'], z['departure_vertices'],
+                              z['departure_knots']) == []
     assert z['frames'].shape == (49, len(motion.FRAMES), 7) and z['sig'].shape == (54, 49)
 
 
@@ -46,9 +51,48 @@ def test_the_held_curves_are_the_models_ten(motion_cache, model):
     assert tuple(motion_cache['hold_keep']) == keep == (0, 31, 32, 34, 35, 37)
 
 
-def test_no_curve_or_its_vertices_jumps_more_than_15_mm(motion_cache):
-    assert motion_cache['departure_points'].shape == motion_cache['departure_vertices'].shape == (54, 48)
-    assert motion_cache['departure_points'].max() <= th.JUMP_MM and motion_cache['departure_vertices'].max() <= th.JUMP_MM
+def test_no_curve_or_its_vertices_jumps_more_than_15_mm_beyond_its_knots(motion_cache, stroke_cache, model):
+    z = motion_cache
+    assert z['departure_points'].shape == z['departure_vertices'].shape == z['departure_knots'].shape == (54, 48)
+    assert (z['departure_points'] - z['departure_knots']).max() <= th.JUMP_MM
+    assert (z['departure_vertices'] - z['departure_knots']).max() <= th.JUMP_MM
+    G = [pathmodel.frames_for(model, {n: stroke_cache['frames'][k, j] for j, n in enumerate(stroke.FRAMES)})
+         for k in range(stroke.NS - 1)]
+    assert np.allclose(motion.knot_departures(model, G), z['departure_knots'], rtol=0, atol=1e-6)
+
+
+def _about_z(deg):
+    T = np.eye(4)
+    a = np.radians(deg)
+    T[:2, :2] = [[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]
+    return T
+
+
+def test_a_fast_pose_alone_passes_and_a_path_switch_still_fails():
+    """Errata row 34. The far knot rides a bone that turns 25 degrees a step for three steps and stops dead, then
+    comes back slowly round the cycle: the knots alone depart about 100 mm at the stop, and a path that follows them
+    passes. The same path held 30 mm off them for ten samples, as a path that switches is, still fails."""
+    deg = [25.0 * k if k <= 3 else 75.0 * (48 - k) / 44 for k in range(48)]
+    G = [{'thigh': np.eye(4), 'shank': _about_z(a)} for a in deg]
+    knotted = (('thigh', np.zeros(3)), ('shank', np.array([0.5, 0.0, 0.0])))
+    model = SimpleNamespace(curves=[SimpleNamespace(knots=knotted, cylinders=())])
+    knots = motion.knot_departures(model, G)
+    path = np.array([[g['thigh'][:3, 3], g['shank'][:3, :3] @ [0.5, 0.0, 0.0] + g['shank'][:3, 3]] for g in G])
+    Q = [np.tile([0.0, 0.0, 0.0, 1.0], (49, 2, 1))]
+    frames = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (49, 21, 1))
+    none = np.zeros((1, 48))
+
+    def judged(p):
+        points = pathmodel.departure(motion.local(p, G, motion.carrier(model, 0)), cyclic=True)[None]
+        return points, motion.self_checks([np.concatenate([p, p[:1]])], Q, frames, points, none, knots)
+
+    points, bad = judged(path)
+    assert knots.max() > 6 * th.JUMP_MM and np.allclose(points, knots) and bad == []
+    switched = path.copy()
+    switched[20:30, 1] += [0.0, 0.03, 0.0]
+    points, bad = judged(switched)
+    assert len(bad) == 1 and re.fullmatch(r'curve 0: its points jump (29|30)\.\d mm beyond its knots between samples '
+                                          r'(19 and 20|29 and 30) \(limit 15\)', bad[0])
 
 
 def test_the_twist_table_and_the_closing_lengths(motion_cache):
@@ -61,12 +105,12 @@ def test_the_self_checks_refuse_what_the_runtime_cannot_draw():
     Q = [np.tile([0.0, 0.0, 0.0, 1.0], (49, 3, 1))]
     frames = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (49, 21, 1))
     J = np.zeros((1, 48))
-    assert motion.self_checks(P, Q, frames, J, J) == []
+    assert motion.self_checks(P, Q, frames, J, J, J) == []
     far = [P[0] + [0.0, 0.0, 2.0]]
-    assert 'from (0, 0.8, 0)' in motion.self_checks(far, Q, frames, J, J)[0]
+    assert 'from (0, 0.8, 0)' in motion.self_checks(far, Q, frames, J, J, J)[0]
     flipped = [Q[0].copy()]
     flipped[0][5, 1] *= -1
-    assert 'have a dot' in motion.self_checks(P, flipped, frames, J, J)[0]
+    assert 'have a dot' in motion.self_checks(P, flipped, frames, J, J, J)[0]
     jump = J.copy()
     jump[0, 7] = 15.5
-    assert 'jump 15.5 mm' in motion.self_checks(P, Q, frames, jump, J)[0]
+    assert 'jump 15.5 mm' in motion.self_checks(P, Q, frames, jump, J, J)[0]

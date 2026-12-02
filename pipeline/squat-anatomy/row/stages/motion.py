@@ -42,7 +42,8 @@ class Result:
     legs_recast: np.ndarray         # (49,) points trimesh's contains() re-cast in each sample's judgement
     departure_points: np.ndarray    # (54, 48) step departure of each curve's points (mm)
     departure_vertices: np.ndarray  # (54, 48) and of the vertices bound first to it
-    twist: np.ndarray               # (54, 4) largest twist between adjacent points: stroke, squat, sample, excess
+    departure_knots: np.ndarray     # (54, 48) and of its knots alone; the rule judges the two above beyond it
+    twist: np.ndarray              # (54, 4) largest twist between adjacent points: stroke, squat, sample, excess
     turn: np.ndarray                # (54,) the largest least turn onto a tangent (deg)
     read_pairs: np.ndarray          # the joint pairs whose squat frames are read, 'bone A-bone B'
     read_deg: np.ndarray            # per pair, the farthest a stroke pose sits from the squat sample it reads (deg)
@@ -93,7 +94,8 @@ def compute(sh, ctx, model, zs, za, log=print):
             len(rows[-1]['volume_out']), rows[-1]['recast']))
     rows.append(rows[0])
     points, vertices = motion.departures(model, sh, P, np.array(V), G)
-    failures = motion.self_checks(P, Q, frames, points, vertices)
+    knots = motion.knot_departures(model, G)
+    failures = motion.self_checks(P, Q, frames, points, vertices, knots)
     depth = np.array([r['max_depth_mm'] for r in rows])
     deep = np.array([r['deep_pct'] for r in rows])
     for k, r in enumerate(rows[:-1]):
@@ -109,12 +111,16 @@ def compute(sh, ctx, model, zs, za, log=print):
     order = sorted(pairs, key=lambda p: -pairs[p][0])
     ids, mlen = motion.muscle_lengths(sh, P)
     names = [m['name'] for m in sh.meta['muscles']]
-    wp, wv = (np.unravel_index(np.argmax(J), J.shape) for J in (points, vertices))
+    wp, wv, ep, ev = (np.unravel_index(np.argmax(J), J.shape) for J in (points, vertices, points - knots,
+                                                                         vertices - knots))
     report = dict(
         pathModelSha256=verdict['model']['sha256'], hold=dict(front=list(front), keep=list(keep)),
         departure=dict(limit_mm=JUMP_MM,
                        points=dict(mm=float(points.max()), curve=int(wp[0]), sample=int(wp[1])),
-                       vertices=dict(mm=float(vertices.max()), curve=int(wv[0]), sample=int(wv[1]))),
+                       vertices=dict(mm=float(vertices.max()), curve=int(wv[0]), sample=int(wv[1])),
+                       beyond_knots=dict(
+                           points=dict(mm=float((points - knots).max()), curve=int(ep[0]), sample=int(ep[1])),
+                           vertices=dict(mm=float((vertices - knots).max()), curve=int(ev[0]), sample=int(ev[1])))),
         twist=[dict(curve=ci, stroke_deg=float(a), squat_deg=float(b), sample=int(s), excess_deg=float(e))
                for ci, (a, b, s, e) in enumerate(tw)],
         twist_over=[int(ci) for ci in np.argsort(-tw[:, 3]) if tw[ci, 3] > motion.TWIST_OVER_DEG],
@@ -130,7 +136,10 @@ def compute(sh, ctx, model, zs, za, log=print):
                            for k, r in enumerate(rows)]),
         failures=failures)
     log('largest step departure: points %.1f mm (curve %d, samples %d and %d), vertices %.1f mm (curve %d, samples %d '
-        'and %d); limit %g' % (points.max(), wp[0], wp[1], wp[1] + 1, vertices.max(), wv[0], wv[1], wv[1] + 1, JUMP_MM))
+        'and %d)' % (points.max(), wp[0], wp[1], wp[1] + 1, vertices.max(), wv[0], wv[1], wv[1] + 1))
+    log('beyond the knots, as the rule judges it: points %.1f mm (curve %d, samples %d and %d), vertices %.1f mm '
+        '(curve %d, samples %d and %d); limit %g' % ((points - knots).max(), ep[0], ep[1], ep[1] + 1,
+                                                     (vertices - knots).max(), ev[0], ev[1], ev[1] + 1, JUMP_MM))
     log('legs over the stroke: deepest %.2f mm at sample %d (limit %g); largest share over 5 mm %.2f %% at sample %d '
         '(limit %g)' % (depth.max(), int(np.argmax(depth)), LEGS_MAX_DEPTH_MM, deep.max(), int(np.argmax(deep)),
                         LEGS_DEEP_PCT))
@@ -143,7 +152,7 @@ def compute(sh, ctx, model, zs, za, log=print):
         legs_muscle=np.array([names.index(r['muscle']) for r in rows]), legs_bone=np.array([r['bone'] for r in rows]),
         legs_volume_out=np.array([len(r['volume_out']) for r in rows]),
         legs_recast=np.array([r['recast'] for r in rows]), departure_points=points,
-        departure_vertices=vertices, twist=tw, turn=turn, read_pairs=np.array([f'{A}-{B}' for A, B in order]),
+        departure_vertices=vertices, departure_knots=knots, twist=tw, turn=turn, read_pairs=np.array([f'{A}-{B}' for A, B in order]),
         read_deg=np.array([pairs[p][0] for p in order]))
     return res, report, failures
 

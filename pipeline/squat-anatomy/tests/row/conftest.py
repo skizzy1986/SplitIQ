@@ -82,11 +82,11 @@ def motion_cache(paths):
 
 @pytest.fixture(scope='session')
 def stroke_setup(shipped, ctx, stroke_cache):
-    """The joint model on the erg, rebuilt from the erg values the committed stroke was solved on: it needs the
-    shipped squat and the fixed inputs, not the rowing data."""
+    """The joint model on the erg, rebuilt from the erg values and the girdle schedule the committed stroke was
+    solved on: it needs the shipped squat and the fixed inputs, not the rowing data."""
     from row.model import erg, stroke
     value = dict(zip(erg.ERG, stroke_cache['erg']))
-    return stroke.setup(shipped, ctx, erg.erg(value['ankle_y'], value['handle_y']))
+    return stroke.setup(shipped, ctx, erg.erg(value['ankle_y'], value['handle_y']), stroke_cache['girdle'])
 
 
 _GATE_REPORTS = []      # the gate's report on the committed model, once a test of this session has asked for it

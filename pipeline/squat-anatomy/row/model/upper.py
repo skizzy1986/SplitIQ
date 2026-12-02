@@ -105,6 +105,8 @@ ATTACH = {
     'Flexor carpi ulnaris (humeral head)': ('humerus_r', 'hand_r'),
     'Flexor pollicis longus': ('radius_r', 'hand_r'),
     'Pronator quadratus': ('ulna_r', 'radius_r'),
+    # missing a rule with the squat's weights only on stroke v2's poses (spec-759-stroke-v2), worst at the catch
+    'Rectus abdominis': ('pelvis_rest', 'thorax'),
 }
 ANCHOR_W = 0.99                              # §2.9: a muscle's end is its vertices weighted at least this to a group
 

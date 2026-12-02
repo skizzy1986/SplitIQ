@@ -28,8 +28,8 @@ from row.spike import render
 from row.upper_misses import MISSES
 
 SAMPLES = {0: 'catch: all ten held curves at their deepest',
-           5: "knee about 108 degrees: every held curve past where the squat's flips or lets go",
-           10: 'mid-drive', 14: 'legs flat', 19: 'finish', 34: 'mid-recovery'}
+           4: "knee about 108 degrees: every held curve past where the squat's flips or lets go",
+           8: 'legs flat', 10: 'mid-drive', 19: 'finish', 34: 'mid-recovery'}
 SQUAT_SAMPLE = 40                       # the squat's deepest: the reference
 MISSES_SHOWN = 3                        # the worst pinned upper-body misses drawn, under each rule
 UNIT = {'depth': 'mm inside bone', 'volume': 'points between volume and length change'}
@@ -193,7 +193,7 @@ def run(sh, ctx, zs, zm, zu, out, samples=None, views=None, squat=True, log=prin
     out.mkdir(parents=True, exist_ok=True)
     value = dict(zip(erg.ERG, zs['erg']))
     table = erg.erg(value['ankle_y'], value['handle_y'])
-    setup = stroke.setup(sh, ctx, table)
+    setup = stroke.setup(sh, ctx, table, zs['girdle'])
     views = tuple(VIEWS) if views is None else tuple(views)
     reasons = why(zm)
     samples = tuple(reasons) if samples is None else tuple(samples)

@@ -157,7 +157,7 @@ def test_stage_stroke_rewrites_its_cache(paths, need_rowing, tmp_path):
         warnings.warn(f'stroke/stroke.npz: not bit-exact on this machine (max|diff| {d:.3e}, max rel {r:.3e}); '
                       'matched within tolerance')
     assert _stamps(caches) == before, 'stage stroke wrote into pipeline/row'
-    assert any(ln.startswith('events, in the order they fall: catch 0.0000, trunkOpen 0.26') for ln in lines)
+    assert any(ln.startswith('events, in the order they fall: catch 0.0000, legsFlat 0.16') for ln in lines)
     assert any(ln.startswith('drive = 1.50647 -0.019648 * spm') for ln in lines)
 
 

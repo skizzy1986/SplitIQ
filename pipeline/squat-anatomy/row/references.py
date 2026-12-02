@@ -3,7 +3,7 @@ much of it was read, and what this project quotes from it. row/targets.py and th
 name these keys, and a number without a key that resolves here is refused by their tests.
 
 Every quote is a passage of the research record on #753 (the Gate 1 packet and its two research comments, fetched
-2026-11-24), copied character for character. Where the record itself quotes a source the quotation marks are kept:
+2026-11-24) or of the stroke v2 amendment's reads (spec-759-stroke-v2.md §3), copied character for character. Where the record itself quotes a source the quotation marks are kept:
 those words are the source's. Figures outside quotation marks are the record's own reading of the source. ``read``
 is the record's label for how much of the source was read.
 
@@ -446,6 +446,111 @@ REFS = {
             ('Pronator quadratus', 'It arises from the pronator ridge on the lower part of the volar surface of the body '
                                    'of the ulna … to be inserted into the lower fourth of the lateral border and the volar '
                                    'surface of the body of the radius.'),
+            ('Rectus abdominis', 'It is much broader, but thinner, above than below, and arises by two tendons; the '
+                                 'lateral or larger is attached to the crest of the pubis … The muscle is inserted by '
+                                 'three portions of unequal size into the cartilages of the fifth, sixth, and seventh '
+                                 'ribs.'),
+        )),
+    'sheehan2010': dict(
+        citation='Sheehan (2010), J Foot Ankle Res 3: 13 (CC BY 2.0), n = 25',
+        locator='PMC2912255 (Europe PMC), read in full for the stroke v2 amendment (spec-759-stroke-v2.md §3)',
+        read='FULL TEXT',
+        quotes=(
+            ('Table 1, talocrural, "Current"', 'Cor 84.5° (SD 12.9°), Sag 22.0° (SD 41.7°), Ax 105.8° (SD 12.2°), Rot '
+                                              '31.7° (SD 11.3°), Trans −0.5 mm'),
+            ('its tibial z axis', '"The temporary tibial z-axis (~ tz ) was defined as the unit vector connecting the most '
+                                  'lateral and medial tibial points on the axial image. These points were identified by '
+                                  'finding the point at the greatest concavity on medial malleolus and on the edge of the '
+                                  'tibia just anterior to the fibula, respectively."'),
+            ('Ax', 'Its text gives no zero or sign for Ax'),
+        )),
+    'fassbind2011': dict(
+        citation='Fassbind et al. (2011), J Biomech Eng 133(10): 104502, a US Government work',
+        locator='PMC3705894, read through a fetch tool for the stroke v2 amendment (spec-759-stroke-v2.md §3): the '
+                'quotes as the tool returned them',
+        read='FULL PAGE',
+        quotes=(
+            ('Table 3, "External rotation in transverse plane, relative to coronal plane (deg)"',
+             '"Sheehan (2010): 15.8 ± 12.2"; "Current study (FHA 1→8): 16.1 ± 6.2"'),
+            ('its planes', '"These planes are coincident with the MRI scanner coordinate system and not specific to a '
+                           'subject\'s anatomy."'),
+        )),
+    'almquist2011': dict(
+        citation='Almquist et al. (2011), BMC Musculoskelet Disord 12: 291 (CC BY 2.0)',
+        locator='BMC Musculoskeletal Disorders 12: 291, read in full for the stroke v2 amendment '
+                '(spec-759-stroke-v2.md §3)',
+        read='FULL TEXT',
+        quotes=(
+            ('Table 1, total rotation', '"30°/3 Nm 28 ± 8 29 ± 7" and "30°/End-feel 78 ± 11"'),
+            ('the zero', '"The neutral position of "zero degree" rotation was defined as each individual subject\'s '
+                         'resting position of the knee at each flexion angle."'),
+        )),
+    'chen2014': dict(
+        citation='Chen et al. (2014), J Orthop Surg Res 9: 65 (CC BY 4.0)',
+        locator='Journal of Orthopaedic Surgery and Research 9: 65, read in full for the stroke v2 amendment '
+                '(spec-759-stroke-v2.md §3)',
+        read='FULL TEXT',
+        quotes=(
+            ('the study', '"Thirty volunteers with healthy knees", kinematic MRI'),
+            ('Table 4, internal rotation over 0–8°', '3.14° ± 0.85° (0–40°: 11.40 ± 3.0)'),
+            ('Table 5, external rotation over 40–0°', '11.55 ± 3.2'),
+        )),
+    'menadue2006': dict(
+        citation='Menadue et al. (2006), BMC Musculoskelet Disord 7: 60 (CC BY)',
+        locator='PMC1550229, read in full for the stroke v2 amendment (spec-759-stroke-v2.md §3)',
+        read='FULL TEXT',
+        quotes=(
+            ('the study', '"Active inversion and eversion range of motion was therefore measured in both ankles of 30 '
+                          'subjects (N = 60 ankles)."'),
+            ('day 1, all observers', 'sitting, eversion 11.1 ± 7.4° and inversion 31.5 ± 8.8°; prone, 8.3 ± 3.6° and '
+                                     '15.0 ± 6.1°'),
+        )),
+    'fisaKorner': dict(
+        citation='Körner, "A Comparative Analysis of the GDR and Adam Styles", FISA Coaching Development Programme '
+                 'Course, Level III, section 2 (water rowing; it reports 1976–77 work)',
+        locator='worldrowing.com, 3Chapter2_English-1.pdf: pp. 27–28 and 30–31 read first-hand, as page images, for '
+                'the stroke v2 amendment (spec-759-stroke-v2.md §3, V9)',
+        read='FULL PAGE',
+        quotes=(
+            ('p. 31, item 2', '"2. Legs and trunk should move simultaneously after the catch."'),
+            ('p. 31, item 3', '"3. The leg push should be combined with a long upper body swing. The arm pull should '
+                              'begin when the hands are about at the level of the knees."'),
+            ('p. 31, item 4', '"4. Legs and trunk should continue their full range of motion until the finish at which '
+                              'point they stabilise the increasingly strong arm pull."'),
+            ('p. 31, item 6', '"6. After the blade leaves the water and the hands swing away with the oarhandle, the '
+                              'trunk moves out of the bow and is followed by the seat in an easy and controlled manner."'),
+            ('p. 30', '"the arm pull begins only when the upper body and legs have overcome the greatest resistance, '
+                      'approximately when the hands are just in front of the knees."'),
+        )),
+    'fisaL3Technique': dict(
+        citation='FISA Coaching Development Programme: Handbook – Level III, chapter 3, "Intermediate Rowing '
+                 'Technique"; its photographs are of a Concept2 erg',
+        locator='worldrowing.com (PDF): pp. 40–45 read first-hand, as page images, for the stroke v2 amendment '
+                '(spec-759-stroke-v2.md §3, V9)',
+        read='FULL PAGE',
+        quotes=(
+            ('p. 41, the drive', '"Although the first half of the drive relies primarily on the legs, the upper body has '
+                                 'also been initiated but lags behind the leg thrust. During the drive, the back muscles '
+                                 'accelerate to catch up to the leg drive with the shoulders and arms finishing."'),
+            ('p. 40, the drive\'s caption', '"E – During the drive the order is legs-body-arms."'),
+            ('p. 41, the recovery', '"The hands execute a quick and fluid movement of pushing the oars away from the '
+                                    'body which will be followed by the forward swing of the upper body."'),
+            ('p. 40, the recovery\'s captions', '"B – Arm starts the recovery", "C – followed by the body", "D – and the '
+                                                'gliding starts (arm-body-legs)"'),
+        )),
+    'jensen2023': dict(
+        citation='Jensen et al. (2023), Mach. Learn. Knowl. Extr. 5: 237–251 (CC BY)',
+        locator='doi:10.3390/make5010015: pp. 237–245 read first-hand, as page images, for the stroke v2 amendment '
+                '(spec-759-stroke-v2.md §3, V9); pp. 246–251 not read',
+        read='FULL PAGE',
+        quotes=(
+            ('the study', '12 elite heavyweight men from the Canadian national team; an RP3 sliding erg at 20, 24, 28, '
+                          '32 and 36 spm; electrogoniometers at the elbow, hip and knee'),
+            ('p. 243', '"This is followed by a rapid and consistent increase in elbow flexion angular velocity beginning '
+                       'at ~35% of the drive and reaching a peak at 75% of the drive."'),
+            ('Figure 6 (p. 245), read by eye', 'the elbow\'s reconstructed flexion speed peaks just above the 400 deg/s '
+                                               'gridline. It is a PCA reconstruction of the top and bottom 100 strokes '
+                                               'over all five rates, not a tabulated mean'),
         )),
     'gate1': dict(
         citation='SplitIQ #753, the Gate 1 packet of 2026-11-24, section 3, "Acceptance numbers": the bands and '

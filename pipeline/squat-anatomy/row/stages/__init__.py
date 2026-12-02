@@ -21,12 +21,12 @@ class Stage:
 STAGES = {s.name: s for s in [
     Stage('paths', paths.run, ('the shipped squat', 'frames3', 'deltas3', 'hips3', 'mlen3', 'curve_alpha', 'curve_ends'),
           paths.OUTPUTS, 'the model file', '~2300', False),
-    Stage('stroke', stroke.run, ('the shipped squat', 'frames3', 'base', 'Tcur', 'girdle_p'), stroke.OUTPUTS,
-          'the rowing data', '~10', False),
+    Stage('stroke', stroke.run, ('the shipped squat', 'frames3', 'base', 'Tcur', 'girdle_p', 'armik4_x'), stroke.OUTPUTS,
+          'the rowing data', '~30', False),
     Stage('armik', armik.run, ('stroke.npz', 'the shipped squat', 'base', 'Tcur', 'girdle_p', 'armik4_x'), armik.OUTPUTS,
-          'the STLs', '~4100', False),
+          'the STLs', '~4600', False),
     Stage('upper', upper.run, ('stroke.npz', 'armik.npz', 'the shipped squat', 'base', 'st_W', 'Tcur'), upper.OUTPUTS,
-          'the STLs', '~4800', False),
+          'the STLs', '~1600', False),
     Stage('motion', motion.run, ('pathmodel.json', 'stroke.npz', 'armik.npz', 'the shipped squat'), motion.OUTPUTS,
           'nothing fetched', '~900', False),
 ]}
@@ -36,8 +36,8 @@ STAGES = {s.name: s for s in [
 # solve may differ in its last bits (its test then compares the numbers, as the squat's stage tests do).
 PINS = {
     'pathmodel.json': 'c8281cef7b3cbf323ca7d7fd685c096a06bea1529b3e65c0831d1639d890b43f',
-    'stroke.npz': '2e9b74b98288842acfd52bec960f810341b2f715acefcf5924e6248a04ef9428',
-    'armik.npz': '137795e0a6d35420f1267f54bd700adb458b34b4c6c4cc2fef5373b0eacc3c22',
-    'upper.npz': '84b2de9b3aeb7861c66b6e525a2c4fe44d2263218226534fc4ca0f29b8665973',
+    'stroke.npz': '48c60627f56e48d2840feff0f1bce7b91e98db125b148cec04efcf8a964d6314',
+    'armik.npz': '3584c0befa67cd8d8b14ea0a09cd254cc3dbe152184bef7b8ac71e1fdf3d0c73',
+    'upper.npz': '6c1ac4f110f268378871b2a740b0aa15a6e3af5481681f5464505af81dcc8db0',
     'motion.npz': '3713ebaae67de5777d9e6adab5d9864df8cc4efe8eb1ca2682b5389363ba061b',
 }

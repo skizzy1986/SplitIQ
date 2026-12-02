@@ -38,7 +38,7 @@ def test_the_machine_drawn_is_the_erg_tables(shipped, ctx, stroke_cache):
     from row.model import erg, stroke
     value = dict(zip(erg.ERG, stroke_cache['erg']))
     table = erg.erg(value['ankle_y'], value['handle_y'])
-    setup = stroke.setup(shipped, ctx, table)
+    setup = stroke.setup(shipped, ctx, table, stroke_cache['girdle'])
     parts = renders.machine(table, setup, shipped, (0.5, 0.8), -0.4)
     assert len(parts) == 14 and all(np.array_equal(parts[i][1], parts[i + 1][1][:, ::-1]) for i in range(0, 14, 2))
     seat, rail, right, left, board_r, board_l, chain = (p[0] for p in parts[::2])     # each part twice: two-sided
@@ -82,12 +82,12 @@ def test_each_view_looks_from_where_v11_says():
 
 def test_the_samples_drawn_and_why(motion_cache):
     why = renders.why(motion_cache)
-    assert list(why)[:6] == [0, 5, 10, 14, 19, 34]
+    assert list(why)[:6] == [0, 4, 8, 10, 19, 34]
     twist = {int(s) for _, _, s, e in motion_cache['twist'] if e > 5.0}
     worst = {s for rule in ('depth', 'volume') for _, _, _, s in sorted((m for m in MISSES if m[1] == rule),
                                                                          key=lambda m: -m[2])[:3]}
-    assert set(why) == {0, 5, 10, 14, 19, 34} | twist | worst
-    assert any('pinned depth miss: Pectoralis major (clavicular part), 11.28 mm' in w for w in why[5])
+    assert set(why) == {0, 4, 8, 10, 19, 34} | twist | worst
+    assert any('pinned depth miss: Pectoralis major (sternocostal part), 16.29 mm' in w for w in why[1])
     assert all(why[k] for k in why)
 
 

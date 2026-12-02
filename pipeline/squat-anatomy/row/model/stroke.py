@@ -1,11 +1,22 @@
 """The rowing stroke's leg and trunk poses (#759): 49 samples around the cycle from the catch, shaped by the
-measured 22 strokes-a-minute curves (Engstrom et al. 2023, group mean, n = 11), and the timing of six rates.
+measured 22 strokes-a-minute curves (Engstrom et al. 2023, group mean, n = 11), timed in the coaching sequence, and
+the timing of six rates.
 
 Grid. 19 intervals of drive and 29 of recovery (the measured drive share at 22 is 0.393 of the cycle); sample 19
 is the finish and sample 48 the closing copy of the catch. Each measured waveform runs finish to finish over 101
 points and does not quite return to its start, so it is closed first by taking out a straight ramp.
 
-Poses. The knee is the data's. A least-squares solve on the fitted joint model (row/model/fk.py) finds the rest:
+Sequence (errata row 29). Each segment's measured curves keep their shape; only their timing inside the drive and
+inside the recovery is re-mapped, so that the drive runs legs, body, arms and the recovery arms, body, legs
+(``coaching``). The pull then starts as the trunk line passes vertical (``pull``, spec-759-stroke-v2 V9).
+
+Ends (stroke v2, V1 to V3). The knee at the catch and the trunk's lean back at the finish are Rios et al.'s 20
+strokes-a-minute means: each is reached by mapping its column affinely, every sample keeping its share of the way
+from the catch to the finish (``ends``, ``elite``). The lean back is read on the hip-to-shoulder line (``trunk``),
+which only the solved pose gives, so the trunk line's finish is moved and the stroke solved again until it holds
+(``layback``).
+
+Poses. The knee is the targets'. A least-squares solve on the fitted joint model (row/model/fk.py) finds the rest:
 hard conditions keep the foot on its footrest and the ischial tuberosities on the seat, and soft targets pull the
 hip, the ankle, the spinal flexion and the trunk line (iliac crest to acromion, one subject's markers) toward the
 data. The foot sits on its footrest straight along the rail and with its sole flat on the board (errata rows 23 to
@@ -15,18 +26,25 @@ the shank lean sideways over a flat foot, so the foot also turns against the tal
 subtalar freedom, row/model/fk.py), within the pinned OpenSim model's subtalar range. The acromion follows the shoulder girdle's schedule sample by sample, as the measured shoulder marker rode
 the rower's girdle. Each sample starts from its predecessor; a second lap must reproduce the first.
 
-Events. The spec's six, read off the measured waveforms on the grid. On this data the recovery does not run
-arms, then body: the trunk line passes vertical going forward at u = 0.619 (bodyOver), when the group-mean elbow
-still reads 62°, and the elbow does not read 15° until u = 0.872 (armsOut). The elbow angle carries per-subject
-offsets (at the catch it reads from −28° to +39° across the 11 rowers) and five of them never read 15° at all; the
-rowers move arms and body together. So the two are stored where they fall, and only the drive's order is checked.
+Legs (stroke v2, V5). The row turns the ankle hinge's axis about the tibia and the shank externally on the femur
+(the joint model's two row-only parameters), so that the knee tracks over the foot.
+
+Girdle (stroke v2, V4). The shoulder girdle follows the trunk: at each sample its share of the way from its catch
+angle to its finish angle is the trunk-line target's (``girdle``).
+
+Events. The spec's six, read off the targets on the grid, and held to the coaching order in both phases (errata row
+29): in the drive the legs are flat before the trunk opens, in the recovery the arms are out before the body is
+over. The measured targets fail it in both: their trunk opens at sample 12.50, before the legs are flat at 13.71,
+and their body is over at 29.70, before the arms are out at 41.85. The measured rowers move arms and body together
+(the elbow angle also carries per-subject offsets: at the catch it reads from −28° to +39° across the 11 rowers, and
+five of them never read 15° at all).
 
 Timing. Drive time is a straight line through the three measured rates; recovery is the rest of the period. The
 stroke's shape is the 22 strokes-a-minute one at every rate.
 
 Everything here that is not a measured waveform is modelled.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.optimize import least_squares
@@ -75,13 +93,25 @@ CLOSURE_MM = 0.1          # a sample whose talus is further than this from its f
 LAP_MM, LAP_DEG = 0.01, 0.01
 ON_LIMIT_DEG = 0.01
 
+# Stroke v2's ends (spec-759-stroke-v2 V1 to V3): the knee's flexion at the catch and the trunk's lean back at the
+# finish, each a 20 strokes-a-minute mean of Rios et al.'s international rowers (row/references.py).
+KNEE_CATCH_DEG = 136.5      # rios2024, 20 spm
+LAYBACK_DEG = 27.5          # rios2024, 20 spm
+LAYBACK_TOL_DEG = 0.05
+LAYBACK_SOLVES = 4
+LAYBACK_START_DEG = 31.0    # only the first guess: the lean back the measured trunk line gives on the v2 legs
+# The legs (V5): the ankle hinge's yaw about the tibia and the shank's external turn on the femur (row/model/fk.py)
+ANKLE_YAW_DEG = 20.0        # sheehan2010, fassbind2011, menadue2006
+TIBIA_ROT_DEG = 3.0         # almquist2011, chen2014
+
 
 class PoseSolveError(RuntimeError):
     """A pose solve did not converge, close or repeat (CLI exit 7, one line)."""
 
 
 class StrokeRefused(ValueError):
-    """The stroke asks the ankle for more plantarflexion than is modelled (CLI exit 6, one line)."""
+    """The stroke asks the ankle for more plantarflexion than is modelled, or its solve does not reach the layback
+    (CLI exit 6, one line)."""
 
 
 # ---------------------------------------------------------------- the measured stroke on the grid
@@ -117,6 +147,96 @@ def targets(tg, idx):
     return T
 
 
+# Errata row 29: the stroke follows the coaching sequence. Each segment's measured curves keep their values and
+# range; only their timing inside the drive and inside the recovery is re-mapped. A segment's window is where its
+# lead curve makes 5 % to 95 % of its change across the phase; the windows run back to back in the coaching order
+# over the span the measured ones cover together, each as long as its own measured window, all scaled alike. In the
+# drive, ``pull`` then moves the arms' window to start at trunkOpen (spec-759-stroke-v2 V9).
+SEQUENCE = dict(drive=('legs', 'body', 'arms'), recovery=('arms', 'body', 'legs'))
+LEAD = dict(legs='knee', body='theta', arms='elbow')
+SEGMENT = dict(knee='legs', ankle='legs', spinal='body', theta='body', elbow='arms')      # the hip is formed
+WINDOW = (0.05, 0.95)
+
+
+def waves(tg):
+    """The six targets' closed finish-to-finish waveforms (101,), by name."""
+    m = tg.mean
+    return dict(knee=closed(m['knee']), hip=closed(m['hip']), ankle=closed(m['ankle'] - 90),
+                spinal=closed(m['lower_back'] + m['upper_back']), theta=closed(tg.theta), elbow=closed(m['elbow']))
+
+
+def passage(w, p0, p1, frac):
+    """Where w first completes ``frac`` of its change from source index p0 to p1, interpolated linearly."""
+    t = np.arange(p0, p1 + 1)
+    f = (w[t] - w[p0]) / (w[p1] - w[p0])
+    i = int(np.argmax(f >= frac))
+    return float(t[i - 1] + (frac - f[i - 1]) / (f[i] - f[i - 1]))
+
+
+def windows(W, catch):
+    """Per phase, per segment: its measured window (t5, t95) and its coaching window (a, b), in source indices."""
+    out = {}
+    for phase, (p0, p1) in dict(drive=(catch, 100), recovery=(0, catch)).items():
+        meas = {s: tuple(passage(W[LEAD[s]], p0, p1, f) for f in WINDOW) for s in SEQUENCE[phase]}
+        lo, hi = min(m[0] for m in meas.values()), max(m[1] for m in meas.values())
+        d = np.array([meas[s][1] - meas[s][0] for s in SEQUENCE[phase]])
+        edge = lo + (hi - lo) * np.r_[0.0, np.cumsum(d)] / d.sum()
+        out[phase] = dict(span=(p0, p1), **{s: (meas[s], (edge[i], edge[i + 1])) for i, s in enumerate(SEQUENCE[phase])})
+    return out
+
+
+def coaching(tg, idx):
+    """The targets on the grid in the coaching sequence (errata row 29): (49, 6) in TARGETS' order, the windows,
+    the hip's fit (a, b, c, rms: hip = a + b knee + c theta over the measured cycle) and, per segment, the measured
+    source index each sample reads (49,). Each curve is warped piecewise linearly in time (phase start, its 5 %, its
+    95 %, phase end onto phase start, window start, window end, phase end); the hip is formed from the warped knee
+    and trunk line."""
+    W = waves(tg)
+    catch = tg.events['catch']
+    win = windows(W, catch)
+
+    def warp(i, s):
+        w = win['drive' if i >= catch else 'recovery']
+        (t5, t95), (a, b) = w[s]
+        p0, p1 = w['span']
+        return float(np.interp(i, [p0, a, b, p1], [p0, t5, t95, p1]))
+    src = {s: np.array([warp(i, s) for i in idx]) for s in LEAD}
+    T = np.zeros((NS, len(TARGETS)))
+    for j, name in enumerate(TARGETS):
+        if name != 'hip':
+            T[:, j] = np.interp(src[SEGMENT[name]], np.arange(101), W[name])
+    A = np.c_[np.ones(100), W['knee'][:100], W['theta'][:100]]
+    coef, *_ = np.linalg.lstsq(A, W['hip'][:100], rcond=None)
+    rms = float(np.sqrt(np.mean((A @ coef - W['hip'][:100]) ** 2)))
+    T[:, 1] = coef[0] + coef[1] * T[:, 0] + coef[2] * T[:, 4]
+    T[-1] = T[0]
+    return T, win, (*coef, rms), src
+
+
+def ends(T, col, catch=None, finish=None):
+    """T with column ``col`` mapped affinely so that its catch (sample 0) and finish (sample 19) values become
+    ``catch`` and ``finish``; None keeps that end. Every sample keeps its share of the way between them,
+    (w − w₀) / (w₁₉ − w₀), and sample 48 is sample 0."""
+    w = T[:, col]
+    w0, w1 = w[0], w[DRIVE]
+    c = w0 if catch is None else catch
+    f = w1 if finish is None else finish
+    out = T.copy()
+    out[:, col] = c + (w - w0) * (f - c) / (w1 - w0)
+    out[-1] = out[0]
+    return out
+
+
+def elite(T29, hipfit, line_finish):
+    """Stroke v2's targets (V1): the coaching targets with the knee's catch at KNEE_CATCH_DEG and the trunk line's
+    finish at ``line_finish``, the hip formed again from them by the fit (a + b knee + c theta)."""
+    a, b, c = hipfit[:3]
+    T = ends(ends(T29, 0, catch=KNEE_CATCH_DEG), 4, finish=line_finish)
+    T[:, 1] = a + b * T[:, 0] + c * T[:, 4]
+    T[-1] = T[0]
+    return T
+
+
 def _first(w, level, lo, hi, falling):
     """Where w first passes ``level`` between samples lo and hi, in samples, by linear interpolation. Falling:
     from above it to it or below; else from below it to it or above. None when it never does."""
@@ -129,22 +249,56 @@ def _first(w, level, lo, hi, falling):
 
 def events(T):
     """The six events' cycle positions (6,), in EVENTS' order, from the targets on the grid. A rule that never
-    fires is an error, and so is a drive whose trunk opens after its legs are flat. The recovery's two are not
-    held to an order: on the measured stroke the body is over before the arms are out (the module's docstring)."""
+    fires is an error, and so is either phase out of the coaching order (errata row 29): a drive whose trunk opens
+    before its legs are flat, or a recovery whose body is over before its arms are out. The measured targets fail
+    both (the module's docstring)."""
     knee, theta, elbow = T[:, 0], T[:, 4], T[:, 5]
     at = dict(trunkOpen=_first(theta, 0.0, 0, DRIVE, False), legsFlat=_first(knee, LEGS_FLAT_KNEE, 0, DRIVE, True),
               armsOut=_first(elbow, ARMS_OUT_ELBOW, DRIVE, NS - 1, True), bodyOver=_first(theta, 0.0, DRIVE, NS - 1, True))
     for name, pos in at.items():
         if pos is None:
             raise EngstromDataError(f'{name} never happens: no {RULES[name].split("first ")[1]}')
-    if not at['trunkOpen'] < at['legsFlat']:
-        raise EngstromDataError(f'the drive\'s events are out of order: trunkOpen at sample {at["trunkOpen"]:.2f}, '
-                                f'legsFlat at {at["legsFlat"]:.2f}')
+    if not at['legsFlat'] < at['trunkOpen']:          # the coaching order in both phases (errata row 29)
+        raise EngstromDataError(f'the drive\'s events are out of order: legsFlat at sample {at["legsFlat"]:.2f}, '
+                                f'trunkOpen at {at["trunkOpen"]:.2f}')
+    if not at['armsOut'] < at['bodyOver']:
+        raise EngstromDataError(f'the recovery\'s events are out of order: armsOut at sample {at["armsOut"]:.2f}, '
+                                f'bodyOver at {at["bodyOver"]:.2f}')
     at.update(catch=0.0, finish=float(DRIVE))
     u = np.array([at[e] for e in EVENTS]) / (NS - 1)
     if u.max() >= 1:
         raise EngstromDataError(f'{EVENTS[int(np.argmax(u))]} falls on the closing sample: outside the cycle')
     return u
+
+
+def pull(T, tg, idx, win, src):
+    """The drive's pull from trunkOpen (spec-759-stroke-v2 V9), as Concept2 teaches the drive (row/references.py,
+    concept2Technique): "Start the drive by pressing with your legs, and then swing the back through the vertical
+    position before finally adding the arm pull."
+
+    The drive's arms window starts where the trunk-line target passes vertical (trunkOpen's own rule, on these
+    targets) and ends where the elbow's measured pull ends, its 95 % passage; inside it the elbow keeps its measured
+    shape. Its first 5 % is spread from the catch to the window's start, its last 5 % runs to the finish as
+    measured. Returns new targets (only the elbow moves, and only in the drive), the windows with the drive's arms
+    window moved, and the source indices; the inputs are not changed. A trunk line that does not pass vertical in
+    the drive before the elbow's measured pull ends is refused."""
+    catch = tg.events['catch']
+    (t5, t95), _ = win['drive']['arms']
+    s = _first(T[:, TARGETS.index('theta')], 0.0, 0, DRIVE, False)
+    a = None if s is None else catch + (100 - catch) * s / DRIVE
+    if a is None or a >= t95:
+        when = 'never passes vertical in the drive' if s is None else f'passes vertical at sample {s:.2f}'
+        raise EngstromDataError(f'the pull cannot start at trunkOpen: the trunk line {when}, and the elbow\'s '
+                                f'measured pull ends at sample {(t95 - catch) * DRIVE / (100 - catch):.2f}')
+    W = waves(tg)['elbow']
+    arms, out = src['arms'].copy(), T.copy()
+    for k, i in enumerate(idx):
+        if i >= catch:
+            arms[k] = float(np.interp(i, [catch, a, t95, 100], [catch, t5, t95, 100]))
+            out[k, TARGETS.index('elbow')] = np.interp(arms[k], np.arange(101), W)
+    out[-1] = out[0]
+    drive = dict(win['drive'], arms=((t5, t95), (a, t95)))
+    return out, dict(win, drive=drive), dict(src, arms=arms)
 
 
 def line(measured):
@@ -168,11 +322,14 @@ def basis(spm, measured):
     return 'interpolated' if measured[:, 0].min() <= spm <= measured[:, 0].max() else 'extrapolated'
 
 
-def girdle():
-    """Shoulder-girdle retraction (°) at each sample (49,), modelled: linear in sample index along each phase."""
-    k = np.arange(NS)
-    g = np.where(k <= DRIVE, GIRDLE_CATCH + (GIRDLE_FINISH - GIRDLE_CATCH) * k / DRIVE,
-                 GIRDLE_FINISH - (GIRDLE_FINISH - GIRDLE_CATCH) * (k - DRIVE) / RECOVERY)
+def girdle(T):
+    """Shoulder-girdle retraction (°) at each sample (49,), modelled, following the trunk (spec-759-stroke-v2 V4):
+    at every sample its share of the way from GIRDLE_CATCH to GIRDLE_FINISH is the trunk-line target's share of the
+    way from its catch value to its finish value, clipped to [0, 1]. Sample 48 is sample 0. ``ends`` keeps every
+    share, so the targets ``elite`` makes from T have T's schedule."""
+    w = T[:, TARGETS.index('theta')]
+    p = np.clip((w - w[0]) / (w[DRIVE] - w[0]), 0.0, 1.0)
+    g = GIRDLE_CATCH + (GIRDLE_FINISH - GIRDLE_CATCH) * p
     g[-1] = g[0]
     return g
 
@@ -181,7 +338,7 @@ def girdle():
 
 @dataclass(frozen=True, eq=False)
 class Setup:
-    model: object            # row.model.fk.FkModel, fitted to the squat
+    model: object            # row.model.fk.FkModel, fitted to the squat, with the row's two leg parameters
     starts: tuple            # the squat's standing and deepest samples as unknowns: where sample 0 starts from
     hip_ar: np.ndarray       # the squat's standing hip adduction and rotation (°): the soft targets of the two
     ankle_off: float         # readout ankle minus the joint model's hinge angle
@@ -193,6 +350,7 @@ class Setup:
     seat_y: float            # where the ischial tuberosities rest: seat top plus soft tissue
     girdle: np.ndarray       # (49,) retraction (°)
     acromion: np.ndarray     # (49, 3) the acromion in thorax rest space at each sample's girdle position
+    shoulder: np.ndarray     # (3,) the squat's shoulder centre in thorax rest space: the trunk readout's (D8)
 
 
 def pitch(Tc, fax_c):
@@ -250,24 +408,33 @@ def _start(coords, i, off):
                      q0['hip'][1], q0['hip'][2], 0.0])
 
 
-def setup(sh, ctx, ergt):
+def setup(sh, ctx, ergt, sched):
     """Everything the solve and the readouts need that is not the stroke itself: the joint model, the erg's
     contact points and the body's landmarks. ``ctx``: the squat's Context (its readouts, girdle and base page; no
-    STL is read). ``ergt``: the erg table with its two data values filled in."""
+    STL is read). ``ergt``: the erg table with its two data values filled in. ``sched``: the girdle's schedule
+    (49,), whose acromion is read at each sample (``girdle``; a stroke.npz carries the one it was solved on).
+
+    The joint model takes the row's two leg parameters (ANKLE_YAW_DEG, TIBIA_ROT_DEG) once it is fitted; all else
+    comes from the fit, made without them: the fit's frames, whose talus at sample 0 places the foot on its footrest,
+    and the coordinates behind the starts, the standing hip and the ankle's offset. So the foot's placement, the
+    board and the solve's starts do not move with them."""
     model, coords, T = fk.fit(sh.frames3, sh.meta['readout'], sh.static, sh.fn, fk.foot_axis(sh, ctx.readouts.fax))
+    model = replace(model, ank_yaw=ANKLE_YAW_DEG, tib_rot=TIBIA_ROT_DEG)
     Pp = sh.bone('pelvisR')[0]
     c0 = model.hip_c0
     ilium = Pp[Pp[:, 0] < c0[0] + 0.08]
     off = float(sh.meta['readout'][0]['ankle'] - coords.ankle[0])
     gp0 = np.load(ctx.paths.require('v3/girdle_p.npy', 'fixed'))
-    sched = girdle()
+    sched = np.asarray(sched, float)
     acr = np.array([acromion(ctx.base, ctx.girdle, gp0, r) for r in sched])
     acr[-1] = acr[0]
+    shoulder = ctx.kin.arm_points(np.load(ctx.paths.require('v3/armik4_x.npy', 'cache')))[0]
     return Setup(model=model, starts=(_start(coords, 0, off), _start(coords, 40, off)), hip_ar=coords.q(0)['hip'][1:],
                  ankle_off=off, foot=_heel_down(sh, model, T, ergt, ctx.readouts.fax),
                  ischial=Pp[(Pp[:, 1] < Pp[:, 1].min() + 0.03) & (Pp[:, 0] < c0[0])], crest=ilium[np.argmax(ilium[:, 1])],
                  fax_c=sh.static['calcn_r'][:3, :3].T @ ctx.readouts.fax, epi=ctx.readouts.epi,
-                 seat_y=v(ergt, 'seat_top_y') + v(ergt, 'ischial_tissue'), girdle=sched, acromion=acr)
+                 seat_y=v(ergt, 'seat_top_y') + v(ergt, 'ischial_tissue'), girdle=sched, acromion=acr,
+                 shoulder=np.asarray(shoulder, float))
 
 
 def _coordinates(setup, u, knee):
@@ -294,6 +461,15 @@ def trunk_line(F, setup, k):
     d = (F['thorax'][:3, :3] @ setup.acromion[k] + F['thorax'][:3, 3]
          - F['pelvis_rest'][:3, :3] @ setup.crest - F['pelvis_rest'][:3, 3])
     return float(np.degrees(np.arctan2(-d[0], d[1])))
+
+
+def trunk(F, setup):
+    """The trunk's lean (°) from vertical, + back: the line from the hip centre (the femur's origin) to the squat's
+    shoulder centre (``setup.shoulder``, carried by the thorax). Spec-759's D8 readout, on which the layback is
+    judged."""
+    h = F['femur_r'][:3, 3]
+    g = F['thorax'][:3, :3] @ setup.shoulder + F['thorax'][:3, 3]
+    return float(-np.degrees(np.arctan2(g[0] - h[0], g[1] - h[1])))
 
 
 def hard(setup, u, knee):
@@ -382,3 +558,22 @@ def solve(setup, T, log=print):
     log('pose solve: 48 samples twice round; largest closure %.4f mm (sample %d); the second lap within %.5f mm '
         'and %.5f° of the first' % (closure.max(), int(np.argmax(closure)), lap_mm, lap_deg))
     return q, F, closure
+
+
+def layback(setup, T29, hipfit, log=print):
+    """Stroke v2's targets and their poses (V1, V2): (T, q, frames, closure), with the trunk (``trunk``) leaning
+    back LAYBACK_DEG at the finish to within LAYBACK_TOL_DEG. The lean back is the solved pose's, so the trunk line's
+    finish target is set, the stroke solved and the target moved by the miss, at most LAYBACK_SOLVES times; the first
+    guess takes the coaching line's finish LAYBACK_START_DEG to the layback. Still missing after the last, refused."""
+    th = T29[DRIVE, 4] + (LAYBACK_DEG - LAYBACK_START_DEG)
+    for n in range(1, LAYBACK_SOLVES + 1):
+        T = elite(T29, hipfit, th)
+        q, F, closure = solve(setup, T, log)
+        t = trunk(frames(setup, q[DRIVE]), setup)
+        log('layback, solve %d: the trunk line %.2f° at the finish; the trunk %.2f° (%+.2f° from %g°)' % (
+            n, th, t, t - LAYBACK_DEG, LAYBACK_DEG))
+        if abs(t - LAYBACK_DEG) < LAYBACK_TOL_DEG:
+            return T, q, F, closure
+        th -= t - LAYBACK_DEG
+    raise StrokeRefused(f'the trunk leans back {t:.2f}° at the finish after {LAYBACK_SOLVES} solves, '
+                        f'{t - LAYBACK_DEG:+.2f}° from the {LAYBACK_DEG:g}° asked (within {LAYBACK_TOL_DEG:g}°)')

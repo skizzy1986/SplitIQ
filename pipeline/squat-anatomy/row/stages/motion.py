@@ -56,7 +56,7 @@ def load(paths, in_dir, name):
 def seat_x(sh, ctx, zs):
     """The x of the lowest ischial-tuberosity vertex at each sample (49,): where the pelvis rests on the seat."""
     value = dict(zip(erg.ERG, zs['erg']))
-    st = stroke.setup(sh, ctx, erg.erg(value['ankle_y'], value['handle_y']))
+    st = stroke.setup(sh, ctx, erg.erg(value['ankle_y'], value['handle_y']), zs['girdle'])
     j = stroke.FRAMES.index('pelvis_rest')
     out = []
     for T in zs['frames'][:, j]:

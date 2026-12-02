@@ -288,10 +288,12 @@ export function progressOf(state, workout, now) {
         ? state.last.distance - state.base.d
         : state.last.elapsedTime - state.base.t;
   }
+  // A piece the PM5 runs has its own lengths, which the phone cannot see:
+  // show what is done, not progress against the phone's plan (D2).
   return {
     kind: 'work',
     unit,
     done: Math.max(0, done),
-    length: iv ? iv.work : null,
+    length: iv && state.source !== 'pm5' ? iv.work : null,
   };
 }

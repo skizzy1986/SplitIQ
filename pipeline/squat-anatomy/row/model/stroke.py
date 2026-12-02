@@ -23,8 +23,9 @@ data. The foot sits on its footrest straight along the rail and with its sole fl
 26): its orientation is held, its talus along the rail and up, and across the board it may slide while the whole
 foot stays on it; the heel lifting about the MTP axis is its own freedom. The joint model's hinge ankle cannot let
 the shank lean sideways over a flat foot, so the foot also turns against the talus about its heel-to-toe axis (a
-subtalar freedom, row/model/fk.py), within the pinned OpenSim model's subtalar range. The acromion follows the shoulder girdle's schedule sample by sample, as the measured shoulder marker rode
-the rower's girdle. Each sample starts from its predecessor; a second lap must reproduce the first.
+subtalar freedom, row/model/fk.py), within the pinned OpenSim model's subtalar range. The acromion follows the
+shoulder girdle's schedule sample by sample, as the measured shoulder marker rode the rower's girdle. Each sample
+starts from its predecessor; a second lap must reproduce the first.
 
 Legs (stroke v2, V5). The row turns the ankle hinge's axis about the tibia and the shank externally on the femur
 (the joint model's two row-only parameters), so that the knee tracks over the foot.

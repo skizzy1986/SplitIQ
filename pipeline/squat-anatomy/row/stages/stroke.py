@@ -30,7 +30,7 @@ class Result:
     rates: np.ndarray           # (6, 5) per rate: stroke.RATE_COLUMNS
     measured: np.ndarray        # (3, 4) the measured rows: strokes a minute, drive s, recovery s, subjects
     closure: np.ndarray         # (49,) mm
-    erg: np.ndarray             # (11,) the erg table's values, in its own order
+    erg: np.ndarray             # (16,) the erg table's values, in its own order
     line: np.ndarray            # (2,) a, b of drive = a + b * spm
     order: np.ndarray           # (6,) the events' indices in the order they fall
     girdle: np.ndarray          # (49,) shoulder-girdle retraction (deg), modelled

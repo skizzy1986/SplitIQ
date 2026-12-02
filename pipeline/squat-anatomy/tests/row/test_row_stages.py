@@ -76,6 +76,16 @@ def test_the_cached_upper_body_misses_nothing_but_its_pinned_list(upper_cache, s
     assert {(m, r): (w, s) for m, r, w, s in upper_misses.MISSES} == found
 
 
+def test_the_pinned_upper_body_misses_keep_v7s_caps():
+    """Stroke v2's V7: every pinned miss at or under 11.28 mm and 104.06 points, but for the three depth misses that
+    errata row 34 accepts past the cap, at their figures (the thigh inside the front trunk muscles at the catch)."""
+    from row import upper_misses
+    past = {m: w for m, r, w, s in upper_misses.MISSES if r == 'depth' and w > 11.28}
+    assert past == {'Pectoralis major (sternocostal part)': 16.29, 'External oblique': 15.19,
+                    'Pectoralis major (abdominal part)': 14.71}
+    assert max(w for m, r, w, s in upper_misses.MISSES if r == 'volume') <= 104.06
+
+
 def test_a_muscles_surface_growth_is_its_posed_area_over_its_rest_area_at_its_worst_pose():
     import numpy as np
     from row.model import upper
@@ -207,11 +217,21 @@ def test_stage_armik_rewrites_its_cache(paths, need_stl, tmp_path):
 @pytest.mark.slow
 @pytest.mark.stl
 def test_stage_upper_rewrites_its_cache(paths, need_stl, tmp_path):
-    """About two hours: the judge with the squat's weights, the repair, the judge again."""
+    """About half an hour: the judge with the squat's weights, the repair, the judge again."""
     need_stl(STL_BUILD)
     lines = []
     _rerun('upper', paths, tmp_path, lines)
     assert any(ln.startswith('with the squat\'s weights') for ln in lines)
+
+
+@pytest.mark.slow
+def test_stage_motion_rewrites_its_cache(paths, tmp_path):
+    """About 10 minutes, nothing fetched: the bake from the committed caches, the legs judged at every sample, and
+    the self-checks, point by point included (errata rows 34 and 35)."""
+    lines = []
+    _rerun('motion', paths, tmp_path, lines)
+    assert any(ln.startswith('the path model passes its gate') for ln in lines)
+    assert any(ln.startswith('point by point, beyond each point\'s own chord point: ') for ln in lines)
 
 
 def test_an_arm_solve_that_is_refused_leaves_its_partial_solution_and_one_line(tmp_path, monkeypatch, capsys):

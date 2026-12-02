@@ -432,7 +432,8 @@ def surface_growth(rest, W, faces, poses):
 
 def admissible(growths, squat):
     """Errata row 22: the options whose surface growth is no more than the muscle's with the squat's own weights,
-    both rounded to GROWTH_DP. Empty: the muscle keeps the squat's weights."""
+    both rounded to GROWTH_DP. The rounding is a tolerance: an option admitted may grow the surface by up to 0.01 of
+    its rest area more than the squat's weights do. Empty: the muscle keeps the squat's weights."""
     return [j for j, g in enumerate(growths) if round(float(g), GROWTH_DP) <= round(float(squat), GROWTH_DP)]
 
 

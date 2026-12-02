@@ -56,6 +56,8 @@ function failure(step, code, extra = {}) {
 
 // `frame` numbers the program frames 1..frames; the first state check is
 // frame 0 and the trailing one frames + 1, so a code line reads "5/10".
+// A failure also carries the failed frame's command `ids` and, when a reply
+// came back, `replyLength` (unstuffed status + data + checksum bytes).
 // A throwing getStreamState or onProgress is a caller bug, returned as
 // `internal-error` (or the queue's `callback-failed`) rather than thrown.
 export async function sendWorkoutToPM5(args) {
@@ -74,8 +76,12 @@ async function send({
   now = Date.now,
 }) {
   const started = now();
-  if (validateForPM5(workout).length) {
-    return failure('validate', 'invalid-workout');
+  const invalid = validateForPM5(workout);
+  if (invalid.length) {
+    // Codes only: the workout's values stay out of error reports.
+    return failure('validate', 'invalid-workout', {
+      errors: invalid.map((e) => e.code),
+    });
   }
   const streamState = getStreamState();
   if (streamState != null && classifyState(streamState) === 'running') {
@@ -145,7 +151,9 @@ async function send({
 
   const { code, index } = result;
   const extra = { frame: index, frames: program, intervals: plan.intervals };
+  if (frames[index]) extra.ids = frames[index].expect.ids;
   if (result.reply) extra.status = result.reply.status;
+  if (result.replyLength !== undefined) extra.replyLength = result.replyLength;
   if (state != null) extra.state = state;
   if (result.cause) extra.cause = result.cause;
   if (code === 'busy') return failure('connect', code, extra);

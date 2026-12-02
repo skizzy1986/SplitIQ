@@ -37,6 +37,7 @@ export function createCsafeQueue(transport, options = {}) {
   // Every timer goes through here, so close() can end them all at once.
   // A cleared timer's promise never settles; close() settles it with CLOSED.
   function timer(ms) {
+    if (closed) return { promise: Promise.resolve(CLOSED), cancel: () => {} };
     let id;
     const promise = new Promise((resolve) => {
       id = setTimeout(() => {
@@ -71,9 +72,12 @@ export function createCsafeQueue(transport, options = {}) {
 
   const unsubscribe = transport.onChunk(onChunk);
 
+  // A settled batch stops counting as running at once, so a caller that
+  // awaits one program can submit the next without hitting `busy`.
   function settle(batch, result) {
     if (batch.done) return;
     batch.done = true;
+    if (current === batch) current = null;
     batch.resolve(result);
   }
 
@@ -129,6 +133,7 @@ export function createCsafeQueue(transport, options = {}) {
   }
 
   function waitForReply() {
+    if (closed || !replyWindow) return Promise.resolve(CLOSED);
     if (replyWindow.frame) return Promise.resolve(replyWindow.frame);
     return new Promise((resolve) => {
       const limit = timer(replyTimeoutMs);
@@ -160,27 +165,34 @@ export function createCsafeQueue(transport, options = {}) {
 
   async function runFrame(batch, index) {
     const { bytes, expect } = batch.frames[index];
+    // close() can run from a callback or between a timer and its
+    // continuation, so every await is followed by a check: no write and no
+    // timer after close.
     const stop = batch.beforeFrame ? batch.beforeFrame(index) : null;
+    if (closed) return CLOSED;
     if (stop) return { code: stop };
     const gap = lastWriteStart + minGapMs - now();
-    if (gap > 0 && (await timer(gap).promise) === CLOSED) return CLOSED;
+    if (gap > 0) await timer(gap).promise;
+    if (closed) return CLOSED;
     // Open the window before writing: a reply can complete before the write
     // promise resolves, and it must be kept, not counted as stray.
     replyWindow = { assembler: REPLY_IDLE, frame: null, wake: null };
     lastWriteStart = now();
     const written = await writeWithTimeout(bytes);
-    if (written === CLOSED) return CLOSED;
+    if (closed || written === CLOSED) return CLOSED;
     if (!written.ok) return written;
     const frame = await waitForReply();
-    if (frame === CLOSED) return CLOSED;
+    if (closed || frame === CLOSED) return CLOSED;
     replyWindow = null;
     if (!frame) return { code: 'reply-timeout' };
+    const replyLength = frame.ok ? frame.body.length : undefined;
     const checked = validate(frame, index, expect);
-    if (checked.code) return checked;
+    if (checked.code) return { ...checked, replyLength };
     const after = batch.afterReply
       ? batch.afterReply(index, checked.reply)
       : null;
-    if (after) return { code: after, reply: checked.reply };
+    if (closed) return CLOSED;
+    if (after) return { code: after, reply: checked.reply, replyLength };
     return { reply: checked.reply };
   }
 
@@ -202,6 +214,9 @@ export function createCsafeQueue(transport, options = {}) {
         const extra = {};
         if (step.reply) extra.reply = step.reply;
         if (step.cause) extra.cause = step.cause;
+        if (step.replyLength !== undefined) {
+          extra.replyLength = step.replyLength;
+        }
         fail(batch, step.code, index, extra);
         if (DRAIN_AFTER.includes(step.code)) startDrain();
         return;
@@ -217,18 +232,30 @@ export function createCsafeQueue(transport, options = {}) {
     if (!batch) return;
     if (batch === pendingProgram) pendingProgram = null;
     current = batch;
-    execute(batch).then(() => {
-      current = null;
+    execute(batch).finally(() => {
+      if (current === batch) current = null;
       pump();
     });
   }
 
   function run(input) {
     return new Promise((resolve) => {
+      // A malformed batch is refused before anything is written, with the
+      // code for a frame the receiver cannot use.
+      const frames = input && input.frames;
+      const wellFormed =
+        input &&
+        typeof input === 'object' &&
+        (frames == null ||
+          (Array.isArray(frames) &&
+            frames.every((f) => f && f.bytes && f.expect)));
+      if (!wellFormed) {
+        return resolve({ ok: false, code: 'bad-frame', index: 0, total: 0 });
+      }
       const batch = {
         kind: input.kind,
         key: input.key,
-        frames: input.frames || [],
+        frames: frames || [],
         beforeFrame: input.beforeFrame,
         afterReply: input.afterReply,
         index: 0,
@@ -276,7 +303,8 @@ export function createCsafeQueue(transport, options = {}) {
   return {
     run,
     close,
-    isBusy: () => Boolean(current || pendingProgram || polls.length),
+    isBusy: () =>
+      Boolean((current && !current.done) || pendingProgram || polls.length),
     stats: () => ({ ...stats }),
   };
 }

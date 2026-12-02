@@ -457,6 +457,120 @@ describe('createCsafeQueue: batches, polls and close (§6)', () => {
     expect(fake.written).toHaveLength(0);
   });
 
+  it('TC-31: two programs awaited back to back both succeed; not busy in between', async () => {
+    const fake = createFakeCsafePM5();
+    const queue = createCsafeQueue(fake.transport);
+    const first = await settle(
+      queue.run({ kind: 'program', frames: [query()] })
+    );
+    expect(first.ok).toBe(true);
+    expect(queue.isBusy()).toBe(false);
+    const second = await settle(
+      queue.run({ kind: 'program', frames: [query()] })
+    );
+    expect(second.ok).toBe(true);
+    // Chained in the same microtask as the first result, too.
+    const chained = await settle(
+      queue
+        .run({ kind: 'program', frames: [query()] })
+        .then(() => queue.run({ kind: 'program', frames: [query()] }))
+    );
+    expect(chained.ok).toBe(true);
+    expect(fake.written).toHaveLength(4);
+  });
+
+  it('TC-33: close() from a beforeFrame callback writes nothing and clears timers', async () => {
+    const fake = createFakeCsafePM5();
+    const queue = createCsafeQueue(fake.transport);
+    const result = queue.run({
+      kind: 'program',
+      frames: [query()],
+      beforeFrame: () => {
+        queue.close('disconnected');
+        return null;
+      },
+    });
+    expect(await result).toMatchObject({ ok: false, code: 'disconnected' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.written).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('TC-33: close() from an afterReply callback stops before the next write', async () => {
+    const fake = createFakeCsafePM5();
+    const queue = createCsafeQueue(fake.transport);
+    const result = queue.run({
+      kind: 'program',
+      frames: [query(), query()],
+      afterReply: () => {
+        queue.close('disconnected');
+        return null;
+      },
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await result).toMatchObject({ code: 'disconnected', index: 0 });
+    expect(fake.written).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('TC-33: close() while waiting for a reply resolves disconnected and clears timers', async () => {
+    const fake = createFakeCsafePM5();
+    fake.failNext('no-reply');
+    const queue = createCsafeQueue(fake.transport);
+    const result = queue.run({ kind: 'program', frames: [query()] });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(vi.getTimerCount()).toBe(1);
+    queue.close('disconnected');
+    expect(await result).toMatchObject({ code: 'disconnected', index: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('TC-33: close() with a program queued behind a poll resolves both disconnected', async () => {
+    const fake = createFakeCsafePM5();
+    fake.failNext('write-hang');
+    const queue = createCsafeQueue(fake.transport);
+    const poll = queue.run({ kind: 'poll', key: 'x', frames: [query()] });
+    const program = queue.run({ kind: 'program', frames: [query()] });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(queue.isBusy()).toBe(true);
+    queue.close('disconnected');
+    expect(await poll).toMatchObject({ code: 'disconnected' });
+    expect(await program).toMatchObject({ code: 'disconnected', index: 0 });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(fake.written).toHaveLength(1);
+  });
+
+  it('a malformed batch resolves bad-frame instead of rejecting', async () => {
+    const fake = createFakeCsafePM5();
+    const queue = createCsafeQueue(fake.transport);
+    for (const input of [
+      undefined,
+      null,
+      'x',
+      { frames: 'x' },
+      { frames: [{}] },
+    ]) {
+      expect(await queue.run(input)).toEqual({
+        ok: false,
+        code: 'bad-frame',
+        index: 0,
+        total: 0,
+      });
+    }
+    expect(fake.written).toHaveLength(0);
+  });
+
+  it('a failure after a reply carries its unstuffed length', async () => {
+    const fake = createFakeCsafePM5();
+    fake.failNext('bad-checksum');
+    const queue = createCsafeQueue(fake.transport);
+    const result = await settle(
+      queue.run({ kind: 'program', frames: [query()] })
+    );
+    // status + 1A 03 8D 01 00 + checksum
+    expect(result).toMatchObject({ code: 'bad-checksum', replyLength: 7 });
+  });
+
   it('an empty batch succeeds with no writes', async () => {
     const fake = createFakeCsafePM5();
     const queue = createCsafeQueue(fake.transport);

@@ -159,6 +159,18 @@ describe('single pieces (§4.2, §4.4)', () => {
     ]);
   });
 
+  it('§5 rule 5: a stuffed time split can leave the screen command in a frame alone', () => {
+    // 1271 s = 127100 cs = 00 01 F0 7C: the F0 stuffs, so 13 02 01 01 no
+    // longer fits the second frame.
+    const plan = buildSendPlan({ type: 'time', total: 1800, split: 1271 });
+    expect(plan.frames.map((f) => hexOf(f.bytes))).toEqual([
+      'F1 76 0A 01 01 05 03 05 00 00 02 BF 20 E2 F2',
+      'F1 76 0A 05 05 00 00 01 F3 00 7C 14 01 01 E5 F2',
+      'F1 76 04 13 02 01 01 63 F2',
+    ]);
+    expect(plan.frames.map((f) => f.start)).toEqual([false, false, true]);
+  });
+
   it('TC-18: command order matches the PDF single frames (pp.88-89)', () => {
     const single = (w) =>
       hexOf(

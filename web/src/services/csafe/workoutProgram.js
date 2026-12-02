@@ -190,6 +190,8 @@ function frameOf(group) {
     intervals: intervals.length
       ? [Math.min(...intervals), Math.max(...intervals)]
       : null,
+    // Single pieces pack greedily too, so a stuffed split (e.g. 1271 s, whose
+    // centiseconds hold F0) can push the screen command into a frame alone.
     start: ids.length === 1 && ids[0] === PM_CMD.SET_SCREENSTATE,
   };
 }

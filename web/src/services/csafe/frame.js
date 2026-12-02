@@ -70,6 +70,12 @@ export function unstuff(bytes) {
 
 // The checksum is the XOR of the contents and is stuffed with them (p.10).
 export function buildFrame(contents) {
+  // Uint8Array.from would wrap 256 to 0 and truncate 1.5 silently.
+  for (const b of contents) {
+    if (!Number.isInteger(b) || b < 0 || b > 255) {
+      throw new RangeError(`CSAFE frame byte must be 0-255, not ${b}`);
+    }
+  }
   const body = stuff([...contents, checksum(contents)]);
   const frame = [CSAFE_FLAG.START, ...body, CSAFE_FLAG.STOP];
   if (frame.length > CSAFE_MAX_FRAME) {

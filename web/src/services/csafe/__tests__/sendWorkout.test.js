@@ -110,8 +110,19 @@ describe('sendWorkoutToPM5 (§8)', () => {
       step: 'validate',
       code: 'invalid-workout',
       retryable: false,
+      errors: ['no-intervals'],
     });
     expect(fake.written).toHaveLength(0);
+  });
+
+  it('TC-37: invalid-workout carries the validation codes only, never values', async () => {
+    const { queue } = setup();
+    const result = await send({
+      queue,
+      workout: { type: 'int', ints: [iv(1000, 'm', 600, 900)] },
+    });
+    expect(result.errors).toEqual(['rest-out-of-range', 'watts-out-of-range']);
+    expect(JSON.stringify(result)).not.toMatch(/600|900/);
   });
 
   it('TC-38: a running stream state refuses with zero writes', async () => {
@@ -251,7 +262,8 @@ describe('sendWorkoutToPM5 (§8)', () => {
       ['not-ready', 'not-ready'],
     ];
     const positions = [
-      [0, { step: 'check-state', frame: 0 }],
+      [0, { step: 'check-state', frame: 0, ids: [0x8d] }],
+      [1, { step: 'write-program', frame: 1, interval: 1 }],
       [5, { step: 'write-program', frame: 5, interval: 2 }],
       [10, { step: 'start-workout', frame: 10 }],
       [11, { step: 'confirm', frame: 11 }],
@@ -277,6 +289,44 @@ describe('sendWorkoutToPM5 (§8)', () => {
         expect(fake.written).toHaveLength(index + 1);
       }
     }
+  });
+
+  it('TC-41: a failure carries the frame ids and, when a reply came, its length', async () => {
+    const { fake, queue } = setup();
+    fake.failNext(undefined);
+    fake.failNext('reject');
+    const rejected = await send({ queue, workout: gt1() });
+    // Frame 1 is 18 01 00 01 01 08 17 01 01; the reply echoes 3 ids:
+    // status + 76 03 + 3 ids + checksum = 7 bytes.
+    expect(rejected).toMatchObject({
+      step: 'write-program',
+      code: 'rejected',
+      ids: [0x18, 0x01, 0x17],
+      replyLength: 7,
+    });
+    const quiet = setup();
+    quiet.fake.failNext('no-reply');
+    const timedOut = await send({ queue: quiet.queue, workout: gt1() });
+    expect(timedOut.ids).toEqual([0x8d]);
+    expect(timedOut).not.toHaveProperty('replyLength');
+  });
+
+  it('a time piece whose stuffed split leaves the screen command alone fails at start-workout', async () => {
+    const { fake, queue } = setup();
+    for (let k = 0; k < 3; k += 1) fake.failNext(undefined);
+    fake.failNext('no-reply');
+    const result = await send({
+      queue,
+      workout: { type: 'time', total: 1800, split: 1271 },
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      step: 'start-workout',
+      code: 'reply-timeout',
+      frame: 3,
+      frames: 3,
+      ids: [0x13],
+    });
   });
 
   it('TC-41: a single piece failing in its last program frame is write-program', async () => {

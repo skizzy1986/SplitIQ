@@ -104,6 +104,12 @@ describe('checksum and stuffing primitives (§3.1)', () => {
     expect(unstuff(h('01 F3 03 02'))).toEqual(h('01 F3 02'));
   });
 
+  it('refuses a content byte that is not a whole number from 0 to 255', () => {
+    for (const bad of [256, -1, 1.5, Number.NaN, undefined, '1']) {
+      expect(() => buildFrame([0x76, 0x01, bad])).toThrow(RangeError);
+    }
+  });
+
   it('refuses a frame over 120 bytes (p.10)', () => {
     // 117 contents + checksum + F1 + F2 = 120.
     expect(buildFrame(new Array(117).fill(1))).toHaveLength(120);
@@ -258,8 +264,11 @@ describe('reply parsing (§3.3)', () => {
     ).reply;
     const item = r10.entries[0].items[0];
     expect(item.id).toBe(0x6b);
-    expect(item.data).toHaveLength(33);
-    expect(item.data[0]).toBe(0x14);
+    expect(item.data).toEqual(
+      h(
+        '14 41 00 41 00 79 00 AE 00 B8 00 B9 00 BA 00 B9 00 B9 00 B6 00 00 00 00 00 00 00 00 00 00 00 00 00'
+      )
+    );
 
     const r11 = parsed('F1 81 76 05 01 03 05 14 13 F3', '02 F2').reply;
     expect(setEcho(r11)).toEqual(h('01 03 05 14 13'));

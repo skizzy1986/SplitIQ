@@ -1,6 +1,8 @@
 """Renders of the stroke for the eye (#759, spec §7 V11): the body posed from the committed caches at chosen
 samples, drawn by the #754 spike's renderer (row/spike/render.py, called and not changed), as PNGs in four views
 and as GLBs to turn in any 3D viewer, with the shipped squat at its deepest sample in the same views for scale.
+The erg is the machine the solve rows on, from its erg table (spec-759 errata row 23): the bent handle and the two
+footrests as the solve placed them, the seat, rail and chain as the spike drew them.
 
 What is drawn is what the web runtime will draw, to the quantisation step: the curve-skinned set through the
 runtime port, the dual-quaternion sets through core/dqs.py from their slots, bones and the rigid set by their
@@ -20,7 +22,7 @@ import numpy as np
 
 from core.dqs import dqs
 from row.model import curveskin as cs
-from row.model import erg, judge, motion
+from row.model import erg, judge, motion, stroke
 from row.skinfixture import dense
 from row.spike import render
 from row.upper_misses import MISSES
@@ -107,8 +109,43 @@ def split_bones(zu, F):
     return out
 
 
-def stroke_scene(sh, zm, zu, table, k, right_only=False):
-    """The stroke at sample k: every bone group, the four muscle sets and the erg."""
+def machine(table, setup, sh, handle, seat_x):
+    """The erg the solve rows on (spec-759 errata row 23), drawn from the erg table: the seat and the rail as the
+    spike drew them; the handle in two straight halves from its centre, each turned by the table's bend with its end
+    toward the rower; two footrest boards on the plane the solve laid the foot's sole on (the squat's floor, y = 0,
+    carried with its static foot: the foot's bones stand above it by the squat's own plantar tissue, about 10 mm),
+    centred across the rail at the table's spacing, the table's width across and its length along the slope about
+    the foot; the chain from the handle's centre to the flywheel."""
+    v = lambda k: table[k]['value']
+    parts = [render.box((seat_x, v('seat_top_y') - 0.025, 0), (0.30, 0.05, 0.28)),
+             render.box((-0.55, v('seat_top_y') - 0.09, 0), (v('rail_len'), 0.04, 0.07))]
+    hx, hy = handle
+    b = np.radians(v('handle_bend'))
+    for turn in (-b, np.pi + b):                          # the right half, then the left
+        V, F = render.cylinder_z(0.0, 0.0, v('handle_r'), 0.0, v('handle_len') / 2 / np.cos(b))
+        R = np.array([[np.cos(turn), 0, np.sin(turn)], [0, 1, 0], [-np.sin(turn), 0, np.cos(turn)]])
+        parts.append((V @ R.T + [hx, hy, 0.0], F))
+    H = setup.foot['calcn'] @ np.linalg.inv(sh.static['calcn_r'])
+    n = H[:3, :3] @ [0.0, 1.0, 0.0]                      # the floor's normal, carried
+    d = np.cross([0.0, 0.0, 1.0], n)                      # along the board's slope
+    foot = stroke.foot_bones(sh, H)
+    o = H[:3, 3]                                          # the squat's floor (y = 0) origin, carried onto the board
+    s = (foot - o) @ d
+    mid = 0.5 * (s.min() + s.max())
+    for side in (1.0, -1.0):
+        c = o + mid * d + [0.0, 0.0, side * v('footrest_spacing') / 2 - o[2]]
+        P = np.array([c + a * d + w * np.array([0.0, 0.0, 1.0]) for a in (-v('footrest_len') / 2, v('footrest_len') / 2)
+                      for w in (-v('footrest_width') / 2, v('footrest_width') / 2)])
+        parts.append((P, np.array([[0, 1, 3], [0, 3, 2]])))
+    fly = v('ankle_x') + v('flywheel_dx')
+    parts.append((np.array([[hx, hy - 0.003, 0], [fly, hy - 0.003, 0], [fly, hy + 0.003, 0], [hx, hy + 0.003, 0]]),
+                  np.array([[0, 1, 2], [0, 2, 3]])))
+    return [(V, F2, render.COL['erg']) for V, F in parts for F2 in (F, F[:, ::-1])]          # two-sided
+
+
+def stroke_scene(sh, zm, zu, table, setup, k, right_only=False):
+    """The stroke at sample k: every bone group, the four muscle sets and the erg (``setup``: the stroke's,
+    row.model.stroke.setup, where the solve placed the footrests)."""
     F = frames_at(zm, k)
     bones = {g: (V, faces) for g, (V, faces, _) in judge.shipped_bones(sh, F).items() if g != 'thoraxR'}
     bones.update(split_bones(zu, F))
@@ -120,7 +157,7 @@ def stroke_scene(sh, zm, zu, table, k, right_only=False):
         sets[name] = (V, zu[f'{name}_idx'])
     sets['sa'] = (judge.apply(F['thorax'], sh.deq('sa', sh.man['sa_meta'])), judge.topology(sh, 'sa')[0])
     seat, handle = F['seat'][:3, 3], F['handle'][:3, 3]
-    extra = render.erg_parts(table, dict(handle=(float(handle[0]), float(handle[1])), hip_x=float(seat[0])))
+    extra = machine(table, setup, sh, (float(handle[0]), float(handle[1])), float(seat[0]))
     return layers(bones, sets, axial(sh), extra, right_only)
 
 
@@ -145,15 +182,16 @@ def why(zm):
     return out
 
 
-def run(sh, zs, zm, zu, out, samples=None, views=None, squat=True, log=print):
-    """Write the renders into ``out`` and return renders.json's entries. ``samples``: the stroke samples (default
-    those of why()); ``views``: names of VIEWS (default all four). A GLB is written for each of V11's six samples
-    drawn (7.6 MB each)."""
+def run(sh, ctx, zs, zm, zu, out, samples=None, views=None, squat=True, log=print):
+    """Write the renders into ``out`` and return renders.json's entries. ``ctx``: the squat's Context, for the
+    stroke's setup (where the footrests are); ``samples``: the stroke samples (default those of why()); ``views``:
+    names of VIEWS (default all four). A GLB is written for each of V11's six samples drawn (7.6 MB each)."""
     require_matplotlib()
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     value = dict(zip(erg.ERG, zs['erg']))
     table = erg.erg(value['ankle_y'], value['handle_y'])
+    setup = stroke.setup(sh, ctx, table)
     views = tuple(VIEWS) if views is None else tuple(views)
     reasons = why(zm)
     samples = tuple(reasons) if samples is None else tuple(samples)
@@ -173,12 +211,12 @@ def run(sh, zs, zm, zu, out, samples=None, views=None, squat=True, log=print):
     for k in samples:
         u = k / (zm['frames'].shape[0] - 1)
         what = dict(sample=int(k), u=float(u), why=reasons.get(k, []))
-        draw('%02d' % k, lambda right_only, k=k: stroke_scene(sh, zm, zu, table, k, right_only),
+        draw('%02d' % k, lambda right_only, k=k: stroke_scene(sh, zm, zu, table, setup, k, right_only),
              'rowing stroke, sample %d of 48 (cycle position %.3f); modelled pose, measured joint curves' % (k, u),
              **what)
         if k in SAMPLES:
             path = out / ('%02d.glb' % k)
-            render.glb(path, stroke_scene(sh, zm, zu, table, k))
+            render.glb(path, stroke_scene(sh, zm, zu, table, setup, k))
             record(path, view=None, **what)
     if squat:
         draw('squat%02d' % SQUAT_SAMPLE, lambda right_only: squat_scene(sh, SQUAT_SAMPLE, right_only),

@@ -90,6 +90,7 @@ def _renders(args, paths):
     from row.model import renders
     from row.model.squatdata import load_shipped
     from row.stages._io import cache
+    from squat.context import Context
     try:
         renders.require_matplotlib()
     except renders.RendersUnavailable as e:
@@ -100,7 +101,7 @@ def _renders(args, paths):
         with np.load(cache(paths, rowpaths.caches(paths), name)) as f:
             z[name] = {k: f[k] for k in f.files}
     out = args.out or rowpaths.out(paths) / 'renders'
-    entries = renders.run(load_shipped(paths), z['stroke.npz'], z['motion.npz'], z['upper.npz'], out)
+    entries = renders.run(load_shipped(paths), Context(paths), z['stroke.npz'], z['motion.npz'], z['upper.npz'], out)
     print(f'{len(entries)} files and {renders.JSON} in {display(out)}')
     return 0
 

@@ -13,12 +13,12 @@ from row.spike import render
 from row.upper_misses import MISSES
 
 
-def test_renders_of_one_sample_in_two_views(shipped, stroke_cache, motion_cache, upper_cache, tmp_path):
+def test_renders_of_one_sample_in_two_views(shipped, ctx, stroke_cache, motion_cache, upper_cache, tmp_path):
     pytest.importorskip('matplotlib')
     from matplotlib.image import imread
     out = tmp_path / 'renders'
-    entries = renders.run(shipped, stroke_cache, motion_cache, upper_cache, out, samples=(0,), views=('side', 'medial'),
-                          squat=False, log=lambda *a: None)
+    entries = renders.run(shipped, ctx, stroke_cache, motion_cache, upper_cache, out, samples=(0,),
+                          views=('side', 'medial'), squat=False, log=lambda *a: None)
     assert sorted(p.name for p in tmp_path.rglob('*') if p.is_file()) == ['00.glb', '00_medial.png', '00_side.png',
                                                                            'renders.json']
     for name in ('00_side.png', '00_medial.png'):
@@ -29,6 +29,36 @@ def test_renders_of_one_sample_in_two_views(shipped, stroke_cache, motion_cache,
         assert e['sha256'] == hashlib.sha256(data).hexdigest() and e['bytes'] == len(data) and e['sample'] == 0
         assert e['why'] == renders.why(motion_cache)[0] and e['why'][0] == renders.SAMPLES[0]
     assert set(render.VIEWS) == {'side', 'three'}
+
+
+def test_the_machine_drawn_is_the_erg_tables(shipped, ctx, stroke_cache):
+    """Spec-759 errata row 23: the handle 0.495 m across in two straight halves from its centre, each turned 10
+    degrees with its end toward the rower; two footrests 0.240 m apart, each 0.133 m wide and 0.32 m long, on the
+    footplate's 41 degrees, in the plane the solve laid the sole on (the squat's floor carried with its foot)."""
+    from row.model import erg, stroke
+    value = dict(zip(erg.ERG, stroke_cache['erg']))
+    table = erg.erg(value['ankle_y'], value['handle_y'])
+    setup = stroke.setup(shipped, ctx, table)
+    parts = renders.machine(table, setup, shipped, (0.5, 0.8), -0.4)
+    assert len(parts) == 14 and all(np.array_equal(parts[i][1], parts[i + 1][1][:, ::-1]) for i in range(0, 14, 2))
+    seat, rail, right, left, board_r, board_l, chain = (p[0] for p in parts[::2])     # each part twice: two-sided
+    b, quarter = np.radians(10.0), 0.495 / 4
+    for half, side in ((right, 1.0), (left, -1.0)):
+        assert half.mean(0) == pytest.approx([0.5 - quarter * np.tan(b), 0.8, side * quarter], abs=1e-12)
+    assert np.ptp(np.r_[right, left][:, 2]) == pytest.approx(0.495 + 2 * 0.016 * np.sin(b), abs=1e-9)
+    H = setup.foot['calcn'] @ np.linalg.inv(shipped.static['calcn_r'])
+    n = H[:3, :3] @ [0.0, 1.0, 0.0]
+    sole = (stroke.foot_bones(shipped, H) - H[:3, 3]) @ n
+    for P, side in ((board_r, 1.0), (board_l, -1.0)):
+        assert P[:, 2].mean() == pytest.approx(side * 0.120, abs=1e-12)
+        assert np.linalg.norm(P[1] - P[0]) == pytest.approx(0.133) and np.linalg.norm(P[2] - P[0]) == pytest.approx(0.32)
+        assert np.abs((P - H[:3, 3]) @ n).max() < 1e-12                          # flat, in the sole's plane
+        assert np.degrees(np.arctan2(*(P[2] - P[0])[[1, 0]])) % 180 == pytest.approx(41.0)
+    # the foot stands on the board as on the squat's floor (y = 0): its lowest bone the same height above it, the
+    # plantar soft tissue between
+    static = stroke.foot_bones(shipped)[:, 1].min()
+    assert sole.min() == pytest.approx(static, abs=1e-9) and 0.005 < static < 0.015
+    assert chain[1, 0] == pytest.approx(table['ankle_x']['value'] + table['flywheel_dx']['value'])
 
 
 def _looks_from(view):

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import SettingsView from '../SettingsView.jsx';
 import { supabase } from '../../supabaseClient.js';
@@ -8,6 +8,8 @@ import {
   readLiveErgFlag,
   writeLiveErgFlag,
 } from '../../live-erg/liveErgFlag.js';
+// Loaded on demand so the voice cue Labs block stays out of phone first load.
+const VoiceCuesLabs = lazy(() => import('./VoiceCuesLabs.jsx'));
 
 // Beta opt-in for the v10 live screen (#768). Off by default; it only swaps
 // the screen shown mid-piece, so connecting, the PM5 list, the summary and
@@ -71,6 +73,9 @@ function LiveErgLabs() {
           </span>
         </span>
       </label>
+      <Suspense fallback={null}>
+        <VoiceCuesLabs />
+      </Suspense>
     </section>
   );
 }

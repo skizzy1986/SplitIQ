@@ -85,11 +85,25 @@ function fakeSupabase(opts = {}) {
     if (path === '/functions/v1/invite-signup') {
       if (!tables.invite_codes.some((r) => r.code_hash === hashCode(body.code)))
         return reply(403, { ok: false, error: 'invalid_code' });
-      users.push({
-        id: `user-${users.length + 1}`,
-        email: body.email,
-        password: body.password,
-      });
+      const id = `user-${users.length + 1}`;
+      users.push({ id, email: body.email, password: body.password });
+      // Dev seeds sample rows at sign-up (024, INVITE_SAMPLE_DATA on).
+      if (!opts.noSampleData) {
+        for (let i = 0; i < 3; i++) {
+          tables.sessions.push({
+            id: nextId++,
+            user_id: id,
+            date: `11/${i + 1}/26`,
+            label: `Sample ${i}`,
+          });
+          tables.strength_workouts.push({
+            id: nextId++,
+            user_id: id,
+            label: `Sample ${i}`,
+          });
+          tables.sample_data_rows.push({ id: nextId++, user_id: id });
+        }
+      }
       return reply(200, { ok: true });
     }
     if (path === '/auth/v1/token') {
@@ -260,6 +274,11 @@ describe('headers', () => {
 });
 
 describe('runIsolation against a correct RLS fake', () => {
+  it('also passes when dev seeds no sample data', async () => {
+    install({ noSampleData: true });
+    await expect(run()).resolves.toMatchObject({ ok: true });
+  });
+
   it('passes every check and leaves nothing behind', async () => {
     const fake = install();
     const report = await run();
@@ -334,6 +353,16 @@ describe('runIsolation fails when isolation is broken', () => {
     await expect(run()).rejects.toThrow(
       /B sessions unchanged after A write attempts/
     );
+  });
+
+  it('fails if A calling sample_data_clear for B is a 404, not a refusal', async () => {
+    install({
+      override: ({ url }) =>
+        url.pathname === '/rest/v1/rpc/sample_data_clear'
+          ? { status: 404, body: { code: 'PGRST202' } }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(/status=404 code=PGRST202/);
   });
 
   it('fails if A can read B strength_workouts', async () => {

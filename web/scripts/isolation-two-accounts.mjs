@@ -302,18 +302,21 @@ export async function runIsolation({
     }
 
     // Sequential sign-ins on one "device": A first, then B, each with its own JWT.
+    // invite-signup seeds sample rows on dev (INVITE_SAMPLE_DATA), so an
+    // account sees more than its one isolation row: every visible row must be
+    // its own, and exactly one of them carries this run's label.
     for (const account of created) {
       const own = await asUser(
         account,
-        '/rest/v1/strength_workouts?select=id,user_id'
+        '/rest/v1/strength_workouts?select=id,user_id,label'
       );
+      const mine = Array.isArray(own.data) ? own.data : [];
       check(
         `${account.tag} reads only its own strength_workouts`,
         own.ok &&
-          Array.isArray(own.data) &&
-          own.data.length === 1 &&
-          own.data.every((r) => r.user_id === account.userId),
-        own.ok ? `count=${own.data?.length}` : String(own.status)
+          mine.every((r) => r.user_id === account.userId) &&
+          mine.filter((r) => r.label === label).length === 1,
+        own.ok ? `count=${mine.length}` : String(own.status)
       );
     }
 
@@ -379,17 +382,26 @@ export async function runIsolation({
       patched.status === 204,
       `status=${patched.status}`
     );
+    // B also holds seeded sample sessions, so read back by id and by the
+    // forged label rather than counting all of B's rows.
     const bAfter = await admin(
-      `/rest/v1/sessions_no_strava?select=id,user_id,label&user_id=eq.${b.userId}`
+      `/rest/v1/sessions_no_strava?select=id,user_id,label&user_id=eq.${b.userId}&id=eq.${bRow.id}`
     );
     const bRows = Array.isArray(bAfter.data) ? bAfter.data : [];
+    const bForged = await admin(
+      `/rest/v1/sessions_no_strava?select=id&user_id=eq.${b.userId}&label=eq.${encodeURIComponent(`${label} forged`)}`
+    );
     check(
       'B sessions unchanged after A write attempts',
       bAfter.ok &&
+        bForged.ok &&
         bRows.length === 1 &&
-        bRows[0].id === bRow.id &&
-        bRows[0].label === label,
-      bAfter.ok ? `count=${bRows.length}` : String(bAfter.status)
+        bRows[0].label === label &&
+        Array.isArray(bForged.data) &&
+        bForged.data.length === 0,
+      bAfter.ok && bForged.ok
+        ? `count=${bRows.length} label=${bRows[0]?.label ?? ''} forged=${bForged.data?.length}`
+        : `${bAfter.status}/${bForged.status}`
     );
 
     const bSettings = await asUser(b, '/rest/v1/user_training_settings', {

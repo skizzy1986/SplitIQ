@@ -98,6 +98,8 @@ class FkModel:
     ranges: dict              # squat range per coordinate
     fits: dict = field(default_factory=dict)  # residuals and notes per fitted quantity
     fax_c: np.ndarray = None  # heel-to-toe axis, calcaneus-local: the subtalar freedom turns about it
+    ank_yaw: float = 0.0      # ° the ankle hinge's axis turned about the tibia's long axis: the row's only (fk)
+    tib_rot: float = 0.0      # ° the shank and foot turned on the femur about the tibia-to-talus line: the row's only
 
     def hip_centre(self, flex):
         lo, hi = self.hip_range
@@ -233,7 +235,15 @@ def fk(model, q):
     σ turns the foot against the talus about its heel-to-toe axis through the talus origin, + inversion (the right
     foot's dorsum toward +z, its sole toward the mid-plane), − eversion: a simplification of the oblique anatomical
     subtalar axis (spec-759 errata row 25). The squat never uses it: absent or zero, it is not applied and every
-    frame is what it was."""
+    frame is what it was.
+
+    Two more of the model's own, for the row only (spec-759-stroke-v2 §2.1, V5: the knees over the feet):
+    ``ank_yaw`` (°) turns the ankle hinge's axis about the tibia frame's long (y) axis, + bringing its lateral end
+    forward; at hinge angle 0 the talus is where it was, and the yaw acts as the ankle bends. ``tib_rot`` (°) turns
+    the shank and the foot on the femur about the tibia-local line from the tibia origin to the talus origin at hinge
+    angle 0, by the right-hand rule about that downward line: + turns the right leg externally. The femur and the
+    patella (which hangs off the femur) do not move. The squat never sets either: fit() leaves both at zero, and at
+    zero neither is applied, so every frame is what it was."""
     m = model
     x, y, z, phi = q['pelvis']
     Tp = rotz(phi)
@@ -252,9 +262,16 @@ def fk(model, q):
     out['femur_r'] = Tf
     th = q['knee']
     out['tibia_r'] = Tf @ _rt(rm(m.knee_r(th)) @ m.knee_R0, m.knee_t(th))
+    if m.tib_rot:
+        a = m.talus_t(0.0)
+        out['tibia_r'] = out['tibia_r'] @ _rt(rm(a / np.linalg.norm(a) * np.radians(m.tib_rot)), np.zeros(3))
     out['patella_r'] = Tf @ _rt(rm(m.pat_r(th)) @ m.pat_R0, m.pat_t(th))
     al = q['ankle']
-    ra = m.ank_R0 @ rm(m.ank_axis * np.radians(al))  # a hinge: the angle itself is never clamped
+    ax = m.ank_axis
+    if m.ank_yaw:
+        ax = m.ank_R0.T @ (rm(np.array([0.0, np.radians(m.ank_yaw), 0.0])) @ (m.ank_R0 @ m.ank_axis))
+        ax = ax / np.linalg.norm(ax)
+    ra = m.ank_R0 @ rm(ax * np.radians(al))  # a hinge: the angle itself is never clamped
     ta = m.talus_t(al if m.talus_by == 'ankle' else th)
     out['talus_r'] = out['tibia_r'] @ _rt(ra, ta)
     Rb = rm(m.sub_r(al)) @ m.sub_R0

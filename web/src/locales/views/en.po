@@ -57,6 +57,21 @@ msgstr "{del, plural, one {{del} imported session will be deleted.} other {{del}
 msgid "{doneCount, plural, one {✓ DONE} other {✓ DONE ×{doneCount}}}"
 msgstr "{doneCount, plural, one {✓ DONE} other {✓ DONE ×{doneCount}}}"
 
+#. Live erg: metres rowed in this interval, no planned length
+#: src/live-erg/IntervalProgress.jsx
+msgid "{doneText} m"
+msgstr "{doneText} m"
+
+#. Live erg: time rowed of the planned interval length (m:ss)
+#: src/live-erg/IntervalProgress.jsx
+msgid "{doneText} of {lengthText}"
+msgstr "{doneText} of {lengthText}"
+
+#. Live erg: metres rowed of the planned interval length
+#: src/live-erg/IntervalProgress.jsx
+msgid "{doneText} of {lengthText} m"
+msgstr "{doneText} of {lengthText} m"
+
 #: src/utils/stravaStatus.js
 msgid "{hours, plural, one {{hours} hour ago} other {{hours} hours ago}}"
 msgstr "{hours, plural, one {{hours} hour ago} other {{hours} hours ago}}"
@@ -76,6 +91,16 @@ msgstr "{keep, plural, one {{keep} imported session kept, without Strava power a
 #: src/utils/stravaDisconnect.js
 msgid "{keep, plural, one {{keep} imported session with your own sRPE or notes will be kept, without Strava power and heart rate.} other {{keep} imported sessions with your own sRPE or notes will be kept, without Strava power and heart rate.}}"
 msgstr "{keep, plural, one {{keep} imported session with your own sRPE or notes will be kept, without Strava power and heart rate.} other {{keep} imported sessions with your own sRPE or notes will be kept, without Strava power and heart rate.}}"
+
+#. Live erg: time left in this interval (m:ss)
+#: src/live-erg/IntervalProgress.jsx
+msgid "{leftText} left"
+msgstr "{leftText} left"
+
+#. Live erg: metres left in this interval
+#: src/live-erg/IntervalProgress.jsx
+msgid "{leftText} m left"
+msgstr "{leftText} m left"
 
 #: src/utils/stravaStatus.js
 msgid "{minutes, plural, one {{minutes} minute ago} other {{minutes} minutes ago}}"
@@ -1128,6 +1153,11 @@ msgstr "INJURY WATCH"
 msgid "Integrations"
 msgstr "Integrations"
 
+#. Live erg bar name
+#: src/live-erg/IntervalProgress.jsx
+msgid "Interval progress"
+msgstr "Interval progress"
+
 #: src/utils/stravaStatus.js
 msgid "just now"
 msgstr "just now"
@@ -1684,6 +1714,11 @@ msgstr "Peak power, {window} min"
 msgid "Pick a workout"
 msgstr "Pick a workout"
 
+#. Live erg: every planned interval is rowed (rowing words)
+#: src/live-erg/LiveErgSession.jsx
+msgid "Piece done"
+msgstr "Piece done"
+
 #. Desktop Train pane
 #: src/App.jsx
 #: src/views/PlanView.jsx
@@ -1916,6 +1951,31 @@ msgstr "REPEAT THE NEW PASSWORD"
 #: src/views/RecoveryView.jsx
 msgid "resolved {date}"
 msgstr "resolved {date}"
+
+#. Live erg: the rest between intervals, when no next one is planned
+#: src/live-erg/LiveErgSession.jsx
+msgid "Rest"
+msgstr "Rest"
+
+#. Live erg: the rest, then the next interval and its targets; spm stays as is
+#: src/live-erg/LiveErgSession.jsx
+msgid "Rest · next: Interval {nextNo} · {nextWatts} W · {nextRate} spm"
+msgstr "Rest · next: Interval {nextNo} · {nextWatts} W · {nextRate} spm"
+
+#. Live erg: the rest, then the next interval and its targets
+#: src/live-erg/LiveErgSession.jsx
+msgid "Rest · next: Interval {nextNo} · {nextWatts} W · {nextRate} strokes/min"
+msgstr "Rest · next: Interval {nextNo} · {nextWatts} W · {nextRate} strokes/min"
+
+#. Live erg: the rest countdown, time left (m:ss)
+#: src/live-erg/IntervalProgress.jsx
+msgid "Rest {leftText}"
+msgstr "Rest {leftText}"
+
+#. Live erg bar name
+#: src/live-erg/IntervalProgress.jsx
+msgid "Rest progress"
+msgstr "Rest progress"
 
 #. All capitals
 #. All capitals
@@ -2886,6 +2946,11 @@ msgstr "working avg power"
 #: src/utils/stravaStatus.js
 msgid "Working backwards from {from}."
 msgstr "Working backwards from {from}."
+
+#. Live erg: every planned interval is rowed (plain words)
+#: src/live-erg/LiveErgSession.jsx
+msgid "Workout done"
+msgstr "Workout done"
 
 #. Accessible name of the year-of-birth field
 #. Label above the year-of-birth field

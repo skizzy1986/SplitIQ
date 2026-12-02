@@ -422,7 +422,9 @@ export async function runIsolation({
 
     const privileged = await asUser(a, '/rest/v1/rpc/sample_data_clear', {
       method: 'POST',
-      body: { p_user: b.userId },
+      // The argument name must match 024's signature: a wrong name gets a
+      // 404 (no such function) that would look like a refusal.
+      body: { p_user_id: b.userId },
     });
     check(
       'A cannot call sample_data_clear for B',

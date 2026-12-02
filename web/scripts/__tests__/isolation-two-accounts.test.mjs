@@ -116,6 +116,10 @@ function fakeSupabase(opts = {}) {
     }
     if (path === '/rest/v1/rpc/clear_my_sample_data') return reply(200, {});
     if (path === '/rest/v1/rpc/sample_data_clear') {
+      // PostgREST resolves a function by its argument names (024: p_user_id).
+      if (!body || !('p_user_id' in body)) {
+        return reply(404, { code: 'PGRST202' });
+      }
       return isService
         ? reply(200, {})
         : reply(403, { code: '42501', message: 'permission denied' });

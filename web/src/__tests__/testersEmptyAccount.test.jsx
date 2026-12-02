@@ -111,7 +111,7 @@ describe('a new, empty tester account', () => {
     // Each tab, and the empty state it should land on.
     const tabs = [
       ['Today', 'No sessions logged yet.'],
-      ['Train', 'START A SESSION'],
+      ['Train', 'Keep the effort easy enough to speak in full sentences.'],
       ['Progress', 'No upcoming sessions'],
       ['Body', 'No vitals recorded yet'],
     ];

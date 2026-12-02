@@ -92,9 +92,16 @@ describe('Train: plan before connecting (#774)', () => {
       .filter((t) => /session/i.test(t));
     expect(labels[0]).toMatch(/Erg session/);
     expect(labels[1]).toMatch(/Plan a session/);
-    expect(labels[2]).toMatch(/Strength session/);
     await user.click(screen.getByRole('button', { name: /Plan a session/ }));
     expect(onMode).toHaveBeenCalledWith('plan');
+    // #869: Strength has its own chip, and its start is the only one there.
+    await user.click(screen.getByRole('button', { name: 'Strength' }));
+    expect(
+      screen
+        .getAllByRole('button')
+        .map((b) => b.textContent)
+        .filter((t) => /session/i.test(t))
+    ).toEqual([expect.stringMatching(/Strength session/)]);
   });
 
   it('plan mode shows the builder with Connect to PM5, and Start opens the live screen once connected', async () => {

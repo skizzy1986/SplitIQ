@@ -1,6 +1,6 @@
-"""Stage stroke: the measured stroke on the 49-sample grid in the coaching sequence, with stroke v2's ends, pull,
-girdle and legs; the leg and trunk poses that follow it, the events and the timing of six rates
-(row/model/stroke.py), written as stroke.npz.
+"""Stage stroke: the stroke on the 49-sample grid, a modelled pose: coaching sequence, shaped from measured curves,
+elite ends (Rios 2024), with stroke v2's pull, girdle and legs. Writes stroke.npz: its targets, the leg and trunk
+poses that follow them, the events and the timing of six rates (row/model/stroke.py).
 
 Needs the Engstrom rowing data (python -m row fetch rowing); CI has none and never runs this: it reads the
 committed cache. No STL is read. About 30 s (the layback takes two solves).
@@ -24,7 +24,8 @@ class Result:
     q: np.ndarray               # (49, 12) the nine unknowns, the knee, two spare: stroke.Q
     frames: np.ndarray          # (49, 13, 4, 4) world transforms, in stroke.FRAMES' order
     idx: np.ndarray             # (49,) each sample's index in the 101-point finish-to-finish cycle
-    targets: np.ndarray         # (49, 6) the measured stroke on the grid: stroke.TARGETS
+    targets: np.ndarray         # (49, 6) stroke.TARGETS on the grid, modelled: coaching sequence, shaped from
+                                # measured curves, elite ends (Rios 2024)
     events: np.ndarray          # (6,) cycle positions, in stroke.EVENTS' order
     rates: np.ndarray           # (6, 5) per rate: stroke.RATE_COLUMNS
     measured: np.ndarray        # (3, 4) the measured rows: strokes a minute, drive s, recovery s, subjects

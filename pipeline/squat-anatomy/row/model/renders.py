@@ -214,7 +214,8 @@ def run(sh, ctx, zs, zm, zu, out, samples=None, views=None, squat=True, log=prin
         u = k / (zm['frames'].shape[0] - 1)
         what = dict(sample=int(k), u=float(u), why=reasons.get(k, []))
         draw('%02d' % k, lambda right_only, k=k: stroke_scene(sh, zm, zu, table, setup, k, right_only),
-             'rowing stroke, sample %d of 48 (cycle position %.3f); modelled pose, measured joint curves' % (k, u),
+             'rowing stroke, sample %d of 48 (cycle position %.3f)\nmodelled pose: coaching sequence, shaped from '
+             'measured curves, elite ends (Rios 2024)' % (k, u),
              **what)
         if k in SAMPLES:
             path = out / ('%02d.glb' % k)

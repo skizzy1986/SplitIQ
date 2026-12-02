@@ -256,9 +256,15 @@ describe('pm5Splits, phone advancing in Just Row (#881)', () => {
     expect(back.phase).toBe('work');
     expect(back.intervalNo).toBe(2);
     expect(back.restEndsAt).toBeNull();
-    // The next interval starts from the sample at that moment.
-    expect(back.base).toEqual({ t: 180, d: 700 });
-    const after = trackSample(back, s(190, 740, ROW), restPlan, 190_000);
+    // The next interval starts from the first sample after the rest, not
+    // from the last one in it.
+    expect(back.awaitingBase).toBe(true);
+    expect(currentSplitOf(back, restPlan)).toBeNull();
+    const first = trackSample(back, s(190, 740, ROW), restPlan, 190_000);
+    expect(first.base).toEqual({ t: 190, d: 740 });
+    expect(first.awaitingBase).toBe(false);
+    expect(currentSplitOf(first, restPlan).m).toBe(0);
+    const after = trackSample(first, s(200, 780, ROW), restPlan, 200_000);
     expect(currentSplitOf(after, restPlan).m).toBe(40);
   });
 
@@ -276,7 +282,7 @@ describe('pm5Splits, phone advancing in Just Row (#881)', () => {
   it('ends the piece on the phone after the last interval, and the cool-down adds no split', () => {
     let st = run([s(0, 0, ROW), s(130, 505, ROW)], restPlan);
     st = tickRest(tickRest(st, 0), 60_000);
-    st = [s(140, 520, ROW), s(260, 1010, ROW)].reduce(
+    st = [s(140, 520, ROW), s(260, 1030, ROW)].reduce(
       (acc, x) => trackSample(acc, x, restPlan, 0),
       st
     );
@@ -459,6 +465,7 @@ describe('pm5Splits, the PM5 taking over a phone-run piece (#881)', () => {
   it('adds no split when the PM5 reports a rest after the phone ended the piece', () => {
     let st = run([s(0, 0, ROW), s(125, 520, ROW)], restPlan);
     st = tickRest(tickRest(st, 0), 60_000);
+    st = trackSample(st, s(130, 520, ROW), restPlan, 0);
     st = trackSample(st, s(250, 1030, ROW), restPlan, 0);
     expect(st.phase).toBe('done');
     expect(st.splits).toHaveLength(2);
@@ -482,5 +489,77 @@ describe('pm5Splits, the PM5 taking over a phone-run piece (#881)', () => {
     expect(tickRest(resting, Number.NaN)).toBe(resting);
     const pending = run([s(0, 0, ROW), s(125, 520, ROW)], restPlan);
     expect(tickRest(pending, Number.NaN)).toBe(pending);
+  });
+});
+
+describe('pm5Splits, after a phone rest and at a boundary (#881 review)', () => {
+  const restPlan = createWorkout({
+    type: 'int',
+    ints: [
+      { work: 500, unit: 'm', rest: 60, watts: 150, rate: 20 },
+      { work: 300, unit: 's', rest: 0, watts: 160, rate: 22 },
+    ],
+  });
+  // Rows interval 1 to 500 m, then a 60 s phone rest that has run out.
+  function afterRest() {
+    let st = run([s(0, 0, ROW), s(125, 520, ROW)], restPlan);
+    st = tickRest(st, 0);
+    return tickRest(st, 60_000);
+  }
+
+  it('starts the next interval from the first sample after a quiet rest', () => {
+    // No samples in the rest; the PM5 clock ran on to 400 s and 900 m.
+    const back = afterRest();
+    expect(back.phase).toBe('work');
+    expect(progressOf(back, restPlan)).toEqual({
+      kind: 'work',
+      unit: 's',
+      done: 0,
+      length: 300,
+    });
+    const first = trackSample(back, s(400, 900, ROW), restPlan, 61_000);
+    // 400 s since the old base would close a 300 s interval at once.
+    expect(first.intervalNo).toBe(2);
+    expect(first.splits).toHaveLength(1);
+    expect(first.base).toEqual({ t: 400, d: 900 });
+    expect(progressOf(first, restPlan).done).toBe(0);
+    const later = trackSample(first, s(430, 1000, ROW), restPlan, 91_000);
+    expect(progressOf(later, restPlan).done).toBe(30);
+    expect(later.phase).toBe('work');
+    const end = trackSample(later, s(700, 2000, ROW), restPlan, 400_000);
+    expect(end.phase).toBe('done');
+    expect(end.splits[1].time).toBe(300);
+  });
+
+  it('closes no split when the PM5 reports a rest before the first sample', () => {
+    const back = afterRest();
+    const st = trackSample(back, s(401, 900, REST), restPlan, 61_000);
+    expect(st.splits).toHaveLength(1);
+    expect(st.intervalNo).toBe(2);
+    expect(st.phase).toBe('rest');
+    expect(st.awaitingBase).toBe(false);
+  });
+
+  it('keeps the interpolated boundary between the two samples', () => {
+    const quick = createWorkout({
+      type: 'int',
+      ints: [
+        { work: 500, unit: 'm', rest: 0, watts: 150, rate: 20 },
+        { work: 100, unit: 'm', rest: 0, watts: 150, rate: 20 },
+        { work: 500, unit: 'm', rest: 0, watts: 150, rate: 20 },
+      ],
+    });
+    // One sample runs past both the 500 m and the 600 m boundary; the next
+    // closes the 100 m interval from a last sample already beyond it.
+    const st = run(
+      [s(0, 0, ROW), s(100, 400, ROW), s(130, 700, ROW), s(131, 705, ROW)],
+      quick
+    );
+    expect(st.splits).toHaveLength(2);
+    expect(st.splits[1].m).toBe(100);
+    expect(st.splits[1].time).toBeGreaterThanOrEqual(1);
+    expect(st.splits[1].time).toBeLessThanOrEqual(21);
+    expect(st.base.t).toBeGreaterThanOrEqual(130);
+    expect(st.base.t).toBeLessThanOrEqual(131);
   });
 });

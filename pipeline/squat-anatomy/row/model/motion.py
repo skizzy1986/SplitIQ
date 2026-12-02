@@ -11,11 +11,15 @@ maximus) keep wrapping. Which curves those are is read from the model's own flag
 row/model/orient.py, then signs chosen so that the runtime's raw lerps are safe: along each curve, from each
 sample to the next, and round the closing pair.
 
-The self-checks refuse a bake the runtime could not draw, or in which a path or the muscle on it jumps: with the
-ten curves held, no path and no muscle on it should leave its neighbouring steps by more than 15 mm beyond what its
-own knots do (spec-759 errata row 34). The knots, fixed in their bones, carry the pose's own pace; on stroke v2 the
-knee stops within a sample at legsFlat, so the knots alone depart up to 79 mm there, while a path that switches
-departs beyond them.
+The self-checks refuse a bake the runtime could not draw (a curve's or a frame's quaternion whose sign flips between
+samples, the closing pair included), or in which a path or the muscle on it jumps: with the ten curves held, no path
+and no muscle on it should leave its neighbouring steps by more than 15 mm beyond what its own knots do (spec-759
+errata row 34), and no point of a path by more than 15 mm beyond the same point on its knots' straight path (errata
+row 35). The knots, fixed in their bones, carry the pose's own pace; on stroke v2 the knee stops within a sample at
+legsFlat, so the knots alone depart up to 79 mm there. Row 34's figure sets a curve's worst point against its worst
+knot, so where one knot moves fast a switch on a slow part of the path hides under it. Point by point, each point
+is set against its own share of the knots' pace: a point on a straight span is its own chord point and reads zero,
+and a switch reads its jump less only what its own chord points move.
 """
 from dataclasses import dataclass
 
@@ -159,6 +163,31 @@ def knot_departures(model, G):
     return out
 
 
+def _steps(X):
+    """Per step around the cycle and per point (48, n), mm: how far the step leaves the mean of its two neighbouring
+    steps, as pathmodel.departure measures it before it takes the worst point. X (49, n, 3), the last sample the
+    first."""
+    D = np.diff(X, axis=0)
+    return np.linalg.norm(D - (np.roll(D, 1, axis=0) + np.roll(D, -1, axis=0)) / 2, axis=-1) * 1e3
+
+
+def chord_excess(model, P, G):
+    """(54, 48) mm, around the cycle: for each curve and step, the most that any point of its path departs beyond the
+    same point on its knots' straight path (the knots fixed in their bones, no wrap, each span resampled to the
+    curve's nseg intervals as pathmodel.trace resamples the path's), both seen from the curve's carrier bone. P: per
+    curve (49, n, 3), the last sample the first; G: the 48 poses. Errata row 34's measure taken point by point (row
+    35)."""
+    out = np.zeros((len(P), len(G)))
+    for ci, c in enumerate(model.curves):
+        S = []
+        for k in range(len(G)):
+            K = [G[k][b][:3, :3] @ X + G[k][b][:3, 3] for b, X in c.knots]
+            S.append(np.vstack([wrap.resample(K[j:j + 2], c.nseg)[:-1] for j in range(len(K) - 1)] + [K[-1][None]]))
+        bone = carrier(model, ci)
+        out[ci] = (_steps(local(P[ci][:-1], G, bone)) - _steps(local(np.array(S), G, bone))).max(axis=1)
+    return out
+
+
 def twist(Q):
     """The turn about the tangent between adjacent curve points (deg), Q (..., n, 4) -> (..., n - 1)."""
     r = Rot.from_quat(Q[..., :-1, :].reshape(-1, 4)).inv() * Rot.from_quat(Q[..., 1:, :].reshape(-1, 4))
@@ -195,9 +224,10 @@ def muscle_lengths(sh, P):
     return np.array(ids), np.array(out)
 
 
-def self_checks(P, Q, frames, points, vertices, knots):
+def self_checks(P, Q, frames, points, vertices, knots, excess):
     """What a bake must satisfy before it is written: a list of failures, empty when it passes. ``points``,
-    ``vertices`` and ``knots`` are the step departures of departures() and knot_departures()."""
+    ``vertices`` and ``knots`` are the step departures of departures() and knot_departures(), ``excess`` the
+    point-by-point figure of chord_excess()."""
     bad = []
     reach = max(float(np.abs(p - CENTRE).max()) for p in P)
     if reach >= RANGE_M:
@@ -212,6 +242,11 @@ def self_checks(P, Q, frames, points, vertices, knots):
         if along <= 0 or across <= 0:
             bad.append('curve %d: quaternions of adjacent %s have a dot of %.3f' % (
                 ci, 'points' if along <= 0 else 'samples', min(along, across)))
+    across = np.einsum('kjq,kjq->kj', frames[1:, :, 3:], frames[:-1, :, 3:])     # the last pair is the closing one
+    if across.min() <= 0:
+        k, j = np.unravel_index(np.argmin(across), across.shape)
+        bad.append('frame %s: quaternions of samples %d and %d have a dot of %.3f' % (
+            FRAMES[j], k, k + 1, across.min()))
     closes = all(np.array_equal(a[-1], a[0]) for a in list(P) + list(Q) + [frames])
     if not closes:
         bad.append('sample 48 is not sample 0')
@@ -221,4 +256,8 @@ def self_checks(P, Q, frames, points, vertices, knots):
             ci, k = np.unravel_index(np.argmax(E), E.shape)
             bad.append('curve %d: its %s jump %.1f mm beyond its knots between samples %d and %d (limit %g)' % (
                 ci, what, E.max(), k, k + 1, JUMP_MM))
+    if excess.max() > JUMP_MM:
+        ci, k = np.unravel_index(np.argmax(excess), excess.shape)
+        bad.append('curve %d: a point of its path jumps %.1f mm beyond its own chord point between samples %d and %d '
+                   '(limit %g)' % (ci, excess.max(), k, k + 1, JUMP_MM))
     return bad

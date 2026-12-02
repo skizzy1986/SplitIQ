@@ -4,7 +4,7 @@ judge the legs at all 49 samples, and write motion.npz.
 Reads pathmodel.json, stroke.npz and armik.npz, the shipped squat and the squat's fixed inputs; no STL, no rowing
 data, no model file. It refuses to bake from a path model that does not pass its gate, and writes nothing to
 pipeline/row/ unless the bake passes its self-checks and the legs their limits; the report goes to
-out/row/motion.json either way. About 12 minutes, most of it the 49 collision judgements, one at a time; CI does
+out/row/motion.json either way. About 10 minutes, most of it the 49 collision judgements, one at a time; CI does
 not run it and reads the committed cache.
 """
 from dataclasses import dataclass, fields
@@ -95,7 +95,8 @@ def compute(sh, ctx, model, zs, za, log=print):
     rows.append(rows[0])
     points, vertices = motion.departures(model, sh, P, np.array(V), G)
     knots = motion.knot_departures(model, G)
-    failures = motion.self_checks(P, Q, frames, points, vertices, knots)
+    excess = motion.chord_excess(model, P, G)
+    failures = motion.self_checks(P, Q, frames, points, vertices, knots, excess)
     depth = np.array([r['max_depth_mm'] for r in rows])
     deep = np.array([r['deep_pct'] for r in rows])
     for k, r in enumerate(rows[:-1]):
@@ -140,6 +141,9 @@ def compute(sh, ctx, model, zs, za, log=print):
     log('beyond the knots, as the rule judges it: points %.1f mm (curve %d, samples %d and %d), vertices %.1f mm '
         '(curve %d, samples %d and %d); limit %g' % ((points - knots).max(), ep[0], ep[1], ep[1] + 1,
                                                      (vertices - knots).max(), ev[0], ev[1], ev[1] + 1, JUMP_MM))
+    ec, ek = np.unravel_index(np.argmax(excess), excess.shape)
+    log('point by point, beyond each point\'s own chord point: %.1f mm (curve %d, samples %d and %d); limit %g' % (
+        excess.max(), ec, ek, ek + 1, JUMP_MM))
     log('legs over the stroke: deepest %.2f mm at sample %d (limit %g); largest share over 5 mm %.2f %% at sample %d '
         '(limit %g)' % (depth.max(), int(np.argmax(depth)), LEGS_MAX_DEPTH_MM, deep.max(), int(np.argmax(deep)),
                         LEGS_DEEP_PCT))

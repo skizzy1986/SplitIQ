@@ -28,7 +28,7 @@ STAGES = {s.name: s for s in [
     Stage('upper', upper.run, ('stroke.npz', 'armik.npz', 'the shipped squat', 'base', 'st_W', 'Tcur'), upper.OUTPUTS,
           'the STLs', '~1600', False),
     Stage('motion', motion.run, ('pathmodel.json', 'stroke.npz', 'armik.npz', 'the shipped squat'), motion.OUTPUTS,
-          'nothing fetched', '~900', False),
+          'nothing fetched', '~600', False),
 ]}
 
 # sha256 of each committed cache. Regenerate and re-pin only when the change is intended, and say which machine

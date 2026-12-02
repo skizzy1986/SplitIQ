@@ -76,6 +76,8 @@ vi.mock('../../../StrengthLogger.jsx', () => ({
 vi.mock('../../../hooks/useSessions.js', () => ({
   useSessions: () => ({ data: [] }),
 }));
+// Train's empty-plan cue reads training settings and anchors (#869).
+vi.mock('../../../hooks/useEasyBand.js', () => ({ useEasyBand: () => null }));
 
 import MobileApp from '../MobileApp.jsx';
 

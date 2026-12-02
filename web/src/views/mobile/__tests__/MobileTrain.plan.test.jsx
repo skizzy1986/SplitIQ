@@ -46,6 +46,8 @@ vi.mock('../../../hooks/useSessions.js', () => ({
 vi.mock('../../../hooks/useAnchors.js', () => ({
   useAnchors: () => ({ cp: 240 }),
 }));
+// Train's empty-plan cue reads training settings and anchors (#869).
+vi.mock('../../../hooks/useEasyBand.js', () => ({ useEasyBand: () => null }));
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MobileTrain from '../MobileTrain.jsx';

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { msg } from '@lingui/core/macro';
 import ErgLiveView from '../ErgLiveView.jsx';
@@ -6,11 +6,25 @@ import StrengthLogger from '../../StrengthLogger.jsx';
 import { THEME } from '../../constants/theme.js';
 import SessionExitBar from '../../components/mobile/SessionExitBar.jsx';
 import ScreenHeader from '../../components/ScreenHeader.jsx';
-import { FONT } from '../../constants/type.js';
-import { RADIUS, SPACE, TYPE } from '../../constants/tokens.js';
+import SportChips from '../../components/train/SportChips.jsx';
+import StartPanel from '../../components/train/StartPanel.jsx';
+import WeekStrip from '../../components/train/WeekStrip.jsx';
+import UpNextList from '../../components/train/UpNextList.jsx';
+import EmptyPlanCue from '../../components/train/EmptyPlanCue.jsx';
+import ToolsRow from '../../components/train/ToolsRow.jsx';
+import { SPACE, TYPE } from '../../constants/tokens.js';
 import { useSessions } from '../../hooks/useSessions.js';
+import { useEasyBand } from '../../hooks/useEasyBand.js';
 import { PLANNED_STATUS } from '../../constants/sessionStatus.js';
 import { readLiveErgFlag } from '../../live-erg/liveErgFlag.js';
+import { dateLocale } from '../../utils/displayLocale.js';
+import {
+  defaultChip,
+  plannedToday,
+  todayIso,
+  upNext,
+  weekDays,
+} from '../../utils/trainPlan.js';
 
 // Train is the doing: the session in front of you. It absorbs what were the
 // separate "Live" and "Strength" tabs — DESIGN_BRIEF.md §2.2.
@@ -66,9 +80,32 @@ const PLAN_ENTRY = {
 
 export { ENTRIES, PLAN_ENTRY };
 
+// Section label for the landing (#869): an h2 styled as Today's eyebrows.
+function Section({ id, children }) {
+  return (
+    <h2
+      id={id}
+      style={{
+        margin: `${SPACE.xl}px 0 ${SPACE.sm}px`,
+        fontSize: TYPE.label.size,
+        fontWeight: TYPE.label.weight,
+        letterSpacing: TYPE.label.letterSpacing,
+        color: THEME.textSubtle,
+      }}
+    >
+      {children}
+    </h2>
+  );
+}
+
 export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
-  const { i18n } = useLingui();
+  const { t, i18n } = useLingui();
   const { data: sessions } = useSessions({ mode: 'all' });
+  // Above the early returns (hooks rule): the chip survives a live session,
+  // because this stays mounted while one replaces its content. null until
+  // the user picks one, so the default follows the data once it arrives.
+  const [picked, setPicked] = useState(null);
+  const band = useEasyBand();
   // Minimal shape for ErgLiveView — don't pull sessionLog.js into the
   // MobileApp chunk just to pick today's planned erg.
   const plannedSessions = useMemo(
@@ -108,6 +145,23 @@ export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
       </>
     );
 
+  // The landing (#869, phone Option C): sport first, then the plan, which is
+  // never filtered by the chip (Gate 2, decision 1), then the tools.
+  const today = todayIso();
+  const chip = picked ?? defaultChip(sessions, today);
+  const entries =
+    chip === 'strength'
+      ? [ENTRIES[1]]
+      : readLiveErgFlag()
+        ? [ENTRIES[0], PLAN_ENTRY]
+        : [ENTRIES[0]];
+  const next = upNext(sessions, today, 3);
+  const { low: from, high: to } = band ?? {};
+  const dateMeta = new Date(`${today}T00:00:00`).toLocaleDateString(
+    dateLocale(i18n.locale, 'en-GB'),
+    { weekday: 'short', day: 'numeric', month: 'short' }
+  );
+
   return (
     <div
       style={{
@@ -116,54 +170,86 @@ export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
         minHeight: '100vh',
       }}
     >
-      <ScreenHeader
-        title={<Trans comment="Heading, all capitals">START A SESSION</Trans>}
+      <ScreenHeader title={<Trans>Train</Trans>} meta={dateMeta} />
+
+      <SportChips
+        label={t({
+          message: 'Choose a sport',
+          comment: 'Screen reader name of the Erg and Strength choice',
+        })}
+        options={[
+          { id: 'erg', label: t`Erg` },
+          { id: 'strength', label: t`Strength` },
+        ]}
+        value={chip}
+        onChange={setPicked}
+      />
+      <StartPanel
+        planned={plannedToday(sessions, today, chip)}
+        plannedEyebrow={t({
+          message: 'TODAY · PLANNED',
+          comment: "Eyebrow over today's planned session, all capitals",
+        })}
+        entries={entries.map((e) => ({
+          mode: e.mode,
+          label: i18n._(ENTRY_MESSAGES[e.mode].label),
+          detail: i18n._(ENTRY_MESSAGES[e.mode].detail),
+        }))}
+        onStart={onMode}
+        locale={i18n.locale}
       />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: SPACE.sm }}>
-        {(readLiveErgFlag()
-          ? [ENTRIES[0], PLAN_ENTRY, ENTRIES[1]]
-          : ENTRIES
-        ).map((e) => (
-          <button
-            key={e.mode}
-            onClick={() => onMode(e.mode)}
-            style={{
-              display: 'block',
-              width: '100%',
-              textAlign: 'left',
-              background: THEME.surface,
-              border: `1px solid ${THEME.border}`,
-              borderLeft: `3px solid ${THEME[e.token]}`,
-              borderRadius: RADIUS.md,
-              padding: `${SPACE.lg}px`,
-              cursor: 'pointer',
-              fontFamily: FONT.sans,
-            }}
-          >
-            <div
-              style={{
-                fontSize: TYPE.title.size,
-                fontWeight: TYPE.title.weight,
-                letterSpacing: TYPE.title.letterSpacing,
-                color: THEME.text,
-              }}
-            >
-              {i18n._(ENTRY_MESSAGES[e.mode].label)}
-            </div>
-            <div
-              style={{
-                fontSize: TYPE.bodySm.size,
-                fontWeight: TYPE.bodySm.weight,
-                color: THEME.muted,
-                marginTop: SPACE.xs,
-              }}
-            >
-              {i18n._(ENTRY_MESSAGES[e.mode].detail)}
-            </div>
-          </button>
-        ))}
-      </div>
+      <Section id="train-week">
+        <Trans comment="Section heading, all capitals">THIS WEEK</Trans>
+      </Section>
+      <WeekStrip
+        labelledBy="train-week"
+        days={weekDays(sessions, today)}
+        locale={i18n.locale}
+        markText={{
+          done: t({ message: 'Done', comment: 'A day with a session done' }),
+          planned: t({
+            message: 'Planned',
+            comment: 'A day with a session planned',
+          }),
+          none: t`Nothing planned`,
+        }}
+      />
+
+      <Section id="train-next">
+        <Trans comment="Section heading, all capitals">UP NEXT</Trans>
+      </Section>
+      {next.length ? (
+        <UpNextList
+          labelledBy="train-next"
+          rows={next}
+          today={today}
+          todayLabel={t`Today`}
+          locale={i18n.locale}
+        />
+      ) : (
+        <EmptyPlanCue
+          heading={t`Nothing planned`}
+          text={t`Easy base work is steady rowing you could keep going for a long time.`}
+          guide={
+            band
+              ? t`Keep your heart rate between ${from} and ${to} bpm.`
+              : t`Keep the effort easy enough to speak in full sentences.`
+          }
+        />
+      )}
+
+      <ToolsRow
+        heading={t({
+          message: 'TOOLS',
+          comment: 'Section heading, all capitals',
+        })}
+        label={t({
+          message: 'Squat',
+          comment: 'Link to the squat movement tool',
+        })}
+        note={t`Modelled reference, not a measurement of you`}
+      />
     </div>
   );
 }

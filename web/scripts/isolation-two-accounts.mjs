@@ -51,14 +51,10 @@ export function assertSafeTarget(url) {
     throw new Error('isolation: missing or invalid SPLITIQ_SUPABASE_URL');
   }
   if (ref === PRODUCTION_PROJECT_REF) {
-    throw new Error(
-      'isolation: refused — this URL is the production project',
-    );
+    throw new Error('isolation: refused — this URL is the production project');
   }
   if (ref !== DEV_PROJECT_REF) {
-    throw new Error(
-      'isolation: refused — URL is not the SplitIQ dev project',
-    );
+    throw new Error('isolation: refused — URL is not the SplitIQ dev project');
   }
   return ref;
 }
@@ -123,7 +119,7 @@ async function inviteSignup(url, anonKey, { email, password, code }) {
   });
   if (!res.ok || !res.data || res.data.ok !== true) {
     throw new Error(
-      `isolation: invite-signup failed (${res.status} ${res.data?.error || 'unknown'})`,
+      `isolation: invite-signup failed (${res.status} ${res.data?.error || 'unknown'})`
     );
   }
 }
@@ -138,10 +134,15 @@ export async function runIsolation({
   assertSafeTarget(url);
   if (!anonKey) throw new Error('isolation: missing SPLITIQ_SUPABASE_ANON_KEY');
   if (!serviceKey) {
-    throw new Error('isolation: missing SPLITIQ_SERVICE_ROLE_KEY (setup and teardown only)');
+    throw new Error(
+      'isolation: missing SPLITIQ_SERVICE_ROLE_KEY (setup and teardown only)'
+    );
   }
 
-  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  const stamp = now
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d+Z$/, 'Z');
   const accounts = ['a', 'b'].map((tag) => ({
     tag,
     email: `isolation-${stamp}-${tag}@example.invalid`,
@@ -151,14 +152,21 @@ export async function runIsolation({
   const date = '2026-11-29';
   const label = `Isolation ${stamp}`;
   const created = [];
-  const report = { ok: false, checks: [], accounts: accounts.map((a) => a.email) };
+  const report = {
+    ok: false,
+    checks: [],
+    accounts: accounts.map((a) => a.email),
+  };
 
   const admin = (path, opts = {}) =>
     api(url, path, { anonKey: serviceKey, jwt: serviceKey, ...opts });
 
   const check = (name, pass, detail) => {
     report.checks.push({ name, pass, detail: detail ?? null });
-    if (!pass) throw new Error(`isolation: failed: ${name}${detail ? ` (${detail})` : ''}`);
+    if (!pass)
+      throw new Error(
+        `isolation: failed: ${name}${detail ? ` (${detail})` : ''}`
+      );
     log(`ok  ${name}`);
   };
 
@@ -171,17 +179,24 @@ export async function runIsolation({
           code_hash: hashCode(account.code),
           max_uses: 1,
           uses: 0,
-          expires_at: new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+          expires_at: new Date(
+            now.getTime() + 14 * 24 * 60 * 60 * 1000
+          ).toISOString(),
           note: `isolation #796 ${stamp} ${account.tag}`,
         },
       });
       check(
         `insert invite hash ${account.tag}`,
         inserted.ok,
-        inserted.ok ? null : String(inserted.status),
+        inserted.ok ? null : String(inserted.status)
       );
       await inviteSignup(url, anonKey, account);
-      const session = await signIn(url, anonKey, account.email, account.password);
+      const session = await signIn(
+        url,
+        anonKey,
+        account.email,
+        account.password
+      );
       account.token = session.token;
       account.userId = session.userId;
       created.push(account);
@@ -191,14 +206,20 @@ export async function runIsolation({
 
     // Sequential sign-ins on one "device": A first, then B, each with its own JWT.
     for (const account of created) {
-      const own = await api(url, '/rest/v1/strength_workouts?select=id,user_id', {
-        anonKey,
-        jwt: account.token,
-      });
+      const own = await api(
+        url,
+        '/rest/v1/strength_workouts?select=id,user_id',
+        {
+          anonKey,
+          jwt: account.token,
+        }
+      );
       check(
         `${account.tag} reads own strength_workouts`,
-        own.ok && Array.isArray(own.data) && own.data.every((r) => r.user_id === account.userId),
-        own.ok ? `count=${own.data.length}` : String(own.status),
+        own.ok &&
+          Array.isArray(own.data) &&
+          own.data.every((r) => r.user_id === account.userId),
+        own.ok ? `count=${own.data.length}` : String(own.status)
       );
     }
 
@@ -207,12 +228,12 @@ export async function runIsolation({
     const bAsA = await api(
       url,
       `/rest/v1/strength_workouts?select=id,user_id&user_id=eq.${b.userId}`,
-      { anonKey, jwt: a.token },
+      { anonKey, jwt: a.token }
     );
     check(
       'A does not see B strength_workouts',
       bAsA.ok && Array.isArray(bAsA.data) && bAsA.data.length === 0,
-      bAsA.ok ? `count=${bAsA.data.length}` : String(bAsA.status),
+      bAsA.ok ? `count=${bAsA.data.length}` : String(bAsA.status)
     );
 
     for (const account of created) {
@@ -234,19 +255,19 @@ export async function runIsolation({
       check(
         `${account.tag} inserts the shared date and label`,
         ins.ok,
-        ins.ok ? null : JSON.stringify(ins.data),
+        ins.ok ? null : JSON.stringify(ins.data)
       );
     }
 
     const view = await admin(
-      `/rest/v1/sessions_no_strava?select=id,user_id,date,label,source&user_id=in.(${a.userId},${b.userId})&label=eq.${encodeURIComponent(label)}`,
+      `/rest/v1/sessions_no_strava?select=id,user_id,date,label,source&user_id=in.(${a.userId},${b.userId})&label=eq.${encodeURIComponent(label)}`
     );
     const rows = Array.isArray(view.data) ? view.data : [];
     const ids = new Set(rows.map((r) => r.user_id));
     check(
       'sessions_no_strava shows one shared-label row per account',
       view.ok && rows.length === 2 && ids.has(a.userId) && ids.has(b.userId),
-      view.ok ? `count=${rows.length}` : String(view.status),
+      view.ok ? `count=${rows.length}` : String(view.status)
     );
 
     const steal = await api(
@@ -259,12 +280,19 @@ export async function runIsolation({
         // return=representation: return=minimal is 204 even when zero rows changed.
         prefer: 'return=representation',
         body: { depth: 'full' },
-      },
+      }
     );
     // RLS should make this a no-op (200 with zero rows, or 204) or a 401/403.
     const stole =
-      steal.status === 200 && steal.data && Array.isArray(steal.data) && steal.data.length > 0;
-    check('A cannot update B user_training_settings', !stole && steal.status < 500, `status=${steal.status}`);
+      steal.status === 200 &&
+      steal.data &&
+      Array.isArray(steal.data) &&
+      steal.data.length > 0;
+    check(
+      'A cannot update B user_training_settings',
+      !stole && steal.status < 500,
+      `status=${steal.status}`
+    );
 
     const privileged = await api(url, '/rest/v1/rpc/sample_data_clear', {
       anonKey,
@@ -275,7 +303,7 @@ export async function runIsolation({
     check(
       'A cannot call sample_data_clear for B',
       !privileged.ok,
-      `status=${privileged.status}`,
+      `status=${privileged.status}`
     );
 
     report.ok = report.checks.every((c) => c.pass);
@@ -302,16 +330,36 @@ async function cleanup({ url, anonKey, serviceKey, created, admin, log }) {
     const inList = ids.join(',');
     // Deletes only, no row bodies. sessions and strength_workouts have no
     // foreign key to auth.users, so they would otherwise be left behind.
-    await admin(`/rest/v1/strength_sets?user_id=in.(${inList})`, { method: 'DELETE' });
-    await admin(`/rest/v1/strength_workouts?user_id=in.(${inList})`, { method: 'DELETE' });
-    await admin(`/rest/v1/sessions?user_id=in.(${inList})`, { method: 'DELETE' });
-    await admin(`/rest/v1/sample_data_rows?user_id=in.(${inList})`, { method: 'DELETE' });
-    await admin(`/rest/v1/user_training_settings?user_id=in.(${inList})`, { method: 'DELETE' });
-    await admin(`/rest/v1/anchors?user_id=in.(${inList})`, { method: 'DELETE' });
-    await admin(`/rest/v1/templates?user_id=in.(${inList})`, { method: 'DELETE' });
-    await admin(`/rest/v1/workout_assignments?user_id=in.(${inList})`, { method: 'DELETE' });
-    await admin(`/rest/v1/exercise_prefs?user_id=in.(${inList})`, { method: 'DELETE' });
-    await admin(`/rest/v1/invite_codes?note=like.isolation #796*`, { method: 'DELETE' });
+    await admin(`/rest/v1/strength_sets?user_id=in.(${inList})`, {
+      method: 'DELETE',
+    });
+    await admin(`/rest/v1/strength_workouts?user_id=in.(${inList})`, {
+      method: 'DELETE',
+    });
+    await admin(`/rest/v1/sessions?user_id=in.(${inList})`, {
+      method: 'DELETE',
+    });
+    await admin(`/rest/v1/sample_data_rows?user_id=in.(${inList})`, {
+      method: 'DELETE',
+    });
+    await admin(`/rest/v1/user_training_settings?user_id=in.(${inList})`, {
+      method: 'DELETE',
+    });
+    await admin(`/rest/v1/anchors?user_id=in.(${inList})`, {
+      method: 'DELETE',
+    });
+    await admin(`/rest/v1/templates?user_id=in.(${inList})`, {
+      method: 'DELETE',
+    });
+    await admin(`/rest/v1/workout_assignments?user_id=in.(${inList})`, {
+      method: 'DELETE',
+    });
+    await admin(`/rest/v1/exercise_prefs?user_id=in.(${inList})`, {
+      method: 'DELETE',
+    });
+    await admin(`/rest/v1/invite_codes?note=like.isolation #796*`, {
+      method: 'DELETE',
+    });
     for (const account of created) {
       const del = await api(url, `/auth/v1/admin/users/${account.userId}`, {
         anonKey: serviceKey,
@@ -321,7 +369,7 @@ async function cleanup({ url, anonKey, serviceKey, created, admin, log }) {
       log(`cleanup delete user ${account.tag}: ${del.status}`);
     }
     const leftover = await admin(
-      `/rest/v1/sessions_no_strava?select=id&user_id=in.(${inList})`,
+      `/rest/v1/sessions_no_strava?select=id&user_id=in.(${inList})`
     );
     const n = Array.isArray(leftover.data) ? leftover.data.length : -1;
     if (n !== 0) {
@@ -345,7 +393,9 @@ async function main() {
     ...env,
     log: (line) => console.log(line),
   });
-  console.log(JSON.stringify({ ok: report.ok, checks: report.checks }, null, 2));
+  console.log(
+    JSON.stringify({ ok: report.ok, checks: report.checks }, null, 2)
+  );
   if (!report.ok) process.exit(1);
 }
 
@@ -355,4 +405,3 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   });
 }
-

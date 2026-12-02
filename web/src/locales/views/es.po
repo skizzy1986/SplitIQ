@@ -57,6 +57,21 @@ msgstr "{del, plural, one {Se eliminará {del} sesión importada.} other {Se eli
 msgid "{doneCount, plural, one {✓ DONE} other {✓ DONE ×{doneCount}}}"
 msgstr "{doneCount, plural, one {✓ HECHA} other {✓ HECHAS ×{doneCount}}}"
 
+#. Live erg: metres rowed in this interval, no planned length
+#: src/live-erg/IntervalProgress.jsx
+msgid "{doneText} m"
+msgstr "{doneText} m"
+
+#. Live erg: time rowed of the planned interval length (m:ss)
+#: src/live-erg/IntervalProgress.jsx
+msgid "{doneText} of {lengthText}"
+msgstr "{doneText} de {lengthText}"
+
+#. Live erg: metres rowed of the planned interval length
+#: src/live-erg/IntervalProgress.jsx
+msgid "{doneText} of {lengthText} m"
+msgstr "{doneText} de {lengthText} m"
+
 #: src/utils/stravaStatus.js
 msgid "{hours, plural, one {{hours} hour ago} other {{hours} hours ago}}"
 msgstr "{hours, plural, one {hace {hours} hora} other {hace {hours} horas}}"
@@ -76,6 +91,16 @@ msgstr "{keep, plural, one {Se conservó {keep} sesión importada, sin la potenc
 #: src/utils/stravaDisconnect.js
 msgid "{keep, plural, one {{keep} imported session with your own sRPE or notes will be kept, without Strava power and heart rate.} other {{keep} imported sessions with your own sRPE or notes will be kept, without Strava power and heart rate.}}"
 msgstr "{keep, plural, one {Se conservará {keep} sesión importada con tu propio sRPE o tus notas, sin la potencia ni la frecuencia cardíaca de Strava.} other {Se conservarán {keep} sesiones importadas con tu propio sRPE o tus notas, sin la potencia ni la frecuencia cardíaca de Strava.}}"
+
+#. Live erg: time left in this interval (m:ss)
+#: src/live-erg/IntervalProgress.jsx
+msgid "{leftText} left"
+msgstr "Quedan {leftText}"
+
+#. Live erg: metres left in this interval
+#: src/live-erg/IntervalProgress.jsx
+msgid "{leftText} m left"
+msgstr "Quedan {leftText} m"
 
 #: src/utils/stravaStatus.js
 msgid "{minutes, plural, one {{minutes} minute ago} other {{minutes} minutes ago}}"
@@ -1113,6 +1138,11 @@ msgstr "SEGUIMIENTO DE LESIONES"
 msgid "Integrations"
 msgstr "Integraciones"
 
+#. Live erg bar name
+#: src/live-erg/IntervalProgress.jsx
+msgid "Interval progress"
+msgstr "Progreso del intervalo"
+
 #: src/utils/stravaStatus.js
 msgid "just now"
 msgstr "justo ahora"
@@ -1653,6 +1683,11 @@ msgstr "Potencia pico, {window} min"
 msgid "Pick a workout"
 msgstr "Elegir un entrenamiento"
 
+#. Live erg: every planned interval is rowed (rowing words)
+#: src/live-erg/LiveErgSession.jsx
+msgid "Piece done"
+msgstr "Pieza terminada"
+
 #. Desktop Train pane
 #: src/App.jsx
 #: src/views/PlanView.jsx
@@ -1880,6 +1915,31 @@ msgstr "REPITE LA CONTRASEÑA NUEVA"
 #: src/views/RecoveryView.jsx
 msgid "resolved {date}"
 msgstr "resuelta el {date}"
+
+#. Live erg: the rest between intervals, when no next one is planned
+#: src/live-erg/LiveErgSession.jsx
+msgid "Rest"
+msgstr "Descanso"
+
+#. Live erg: the rest, then the next interval and its targets; spm stays as is
+#: src/live-erg/LiveErgSession.jsx
+msgid "Rest · next: Interval {nextNo} · {nextWatts} W · {nextRate} spm"
+msgstr "Descanso · siguiente: intervalo {nextNo} · {nextWatts} W · {nextRate} spm"
+
+#. Live erg: the rest, then the next interval and its targets
+#: src/live-erg/LiveErgSession.jsx
+msgid "Rest · next: Interval {nextNo} · {nextWatts} W · {nextRate} strokes/min"
+msgstr "Descanso · siguiente: intervalo {nextNo} · {nextWatts} W · {nextRate} paladas/min"
+
+#. Live erg: the rest countdown, time left (m:ss)
+#: src/live-erg/IntervalProgress.jsx
+msgid "Rest {leftText}"
+msgstr "Descanso {leftText}"
+
+#. Live erg bar name
+#: src/live-erg/IntervalProgress.jsx
+msgid "Rest progress"
+msgstr "Progreso del descanso"
 
 #. All capitals
 #. All capitals
@@ -2827,6 +2887,11 @@ msgstr "potencia promedio de trabajo"
 #: src/utils/stravaStatus.js
 msgid "Working backwards from {from}."
 msgstr "Importando hacia atrás desde {from}."
+
+#. Live erg: every planned interval is rowed (plain words)
+#: src/live-erg/LiveErgSession.jsx
+msgid "Workout done"
+msgstr "Entrenamiento terminado"
 
 #. Accessible name of the year-of-birth field
 #. Label above the year-of-birth field

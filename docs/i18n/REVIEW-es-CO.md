@@ -58,7 +58,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hdxhKx` | We could not sign you in. Try again. | No pudimos iniciar sesión. Inténtalo de nuevo. | Login error for any unrecognised cause. Only shown in Spanish. · src/utils/authError.js |
 | `y1oEoC` | Wrong email or password. | Correo o contraseña incorrectos. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 
-## Dashboard views (src/locales/views, 614 strings)
+## Dashboard views (src/locales/views, 627 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -74,11 +74,16 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `pG7I-U` | {del, plural, one {{del} imported session deleted.} other {{del} imported sessions deleted.}} | {del, plural, one {Se eliminó {del} sesión importada.} other {Se eliminaron {del} sesiones importadas.}} | src/utils/stravaDisconnect.js |
 | `5L75vu` | {del, plural, one {{del} imported session will be deleted.} other {{del} imported sessions will be deleted.}} | {del, plural, one {Se eliminará {del} sesión importada.} other {Se eliminarán {del} sesiones importadas.}} | src/utils/stravaDisconnect.js |
 | `Dnks7s` | {doneCount, plural, one {✓ DONE} other {✓ DONE ×{doneCount}}} | {doneCount, plural, one {✓ HECHA} other {✓ HECHAS ×{doneCount}}} | Day badge, all capitals: sessions done that day · src/views/CalendarView.jsx |
+| `EERNm-` | {doneText} m | {doneText} m | Live erg: metres rowed in this interval, no planned length · src/live-erg/IntervalProgress.jsx |
+| `7yi7rx` | {doneText} of {lengthText} | {doneText} de {lengthText} | Live erg: time rowed of the planned interval length (m:ss) · src/live-erg/IntervalProgress.jsx |
+| `bXVyVQ` | {doneText} of {lengthText} m | {doneText} de {lengthText} m | Live erg: metres rowed of the planned interval length · src/live-erg/IntervalProgress.jsx |
 | `bPg3IX` | {hours, plural, one {{hours} hour ago} other {{hours} hours ago}} | {hours, plural, one {hace {hours} hora} other {hace {hours} horas}} | src/utils/stravaStatus.js |
 | `nq0EGc` | {importedText}; {matchedText} | {importedText}; {matchedText} | src/utils/stravaStatus.js |
 | `1G3v_e` | {importedText}. New Strava activities are imported automatically. | {importedText}. Las actividades nuevas de Strava se importan automáticamente. | src/utils/stravaStatus.js |
 | `dgqjPM` | {keep, plural, one {{keep} imported session kept, without Strava power and heart rate.} other {{keep} imported sessions kept, without Strava power and heart rate.}} | {keep, plural, one {Se conservó {keep} sesión importada, sin la potencia ni la frecuencia cardíaca de Strava.} other {Se conservaron {keep} sesiones importadas, sin la potencia ni la frecuencia cardíaca de Strava.}} | src/utils/stravaDisconnect.js |
 | `kJOby-` | {keep, plural, one {{keep} imported session with your own sRPE or notes will be kept, without Strava power and heart rate.} other {{keep} imported sessions with your own sRPE or notes will be kept, without Strava power and heart rate.}} | {keep, plural, one {Se conservará {keep} sesión importada con tu propio sRPE o tus notas, sin la potencia ni la frecuencia cardíaca de Strava.} other {Se conservarán {keep} sesiones importadas con tu propio sRPE o tus notas, sin la potencia ni la frecuencia cardíaca de Strava.}} | src/utils/stravaDisconnect.js |
+| `m2Sbrb` | {leftText} left | Quedan {leftText} | Live erg: time left in this interval (m:ss) · src/live-erg/IntervalProgress.jsx |
+| `nzvlC_` | {leftText} m left | Quedan {leftText} m | Live erg: metres left in this interval · src/live-erg/IntervalProgress.jsx |
 | `mJpJDC` | {minutes, plural, one {{minutes} minute ago} other {{minutes} minutes ago}} | {minutes, plural, one {hace {minutes} minuto} other {hace {minutes} minutos}} | src/utils/stravaStatus.js |
 | `lLqGYe` | {minutes, plural, one {# minute of cycling at an average {speed} km/h.} other {# minutes of cycling at an average {speed} km/h.}} | {minutes, plural, one {# minuto de ciclismo a un promedio de {speed} km/h.} other {# minutos de ciclismo a un promedio de {speed} km/h.}} | Session headline; # is the number of minutes · src/views/SessionView.jsx |
 | `AsyQBW` | {minutes, plural, one {# minute of cycling at an average {watts} W, most of it in {zoneName}.} other {# minutes of cycling at an average {watts} W, most of it in {zoneName}.}} | {minutes, plural, one {# minuto de ciclismo a un promedio de {watts} W, la mayor parte en {zoneName}.} other {# minutos de ciclismo a un promedio de {watts} W, la mayor parte en {zoneName}.}} | Session headline; # is the number of minutes · src/views/SessionView.jsx |
@@ -295,6 +300,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `KpFRBw` | Importing history — {imported} imported, {adopted} matched to existing sessions. Continuing automatically. | Importando historial: {imported} importadas, {adopted} vinculadas a sesiones existentes. Sigue automáticamente. | src/utils/stravaStatus.js |
 | `FLn-wp` | INJURY WATCH | SEGUIMIENTO DE LESIONES | Card title, all capitals · src/views/RecoveryView.jsx |
 | `nbfdhU` | Integrations | Integraciones | Settings section heading above the Strava panel · src/views/SettingsView.jsx |
+| `-mRhav` | Interval progress | Progreso del intervalo | Live erg bar name · src/live-erg/IntervalProgress.jsx |
 | `xOTzt5` | just now | justo ahora | src/utils/stravaStatus.js |
 | `9Fzwzd` | Just row | Solo remar | src/views/mobile/MobileToday.jsx |
 | `JXtXG8` | Just Row, 15 s pause | Just Row, pausa de 15 s | src/live-erg/LiveErgSession.jsx |
@@ -415,6 +421,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `7MZxzw` | Password changed. | Contraseña cambiada. | Change-password success message · src/components/ChangePasswordPanel.jsx |
 | `5SchA7` | Peak power, {window} min | Potencia pico, {window} min | src/components/session/MoreDetail.jsx |
 | `LEwweY` | Pick a workout | Elegir un entrenamiento | src/views/mobile/MobileToday.jsx |
+| `iHVfhC` | Piece done | Pieza terminada | Live erg: every planned interval is rowed (rowing words) · src/live-erg/LiveErgSession.jsx |
 | `GdgCoi` | Plan | Plan | Desktop Train pane · src/App.jsx · src/views/PlanView.jsx |
 | `B08adi` | Plan a session | Planificar una sesión | Build an interval workout before connecting the PM5 · src/live-erg/LiveErgSession.jsx · src/views/mobile/MobileTrain.jsx |
 | `h90kNe` | Plan intervals | Planificar intervalos | src/views/mobile/MobileToday.jsx |
@@ -462,6 +469,11 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `VxEByY` | Removed. | Quitado. | Confirmation after removing the year of birth · src/components/BirthYearForm.jsx |
 | `l0DqF2` | REPEAT THE NEW PASSWORD | REPITE LA CONTRASEÑA NUEVA | Change-password field label, all capitals · src/components/ChangePasswordPanel.jsx |
 | `9i9Bip` | resolved {date} | resuelta el {date} | Injury resolved date · src/views/RecoveryView.jsx |
+| `P0svFp` | Rest | Descanso | Live erg: the rest between intervals, when no next one is planned · src/live-erg/LiveErgSession.jsx |
+| `eWQPNv` | Rest · next: Interval {nextNo} · {nextWatts} W · {nextRate} spm | Descanso · siguiente: intervalo {nextNo} · {nextWatts} W · {nextRate} spm | Live erg: the rest, then the next interval and its targets; spm stays as is · src/live-erg/LiveErgSession.jsx |
+| `oWF4bW` | Rest · next: Interval {nextNo} · {nextWatts} W · {nextRate} strokes/min | Descanso · siguiente: intervalo {nextNo} · {nextWatts} W · {nextRate} paladas/min | Live erg: the rest, then the next interval and its targets · src/live-erg/LiveErgSession.jsx |
+| `sayHIw` | Rest {leftText} | Descanso {leftText} | Live erg: the rest countdown, time left (m:ss) · src/live-erg/IntervalProgress.jsx |
+| `YTYctZ` | Rest progress | Progreso del descanso | Live erg bar name · src/live-erg/IntervalProgress.jsx |
 | `BPmK5_` | RESTING HR | FC EN REPOSO | All capitals · All capitals · src/views/mobile/MobileRecovery.jsx · src/views/RecoveryView.jsx |
 | `KqWf7J` | RESTING HR TREND | TENDENCIA DE FC EN REPOSO | Chart title, all capitals · src/views/RecoveryView.jsx |
 | `RTFfQq` | RESTING HR TREND — 14 DAYS | TENDENCIA DE FC EN REPOSO — 14 DÍAS | Chart title, all capitals · src/views/mobile/MobileRecovery.jsx |
@@ -662,6 +674,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `qRILxq` | Work | Trabajo | src/components/session/SessionSummary.jsx |
 | `0qdR_Q` | working avg power | potencia promedio de trabajo | src/views/OverviewView.jsx |
 | `3_fJQg` | Working backwards from {from}. | Importando hacia atrás desde {from}. | src/utils/stravaStatus.js |
+| `VVKhog` | Workout done | Entrenamiento terminado | Live erg: every planned interval is rowed (plain words) · src/live-erg/LiveErgSession.jsx |
 | `PuEn8k` | Year of birth | Año de nacimiento | Accessible name of the year-of-birth field · Label above the year-of-birth field · src/components/BirthYearForm.jsx |
 | `5stnf9` | You are on the no-strap path. You rate effort by feel. | Estás en el camino sin banda. Calificas el esfuerzo a tu sensación. | Settings: current path is the no-strap path, rating effort by feel · src/views/TrainingSettingsSection.jsx |
 | `0CxgJ1` | You are on the strap path. | Estás en el camino con banda. | Settings: current path is the strap path · src/views/TrainingSettingsSection.jsx |

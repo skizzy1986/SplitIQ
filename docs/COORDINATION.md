@@ -5,7 +5,7 @@ before starting work. The official decision log is the private ops repo's
 `docs/ROADMAP.md` (D30 to D36). `VISION.md` still wins where docs disagree;
 see the VISION.md rule below.
 
-Last updated: 2 December 2026, 07:59 Perth (UTC+8). Re-query GitHub
+Last updated: 2 December 2026, 22:13 Perth (UTC+8). Re-query GitHub
 before treating the status section as live.
 
 ## Roadmap order (D31)
@@ -59,13 +59,37 @@ Scott confirmed this order on 25 November 2026 at 10:48 Perth:
 
 | Owner | Owns | Leaves alone |
 |---|---|---|
-| Claude Code | Pipeline slices [#755](https://github.com/skizzy1986/SplitIQ/issues/755)–[#761](https://github.com/skizzy1986/SplitIQ/issues/761), except #758 (the tool shell, D35) and #761's design part (#827); seat sensor [#731](https://github.com/skizzy1986/SplitIQ/issues/731)–[#738](https://github.com/skizzy1986/SplitIQ/issues/738) | Live erg, home, v10 design, and bundle headroom; the #758 tool shell while the bots build it |
-| Grok bots (Orchestrator files the PRs; Live Session, Sound, Data & Modelling, Release, Product) | Live erg, home and v10 design, bundle headroom. Product owns input on `VISION.md`. From D33: [#827](https://github.com/skizzy1986/SplitIQ/issues/827) (the mark and the rower's scene tokens) and [#828](https://github.com/skizzy1986/SplitIQ/issues/828) (the tool visual baselines), both merged. From D35: [#758](https://github.com/skizzy1986/SplitIQ/issues/758) (the movement-neutral tool shell) | `pipeline/` (including the squat goldens and `pipeline/squat-anatomy/row/`), `hardware/seat-sensor/`; and the rowing slices' files: `web/src/anatomy/scene/`, `web/src/row/`, `web/src/movements/` and `web/scripts/movementAssets.mjs`, except what the #758 lane call below opens |
+| Claude Code | Pipeline slices [#755](https://github.com/skizzy1986/SplitIQ/issues/755)–[#761](https://github.com/skizzy1986/SplitIQ/issues/761), except #758 (the tool shell, D35) and #761's design part (#827); seat sensor [#731](https://github.com/skizzy1986/SplitIQ/issues/731)–[#738](https://github.com/skizzy1986/SplitIQ/issues/738). From D38: #747a, sending the interval workout to the PM5 over CSAFE ([#747](https://github.com/skizzy1986/SplitIQ/issues/747) as narrowed on 25 November) | Live erg except #747a, home, v10 design, and bundle headroom; the #758 tool shell while the bots build it; the four PM5-lane files named in the #747a lane call below until #747a's turn |
+| Grok bots (Orchestrator files the PRs; Live Session, Sound, Data & Modelling, Release, Product) | Live erg except #747a (D38), home and v10 design, bundle headroom. Product owns input on `VISION.md`. From D33: [#827](https://github.com/skizzy1986/SplitIQ/issues/827) (the mark and the rower's scene tokens) and [#828](https://github.com/skizzy1986/SplitIQ/issues/828) (the tool visual baselines), both merged. From D35: [#758](https://github.com/skizzy1986/SplitIQ/issues/758) (the movement-neutral tool shell) | `pipeline/` (including the squat goldens and `pipeline/squat-anatomy/row/`), `hardware/seat-sensor/`; and the rowing slices' files: `web/src/anatomy/scene/`, `web/src/row/`, `web/src/movements/` and `web/scripts/movementAssets.mjs`, except what the #758 lane call below opens |
 | SplitIQ bot team, led by the Orchestrator (decision 14, #819) | The #819 package: hidden CP, base block, CP tests and adaptive calibration, as scoped in the ops Gate 2 brief. Slices S0–S9, S4b, S6b, SL, A1, A3r and A6 | Slice S2b (the live-erg lane builds it), `ErgLiveView.jsx`, `pm5Bluetooth.js` and `usePM5.js`; the held slices A2, A3m, A4 and the rest of A5 until series capture |
 | Scott only | Strava issues #632, #639, #644, #660–#666, #668, #669, #673 | — |
 
 Do not rewrite Claude's issues. Do not start a second branch for work Claude already
 owns. Do not read Strava data; query `public.sessions_no_strava`.
+
+## #747a lane call (D38)
+
+Recorded 2 December 2026, 22:13 Perth (UTC+8). Scott handed #747a from the
+bots to Claude Code: sending the interval workout from the phone to the PM5
+over CSAFE. That is [#747](https://github.com/skizzy1986/SplitIQ/issues/747)
+as narrowed on 25 November, under
+[#744](https://github.com/skizzy1986/SplitIQ/issues/744), with the 1 December
+ruling on #744 (at most one target per interval).
+
+- **Builder:** Claude Code, through the factory pipeline. Research and Spec
+  first; nothing is built before Scott's Gate 2 yes. Each PR gets Gate 3 and
+  his explicit yes before merge.
+- **Hands off for now:** `web/src/services/pm5Bluetooth.js`,
+  `web/src/hooks/usePM5.js`, `web/src/views/ErgLiveView.jsx` and
+  `web/src/live-erg/LiveErgSession.jsx`.
+  [#786](https://github.com/skizzy1986/SplitIQ/pull/786),
+  [#914](https://github.com/skizzy1986/SplitIQ/pull/914) and
+  [#730](https://github.com/skizzy1986/SplitIQ/pull/730) are open on them,
+  and [#881](https://github.com/skizzy1986/SplitIQ/issues/881) and
+  [#883](https://github.com/skizzy1986/SplitIQ/issues/883) come next.
+- **Lane turn:** #747a work outside those four files can go ahead after
+  Gate 2. The wiring into them waits for its turn in the one-PR PM5 lane
+  (Handoff rules below). The Gate 2 spec says where that turn falls.
 
 ## #819 lane call (decision 14)
 

@@ -65,6 +65,8 @@ export const VIEWS_SOURCES = [
   'src/components/PM5Picker.jsx',
   // Planning an interval workout before the PM5 connects (#774).
   'src/live-erg/LiveErgSession.jsx',
+  // The phone shell's pane-load error (#857).
+  'src/views/mobile/MobileApp.jsx',
 ];
 
 const rooted = (f) => `<rootDir>/${f}`;

@@ -1847,8 +1847,10 @@ msgstr "RESTING HR TREND — 14 DAYS"
 #. Button in the error state
 #. Button in the error state
 #. Button: load again
+#. Button: load again
 #: src/components/session/SessionState.jsx
 #: src/components/StravaConnectPanel.jsx
+#: src/views/mobile/MobileApp.jsx
 msgid "Retry"
 msgstr "Retry"
 
@@ -2456,6 +2458,11 @@ msgstr "This activity was recorded on a Garmin device. Its trace appears once Ga
 #: src/constants/pm5ErrorMessages.js
 msgid "This phone can't use Bluetooth Low Energy, so it can't connect to a PM5."
 msgstr "This phone can't use Bluetooth Low Energy, so it can't connect to a PM5."
+
+#. Shown in place of a phone screen whose code failed to load
+#: src/views/mobile/MobileApp.jsx
+msgid "This screen didn't load. Check your connection."
+msgstr "This screen didn't load. Check your connection."
 
 #. Session page: no series source
 #: src/components/session/SessionState.jsx

@@ -1847,8 +1847,10 @@ msgstr "TENDENCIA DE FC EN REPOSO — 14 DÍAS"
 #. Button in the error state
 #. Button in the error state
 #. Button: load again
+#. Button: load again
 #: src/components/session/SessionState.jsx
 #: src/components/StravaConnectPanel.jsx
+#: src/views/mobile/MobileApp.jsx
 msgid "Retry"
 msgstr "Reintentar"
 
@@ -2456,6 +2458,11 @@ msgstr "Esta actividad se registró en un dispositivo Garmin. El trazado aparece
 #: src/constants/pm5ErrorMessages.js
 msgid "This phone can't use Bluetooth Low Energy, so it can't connect to a PM5."
 msgstr "Este teléfono no puede usar Bluetooth Low Energy, así que no puede conectarse a un PM5."
+
+#. Shown in place of a phone screen whose code failed to load
+#: src/views/mobile/MobileApp.jsx
+msgid "This screen didn't load. Check your connection."
+msgstr "Esta pantalla no cargó. Revisa tu conexión."
 
 #. Session page: no series source
 #: src/components/session/SessionState.jsx

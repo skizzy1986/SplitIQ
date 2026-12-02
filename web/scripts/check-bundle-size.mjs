@@ -258,8 +258,15 @@ const MAX_PRECACHE_FILE_BYTES = 2 * 1024 * 1024;
 // Raised 317 -> 318 / 376 -> 377 KB on 29 Nov 2026, approved by Scott, to
 // fit #855 (#467) dashboard boot move; #857 phone lazy-load expected to
 // reclaim more. Spare on this build: desktop 773 B, phone 1,046 B.
-const MAX_DESKTOP_FIRST_GZIP_KB = 318;
-const MAX_PHONE_FIRST_GZIP_KB = 377;
+//
+// #857 (1 Dec 2026, approved by Scott): Settings, Train, Progress and Body
+// lazy in MobileApp.jsx. Desktop 318 -> 322 KB (Progress lazy re-chunks
+// recharts), phone 377 -> 214 KB, so a revert to eager panes fails here.
+// Measured by CI's size step at this branch's head 7d4c65c (on main
+// e186f675, CI run 46618677179): desktop 327,404 B (319.73 KB), phone
+// 217,612 B (212.51 KB).
+const MAX_DESKTOP_FIRST_GZIP_KB = 322;
+const MAX_PHONE_FIRST_GZIP_KB = 214;
 
 // main.jsx renders RouteRoot, which lazy-loads the dashboard or one tool.
 const DASHBOARD_BOOT = 'src/AuthGate.jsx';

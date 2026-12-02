@@ -99,6 +99,12 @@ ATTACH = {
     'Flexor digitorum superficialis (humeroulnar head)': ('humerus_r', 'hand_r'),
     'Flexor digitorum profundus': ('ulna_r', 'hand_r'),
     'Extensor indicis': ('ulna_r', 'hand_r'),
+    # missing a rule with the squat's weights only once the forearm pronates on the overhand grip (errata row 23)
+    'Extensor carpi radialis longus': ('humerus_r', 'hand_r'),
+    'Extensor carpi radialis brevis': ('humerus_r', 'hand_r'),
+    'Flexor carpi ulnaris (humeral head)': ('humerus_r', 'hand_r'),
+    'Flexor pollicis longus': ('radius_r', 'hand_r'),
+    'Pronator quadratus': ('ulna_r', 'radius_r'),
 }
 ANCHOR_W = 0.99                              # §2.9: a muscle's end is its vertices weighted at least this to a group
 
@@ -340,6 +346,7 @@ def body(sh, rig, F):
 
 NEAR_M = 0.005                               # an attachment: the muscle's vertices within this of its bone (upper3)
 GRID_A, GRID_SPAN = (0.1, 0.25, 0.4, 0.55, 0.7), (0.1, 0.2, 0.3, 0.4, 0.5)
+GROWTH_DP = 2                                # surface growths are compared at 2 dp, as the judge compares its figures
 
 
 class UpperRefused(ValueError):
@@ -405,6 +412,50 @@ def smoothstep(a, b, t):
     return u * u * (3 - 2 * u)
 
 
+def area(P, faces):
+    """The total area of the triangles ``faces`` on the points P."""
+    T = P[faces]
+    return 0.5 * float(np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1).sum())
+
+
+def surface_growth(rest, W, faces, poses):
+    """A mesh's worst surface growth over the poses (spec-759 errata row 22): the largest of its posed area over its
+    rest area, and the pose it is at. rest (n, 3); W (n, k) dense weights; faces (m, 3) into rest; poses: per pose,
+    the k frames (4x4)."""
+    a0 = area(rest, faces)
+    g = [area(dqs(rest, W, Ms), faces) / a0 for Ms in poses]
+    s = int(np.argmax(g))
+    return float(g[s]), s
+
+
+def admissible(growths, squat):
+    """Errata row 22: the options whose surface growth is no more than the muscle's with the squat's own weights,
+    both rounded to GROWTH_DP. Empty: the muscle keeps the squat's weights."""
+    return [j for j, g in enumerate(growths) if round(float(g), GROWTH_DP) <= round(float(squat), GROWTH_DP)]
+
+
+def muscle_rows(rig, m):
+    """Muscle m's set ('st' or 'lb'), its rows in that set, and its own triangles (all three corners in it) in
+    local indices."""
+    key = 'st' if m in rig.st_mid else 'lb'
+    faces, mid = (rig.st_idx, rig.st_mid) if key == 'st' else (rig.lb_idx, rig.lb_mid)
+    rows = np.flatnonzero(mid == m)
+    local = -np.ones(len(mid), np.int64)
+    local[rows] = np.arange(len(rows))
+    return key, rows, local[faces[(mid[faces] == m).all(1)]]
+
+
+def growth_table(rig, frames, mids):
+    """Per muscle of ``mids``: its worst surface growth over the poses ``frames`` (per sample, name -> 4x4 with the
+    arm frames) with the rig's weights, and the sample of it; (k,) each."""
+    G, S = np.zeros(len(mids)), np.zeros(len(mids), int)
+    for j, m in enumerate(mids):
+        key, rows, F = muscle_rows(rig, int(m))
+        rest, W, names = (rig.st, rig.st_W, ST_FRAMES) if key == 'st' else (rig.lb, rig.lb_W, rig.lb_frames)
+        G[j], S[j] = surface_growth(rest[rows], W[rows], F, [[f[n] for n in names] for f in frames])
+    return G, S
+
+
 def end_weights(sh, frames, group, rows):
     """(n, len(frames)) one end's weights for the vertices ``rows`` of a set. In lb an end on a trunk frame takes
     the squat's own two-frame trunk blend of each vertex (lb_i0, lb_w): a muscle along the spine, whose attachments
@@ -439,13 +490,8 @@ class Muscle:
 def candidates(sh, rig, names, m, trees):
     """The muscle m's repaired weights for each (a, b) of the grid; one option when both ends ride the trunk blend
     (then the hand-over changes nothing)."""
-    key = 'st' if m in rig.st_mid else 'lb'
-    V, faces, mid = (rig.st, rig.st_idx, rig.st_mid) if key == 'st' else (rig.lb, rig.lb_idx, rig.lb_mid)
-    frames = ST_FRAMES if key == 'st' else rig.lb_frames
-    rows = np.flatnonzero(mid == m)
-    local = -np.ones(len(V), np.int64)
-    local[rows] = np.arange(len(rows))
-    F = local[faces[(mid[faces] == m).all(1)]]
+    key, rows, F = muscle_rows(rig, m)
+    V, frames = (rig.st, ST_FRAMES) if key == 'st' else (rig.lb, rig.lb_frames)
     name = names[m]
     pair = ATTACH[name]
     trunk = key == 'lb' and pair[0] in TRUNK and pair[1] in TRUNK
@@ -475,20 +521,38 @@ def miss(depth_mm, dv, dl, watertight):
 def repair(sh, rig, frames, ref, squat0, names, muscles, log=print):
     """D10: each muscle of ``muscles`` (ids) rebuilt from its two attachments, (a, b) from §2.9's grid minimising its
     worst miss over the samples (``frames``: per sample, name -> 4x4 with the arm frames; ``squat0``: the shipped
-    squat at sample 0, the reference of the length; ``ref``: judge.reference). Returns {muscle: (a, b, worst)} and
-    the rig with those muscles' slots replaced; every other vertex keeps its slots."""
+    squat at sample 0, the reference of the length; ``ref``: judge.reference). Errata row 22's guard comes first: an
+    (a, b) is admissible only if the muscle's worst surface growth over the samples with it is no more than with the
+    squat's own weights, and only admissible ones are judged; a muscle with none keeps the squat's weights. Returns
+    {muscle: (a, b, worst)} for the muscles repaired, {muscle: (the least growth of its options, its growth with the
+    squat's weights)} for those kept, and the rig with the repaired muscles' slots replaced; every other vertex keeps
+    its slots."""
     groups = {g for m in muscles for g in ATTACH[names[m]]} | {'trunk'}
     trees = {g: cKDTree(bone_rest(sh, rig, g)) for g in groups}
-    cands = [candidates(sh, rig, names, m, trees) for m in muscles]
-    worst = [np.full(len(c.options), -np.inf) for c in cands]
+    cands, kept = [], {}
+    for m in muscles:
+        c = candidates(sh, rig, names, m, trees)
+        rest, W0, fr = (rig.st, rig.st_W, ST_FRAMES) if c.key == 'st' else (rig.lb, rig.lb_W, rig.lb_frames)
+        poses = [[F[n] for n in fr] for F in frames]
+        g0 = surface_growth(rest[c.rows], W0[c.rows], c.faces, poses)[0]
+        g = [surface_growth(rest[c.rows], W, c.faces, poses)[0] for W in c.W]
+        ok = admissible(g, g0)
+        if ok:
+            cands.append((c, ok))
+        else:
+            kept[m] = (min(g), g0)
+            log("  repair: %s keeps the squat's weights: each (a, b) grows its surface more (least %.2f, the "
+                "squat's weights %.2f)" % (names[m], min(g), g0))
+    worst = [np.where(np.isin(np.arange(len(c.options)), ok), -np.inf, np.inf) for c, ok in cands]
     for s, F in enumerate(frames):
         parts = collide.bone_parts(bones_at(sh, rig, F))
-        for c, wc in zip(cands, worst):
+        for (c, ok), wc in zip(cands, worst):
             rest = rig.st if c.key == 'st' else rig.lb
             Ms = [F[n] for n in (ST_FRAMES if c.key == 'st' else rig.lb_frames)]
             base = ref.baseline[c.key][c.rows]
             v0, wt = ref.volume[c.key][c.m], ref.watertight[c.key][c.m]
-            for j, (W, (o, i)) in enumerate(zip(c.W, c.ends)):
+            for j in ok:
+                W, (o, i) = c.W[j], c.ends[j]
                 P = dqs(rest[c.rows], W, Ms)
                 d = np.where(base, 0.0, collide.depth(P, parts)[0])
                 dv = 100 * (collide.muscle_volumes(P, c.faces, np.zeros(len(P), int))[0] / v0 - 1)
@@ -501,7 +565,7 @@ def repair(sh, rig, frames, ref, squat0, names, muscles, log=print):
         log('  repair: sample %2d judged for %d muscles' % (s, len(cands)))
     chosen = {}
     st_bi, st_bw, lb_bi, lb_bw = rig.st_bi.copy(), rig.st_bw.copy(), rig.lb_bi.copy(), rig.lb_bw.copy()
-    for c, wc in zip(cands, worst):
+    for (c, _), wc in zip(cands, worst):
         j = int(np.argmin(wc))
         chosen[c.m] = (*c.options[j], float(wc[j]))
         bi, bw = c.slots[j]
@@ -511,4 +575,4 @@ def repair(sh, rig, frames, ref, squat0, names, muscles, log=print):
             lb_bi[c.rows], lb_bw[c.rows] = bi, bw
     fixed = dataclasses.replace(rig, st_bi=st_bi, st_bw=st_bw, st_W=dense(st_bi, st_bw, len(ST_FRAMES)),
                                 lb_bi=lb_bi, lb_bw=lb_bw, lb_W=dense(lb_bi, lb_bw, len(rig.lb_frames)))
-    return chosen, fixed
+    return chosen, kept, fixed

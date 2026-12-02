@@ -433,6 +433,19 @@ REFS = {
             ('Extensor indicis', 'It arises, from the dorsal surface of the body of the ulna below the origin of the '
                                  'Extensor pollicis longus … joins the ulnar side of the tendon of the Extensor digitorum '
                                  'communis which belongs to the index finger.'),
+            ('Extensor carpi radialis longus', 'It arises from the lower third of the lateral supracondylar ridge of the '
+                                               'humerus … It is inserted into the dorsal surface of the base of the '
+                                               'second metacarpal bone, on its radial side.'),
+            ('Extensor carpi radialis brevis', 'It arises from the lateral epicondyle of the humerus, by a tendon common '
+                                               'to it and the three following muscles … and is inserted into the dorsal '
+                                               'surface of the base of the third metacarpal bone on its radial side.'),
+            ('Flexor carpi ulnaris (humeral head)', 'The humeral head arises from the medial epicondyle of the humerus by '
+                                                    'the common tendon … and is inserted into the pisiform bone'),
+            ('Flexor pollicis longus', 'It arises from the grooved volar surface of the body of the radius … is inserted '
+                                       'into the base of the distal phalanx of the thumb.'),
+            ('Pronator quadratus', 'It arises from the pronator ridge on the lower part of the volar surface of the body '
+                                   'of the ulna … to be inserted into the lower fourth of the lateral border and the volar '
+                                   'surface of the body of the radius.'),
         )),
     'gate1': dict(
         citation='SplitIQ #753, the Gate 1 packet of 2026-11-24, section 3, "Acceptance numbers": the bands and '

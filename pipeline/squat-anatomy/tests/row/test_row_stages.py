@@ -76,6 +76,60 @@ def test_the_cached_upper_body_misses_nothing_but_its_pinned_list(upper_cache, s
     assert {(m, r): (w, s) for m, r, w, s in upper_misses.MISSES} == found
 
 
+def test_a_muscles_surface_growth_is_its_posed_area_over_its_rest_area_at_its_worst_pose():
+    import numpy as np
+    from row.model import upper
+    rest = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    faces = np.array([[0, 1, 2]])
+    W = np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])            # the third corner on the second frame
+    up = np.eye(4)
+    up[1, 3] = 1.0
+    assert upper.area(rest, faces) == pytest.approx(0.5)
+    g, s = upper.surface_growth(rest, W, faces, [[np.eye(4), np.eye(4)], [np.eye(4), up], [np.eye(4), np.eye(4)]])
+    assert g == pytest.approx(2.0) and s == 1
+
+
+def test_the_growth_guard_admits_no_more_than_the_squats_growth_at_2_dp():
+    """Spec-759 errata row 22: an (a, b) is admissible only if its muscle's worst surface growth is no more than with
+    the squat's own weights, both at 2 dp; with none admissible the muscle keeps the squat's weights."""
+    import numpy as np
+    from row.model import upper
+    assert upper.GROWTH_DP == 2
+    assert upper.admissible([2.664, 2.666, 2.67, 1.0], 2.66) == [0, 3]
+    assert upper.admissible([3.0, 4.0], 2.0) == []
+    # the stage's check on what it writes: a muscle grown past the squat's weights at 2 dp refuses
+    before = dict(mids=np.array([0, 1, 2]), growth=np.array([2.0, 1.5, 3.004]))
+    after = dict(mids=np.array([0, 1, 2]), growth=np.array([2.004, 1.52, 2.0]))
+    assert upper_stage.grown(before, after, ['a', 'b', 'c']) == [('b', 1.52, 1.5)]
+
+
+def test_no_committed_muscle_grows_more_than_with_the_squats_weights(upper_cache, stroke_cache, armik_cache, shipped):
+    """Errata row 22, on the committed cache: each muscle's worst surface growth over the stroke, recomputed from
+    upper.npz's own slots and the stroke's poses, is the cached figure and no more than the squat's weights give
+    (the squat's figure is checked against the rig itself in test_row_upper.py, which needs the STLs). A muscle
+    kept on the squat's weights is not also repaired, and the stage refuses any that grows more."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from row.model import upper
+    from row.skinfixture import dense
+    z = upper_cache
+    assert tuple(str(n) for n in z['st_frames']) == upper.ST_FRAMES
+    lbf = tuple(str(n) for n in z['lb_frames'])
+    rig = SimpleNamespace(st=z['st_rest'], st_W=dense(z['st_bi'], z['st_bw'], len(upper.ST_FRAMES)),
+                          st_idx=z['st_idx'], st_mid=z['st_mid'], lb=z['lb_rest'],
+                          lb_W=dense(z['lb_bi'], z['lb_bw'], len(lbf)), lb_idx=z['lb_idx'], lb_mid=z['lb_mid'],
+                          lb_frames=lbf)
+    G, S = upper.growth_table(rig, upper_stage.poses(stroke_cache, armik_cache), z['mids'])
+    assert np.allclose(G, z['after_growth'], rtol=0, atol=1e-12) and np.array_equal(S, z['after_growth_at'])
+    assert all(upper.admissible([g], g0) for g, g0 in zip(z['after_growth'], z['before_growth']))
+    assert not set(z['kept'].tolist()) & set(z['repaired'].tolist())
+    names = [m['name'] for m in shipped.meta['muscles']]
+    assert upper_stage.grown(dict(mids=z['mids'], growth=z['before_growth']),
+                             dict(mids=z['mids'], growth=z['after_growth']), names) == []
+
+
 def test_each_committed_cache_is_the_bytes_its_pin_names(paths):
     caches = rowpaths.caches(paths)
     assert sorted(p.name for p in caches.iterdir()) == sorted(PINS)

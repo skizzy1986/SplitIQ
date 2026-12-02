@@ -106,3 +106,17 @@ def test_every_attachment_names_a_muscle_of_its_set_frames_of_that_set_and_its_q
         assert m in rig.st_mid or m in rig.lb_mid, name
         assert og in frames and ig in frames, name
     assert set(quoted) == set(model_upper.ATTACH)
+
+
+def test_the_cached_growth_with_the_squats_weights_is_the_rigs(rig, upper_cache, stroke_cache, armik_cache):
+    """Spec-759 errata row 22: the squat's own weights' worst surface growth stored in upper.npz is the rig's; a
+    muscle kept on the squat's weights keeps the squat's slots."""
+    from row.stages import upper as upper_stage
+    G, S = model_upper.growth_table(rig, upper_stage.poses(stroke_cache, armik_cache), upper_cache['mids'])
+    assert np.allclose(G, upper_cache['before_growth'], rtol=0, atol=1e-12)
+    assert np.array_equal(S, upper_cache['before_growth_at'])
+    for m in upper_cache['kept']:
+        key, rows, _ = model_upper.muscle_rows(rig, int(m))
+        bi, bw = (rig.st_bi, rig.st_bw) if key == 'st' else (rig.lb_bi, rig.lb_bw)
+        assert np.array_equal(upper_cache[f'{key}_bi'][rows], bi[rows]), m
+        assert np.array_equal(upper_cache[f'{key}_bw'][rows], bw[rows]), m

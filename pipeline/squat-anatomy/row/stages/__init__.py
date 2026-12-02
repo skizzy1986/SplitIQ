@@ -36,8 +36,8 @@ STAGES = {s.name: s for s in [
 # solve may differ in its last bits (its test then compares the numbers, as the squat's stage tests do).
 PINS = {
     'pathmodel.json': 'c8281cef7b3cbf323ca7d7fd685c096a06bea1529b3e65c0831d1639d890b43f',
-    'stroke.npz': '3ad3912844cf030807127c17c1d4f55231dca4a5b101da70b3da5f42bfa87eed',
-    'armik.npz': '36662bbaaf38feababa3492dadad5f5f71bf001be5f594f21d2537eb7b65d622',
+    'stroke.npz': '2e9b74b98288842acfd52bec960f810341b2f715acefcf5924e6248a04ef9428',
+    'armik.npz': '137795e0a6d35420f1267f54bd700adb458b34b4c6c4cc2fef5373b0eacc3c22',
     'upper.npz': 'f92ab4a9d37c34def75d4a7bb1a7b79ffad7e39a7cf85d0a754d804f083f518a',
     'motion.npz': '11e59a83748bade5a065c7960738ec82a6440a6d3db60aea3575fa9f8413e2de',
 }

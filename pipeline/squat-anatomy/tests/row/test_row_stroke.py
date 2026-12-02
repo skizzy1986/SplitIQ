@@ -166,7 +166,7 @@ def test_the_cache_holds_what_the_stage_writes(stroke_cache):
     assert list(z) == [f.name for f in dataclasses.fields(Result)]
     assert {k: a.shape for k, a in z.items()} == dict(
         q=(49, 12), frames=(49, 13, 4, 4), idx=(49,), targets=(49, 6), events=(6,), rates=(6, 5), measured=(3, 4),
-        closure=(49,), erg=(11,), line=(2,), order=(6,), girdle=(49,), elbow_sd=(49,), shoulder_range=())
+        closure=(49,), erg=(16,), line=(2,), order=(6,), girdle=(49,), elbow_sd=(49,), shoulder_range=())
     assert all(a.dtype == (np.int64 if k == 'order' else np.float64) and np.isfinite(a).all() for k, a in z.items())
     assert len(stroke.Q) == 12 and len(stroke.FRAMES) == 13 and len(stroke.TARGETS) == 6
 
@@ -175,21 +175,21 @@ def test_sample_48_is_sample_0_and_the_knee_is_the_datas(stroke_cache):
     z = stroke_cache
     for k in ('q', 'frames', 'idx', 'targets', 'closure', 'girdle', 'elbow_sd'):
         assert np.array_equal(z[k][48], z[k][0]), k
-    assert np.array_equal(z['q'][:, 9], z['targets'][:, 0]) and not z['q'][:, 10:].any()
+    assert np.array_equal(z['q'][:, 9], z['targets'][:, 0]) and not z['q'][:, 11:].any()
     assert np.array_equal(z['idx'], stroke.grid(59)) and np.array_equal(z['girdle'], stroke.girdle())
     assert z['q'][0, 9] == pytest.approx(129.4, abs=0.1) and z['q'][19, 9] == pytest.approx(4.6, abs=0.3)
 
 
 def test_every_unknown_is_inside_its_bounds_and_the_ankle_inside_its_range(shipped, stroke_cache):
-    U = stroke_cache['q'][:, :9]
+    U = np.array([stroke.unknowns(r) for r in stroke_cache['q']])
     assert np.all(U >= stroke.LO) and np.all(U <= stroke.HI)
     assert (stroke.ANKLE_MIN_DEG, stroke.ANKLE_MAX_DEG) == (-50.0, 36.0) == (stroke.LO[5], stroke.HI[5])
     assert stroke.ANKLE_MIN_DEG + stroke.ON_LIMIT_DEG <= U[:, 5].min() and U[:, 5].max() <= stroke.ANKLE_MAX_DEG
     assert stroke.ANKLE_MAX_DEG == max(r['ankle'] for r in shipped.meta['readout'])     # the squat's own maximum
     # the spike's soft terms and bounds, unchanged; the ankle's lower bound is the one added
     assert stroke.SIGMA == dict(hip=8.0, ankle=8.0, spinal=6.0, theta=3.0, heel=20.0, hip_ar=10.0) and stroke.HARD == 1000.0
-    assert stroke.LO.tolist() == [-np.inf, -np.inf, -60, -25, -np.inf, -50, 0, -45, -60]
-    assert stroke.HI.tolist() == [np.inf, np.inf, 40, 55, np.inf, 36, 40, 45, 60]
+    assert stroke.LO.tolist() == [-np.inf, -np.inf, -60, -25, -np.inf, -50, 0, -45, -60, -35]
+    assert stroke.HI.tolist() == [np.inf, np.inf, 40, 55, np.inf, 36, 40, 45, 60, 35]
 
 
 def test_the_frames_are_the_joint_models_at_q_and_every_sample_closes_on_the_erg(stroke_cache, stroke_setup):
@@ -198,13 +198,34 @@ def test_the_frames_are_the_joint_models_at_q_and_every_sample_closes_on_the_erg
     for k in range(49):
         F = stroke.frames(st, z['q'][k])
         assert max(np.abs(F[n] - z['frames'][k, j]).max() for j, n in enumerate(stroke.FRAMES)) < 1e-9, k
-        h, _ = stroke.hard(st, z['q'][k, :9], z['q'][k, 9])
+        h, _ = stroke.hard(st, stroke.unknowns(z['q'][k]), z['q'][k, 9])
         assert stroke.closure_mm(h) == pytest.approx(z['closure'][k], abs=1e-6), k
-        # the other hard conditions: foot pitch, the seat, the foot's plane
-        assert abs(np.degrees(h[2])) < 1e-3 and abs(h[3]) * 1e3 < 0.1 and abs(h[4]) * 1e3 < 0.1, k
+        # the other hard conditions: on the board, the foot's whole orientation, the seat
+        assert abs(h[2]) * 1e3 < 0.1 and np.degrees(np.linalg.norm(h[3:6])) < 1e-2 and abs(h[6]) * 1e3 < 0.1, k
     R = z['frames'][:, :, :3, :3]
     assert np.allclose(np.einsum('skab,skcb->skac', R, R), np.eye(3), atol=1e-12) and np.allclose(np.linalg.det(R), 1)
     assert np.array_equal(z['frames'][:, :, 3], np.tile([0.0, 0, 0, 1], (49, 13, 1)))
+
+
+def test_the_feet_stand_straight_and_flat_on_their_footrests(stroke_cache, stroke_setup):
+    """Spec-759 errata rows 23 to 26: at every sample the foot points straight along its footrest, its sole lies flat
+    on the board but for the heel's lift, the whole foot stays on the board, and the subtalar freedom stays within
+    the pinned model file's range. What the feet need of it is eversion (negative), at most 28.4°."""
+    z, st = stroke_cache, stroke_setup
+    lo, hi = st.foot['board']
+    sub = z['q'][:48, 10]
+    assert stroke.SUBTALAR_DEG == 35.0 and np.all(np.abs(sub) <= stroke.SUBTALAR_DEG)
+    assert sub.max() < 0 and sub.min() == pytest.approx(-28.41, abs=0.01)
+    a = np.radians(dict(zip(erg.ERG, z['erg']))['footplate_deg'])
+    board = np.array([-np.sin(a), np.cos(a), 0.0])
+    sole = st.foot['calcn'][:3, :3].T @ board                           # the board's normal, in the calcaneus
+    for k in range(48):
+        F = stroke.frames(st, z['q'][k])
+        ax = F['calcn_r'][:3, :3] @ st.fax_c
+        assert abs(np.degrees(np.arctan2(ax[2], np.hypot(ax[0], ax[1])))) < 0.01, k
+        tilt = np.degrees(np.arccos(np.clip((F['calcn_r'][:3, :3] @ sole) @ board, -1, 1)))
+        assert tilt == pytest.approx(z['q'][k, 6], abs=0.01), k
+        assert lo - 1e-4 <= F['talus_r'][2, 3] <= hi + 1e-4, k
 
 
 def test_the_events_are_stored_where_they_fall(stroke_cache):
@@ -251,10 +272,10 @@ def test_the_solve_gives_the_cached_pose_from_the_squat_and_from_a_neighbour(str
     """The optimiser itself, run here: sample 0 from the squat's two starts, and one sample of each phase from
     its predecessor, within the tolerance a second lap is held to."""
     z, st = stroke_cache, stroke_setup
-    for k, starts in ((0, st.starts), (10, [z['q'][9, :9]]), (34, [z['q'][33, :9]])):
+    for k, starts in ((0, st.starts), (10, [stroke.unknowns(z['q'][9])]), (34, [stroke.unknowns(z['q'][33])])):
         u = stroke._solve(st, k, z['targets'][k], starts)
         assert np.abs(u[:2] - z['q'][k, :2]).max() * 1e3 < stroke.LAP_MM, k
-        assert np.abs(u[2:] - z['q'][k, 2:9]).max() < stroke.LAP_DEG, k
+        assert np.abs(u[2:] - stroke.unknowns(z['q'][k])[2:]).max() < stroke.LAP_DEG, k
 
 
 def test_the_solve_is_the_spikes_and_a_solve_on_its_cap_is_refused(stroke_cache, stroke_setup, monkeypatch):
@@ -265,7 +286,7 @@ def test_the_solve_is_the_spikes_and_a_solve_on_its_cap_is_refused(stroke_cache,
         return SimpleNamespace(x=x0, cost=1.0, status=0)
     monkeypatch.setattr(stroke, 'least_squares', capped)
     with pytest.raises(stroke.PoseSolveError, match=r'did not converge at sample 3 \(optimiser status 0\)'):
-        stroke._solve(stroke_setup, 3, z['targets'][3], [z['q'][2, :9]])
+        stroke._solve(stroke_setup, 3, z['targets'][3], [stroke.unknowns(z['q'][2])])
     assert seen['fun'] is stroke.residuals and (seen['method'], seen['x_scale'], seen['max_nfev']) == ('trf', 'jac', 4000)
     assert np.array_equal(seen['bounds'][0], stroke.LO) and np.array_equal(seen['bounds'][1], stroke.HI)
 
@@ -278,7 +299,7 @@ def _replay(z, monkeypatch, first=None, second=None):
     def cached(setup, k, tg, starts):
         change = ((first, second)[len(calls) // 48] or {}).get(k, 0.0)
         calls.append(k)
-        return z['q'][k, :9] + change
+        return stroke.unknowns(z['q'][k]) + change
     monkeypatch.setattr(stroke, '_solve', cached)
     return calls
 
@@ -290,11 +311,11 @@ def test_solve_keeps_the_second_lap_and_closes_the_cycle(stroke_cache, stroke_se
     q, F, closure = stroke.solve(stroke_setup, z['targets'], log=lines.append)
     assert calls == list(range(48)) * 2
     assert np.array_equal(q, z['q']) and np.abs(F - z['frames']).max() < 1e-9 and np.allclose(closure, z['closure'], atol=1e-6)
-    assert len(lines) == 1 and lines[0].startswith('pose solve: 48 samples twice round; largest closure 0.01')
+    assert len(lines) == 1 and lines[0].startswith('pose solve: 48 samples twice round; largest closure 0.0593')
 
 
 def test_a_sample_that_does_not_close_or_repeat_is_named(stroke_cache, stroke_setup, monkeypatch):
-    z, e = stroke_cache, np.eye(9)
+    z, e = stroke_cache, np.eye(10)
     _replay(z, monkeypatch, second={7: 1e-3 * e[0]})                 # the pelvis a millimetre along the rail
     with pytest.raises(stroke.PoseSolveError, match=r'^the pose solve did not close at sample 7 \(closure [01]\.\d{3} mm\)$'):
         stroke.solve(stroke_setup, z['targets'], log=quiet)
@@ -312,7 +333,7 @@ def test_more_plantarflexion_than_is_modelled_is_refused_not_clipped(stroke_cach
     q[5] = -50.5
     with pytest.raises(stroke.StrokeRefused, match='asks for 50.5° of ankle plantarflexion; the ankle is modelled to 50°'):
         stroke.frames(stroke_setup, q)
-    _replay(z, monkeypatch, second={19: (-49.995 - z['q'][19, 5]) * np.eye(9)[5]})
+    _replay(z, monkeypatch, second={19: (-49.995 - z['q'][19, 5]) * np.eye(10)[5]})
     with pytest.raises(stroke.StrokeRefused, match="the pose at sample 19 sits on the ankle's limit of 50°"):
         stroke.solve(stroke_setup, z['targets'], log=quiet)
     T = z['targets'].copy()

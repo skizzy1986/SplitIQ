@@ -162,7 +162,7 @@ def test_stage_upper_rewrites_its_cache(paths, need_stl, tmp_path):
 
 def test_an_arm_solve_that_is_refused_leaves_its_partial_solution_and_one_line(tmp_path, monkeypatch, capsys):
     import numpy as np
-    found = dict(status=0, pen=0.1834, snug=1.8174, elbow=111.1, target=124.7, knuckle=0.211)
+    found = dict(status=0, pen=0.1834, snug=1.8174, elbow=111.1, target=124.7, edge=0.24, edge_max=0.2513, thumb=-0.02)
 
     def refuse(sh, ctx, z, log=print):
         e = armrow.IkNotConverged(19, found)
@@ -173,7 +173,7 @@ def test_an_arm_solve_that_is_refused_leaves_its_partial_solution_and_one_line(t
     assert main(['stage', 'armik', '--out-dir', str(tmp_path / 'out')]) == 7
     out, err = capsys.readouterr()
     assert out == '' and err == ('row: the arm solve did not converge at sample 19: status 0, penetration 0.1834, '
-                                 'snug 1.8174, elbow 111.1 against 124.7, knuckle 0.211\n')
+                                 'snug 1.8174, elbow 111.1 against 124.7, ulnar edge 0.2400 of 0.2513 m, thumb -20.0 mm\n')
     assert not (tmp_path / 'out').exists() and _files(tmp_path / 'reports') == ['armik-partial.npz']
     with np.load(tmp_path / 'reports' / 'armik-partial.npz') as z:
         assert z['x'].shape == (49, 21) and z['status'].sum() == 1

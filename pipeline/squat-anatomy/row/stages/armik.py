@@ -32,10 +32,11 @@ class Result:
     handle_x: np.ndarray    # (49,) the handle axis's x (m); its height is the erg table's
     grip: np.ndarray        # (14,) the fingers and thumb, solved once at the catch
     girdle: np.ndarray      # (49,) shoulder-girdle retraction (deg), the stroke's schedule
-    terms: np.ndarray       # (49, 8) the cost's terms: armrow.TERMS
+    terms: np.ndarray       # (49, 9) the cost's terms: armrow.TERMS
     nfev: np.ndarray        # (49,) evaluations of the last solve of each sample
-    status: np.ndarray      # (49,) its optimiser status: 0 is stopped on a tolerance
-    info: np.ndarray        # (49, 8) the angles the terms are read from: armrow.INFO
+    status: np.ndarray      # (49,) its optimiser status: 0 is stopped on a tolerance, 2 a line-search failure its
+                            # restart reproduced with every level met (errata row 27)
+    info: np.ndarray        # (49, 11) the angles the terms are read from: armrow.INFO
     nit: np.ndarray         # (49,) iterations
     front: np.ndarray       # (49,) the trunk's front at handle height (m): the handle's bound is this plus its
     #                         radius plus 5 mm
@@ -61,14 +62,16 @@ def setup(sh, ctx, z):
     gp0 = np.load(ctx.paths.require('v3/girdle_p.npy', 'fixed'))
     tr = armrow.trunk(sh)
     F = [frames_at(z, k) for k in range(stroke.NS)]
+    bend = np.radians(value['handle_bend'])
+    end = value['handle_len'] / 2 / np.cos(bend)            # the grip's end, along its half of the handle
     return armrow.Stroke(
         arms=[armrow.arm_at(ctx.arm, ctx.girdle, gp0, r, value['handle_r']) for r in z['girdle']],
         thorax=np.array([f['thorax'] for f in F]), hip_x=np.array([f['femur_r'][0, 3] for f in F]),
-        front=np.array([armrow.body_front(armrow.trunk_points(tr, f), value['handle_y']) for f in F]),
+        front=np.array([armrow.body_front(armrow.trunk_points(tr, f), value['handle_y'], bend) for f in F]),
         elbow=z['targets'][:, stroke.TARGETS.index('elbow')], elbow_sd=z['elbow_sd'],
         girdle=np.asarray(z['girdle'], float), base=ctx.arm, girdle_model=ctx.girdle, gp0=gp0,
-        handle_y=float(value['handle_y']), handle_r=float(value['handle_r']), grip_z=float(value['grip_z']),
-        knuckle_max=float(value['handle_len'] / 2 - armrow.KNUCKLE_INSET))
+        handle_y=float(value['handle_y']), handle_r=float(value['handle_r']), bend=float(bend),
+        edge_target=float(end - value['grip_tissue']), edge_max=float(end))
 
 
 def transforms(st, groups, x):
@@ -92,6 +95,12 @@ def compute(sh, ctx, z, log=print):
         'clearance to the trunk %.0f to %.0f mm; largest penetration term %.4f' % (
             info['elbow'][0], st.elbow[0], info['elbow'][stroke.DRIVE], st.elbow[stroke.DRIVE], r['handle_x'].min(),
             r['handle_x'].max(), clear.min(), clear.max(), r['terms'][:, 0].max()))
+    log('overhand: forearm %.1f° at the catch and %.1f° at the finish (pronation +; range %.1f to %.1f); the thumb at '
+        'most %+.1f mm above the axis; the ulnar edge %.4f to %.4f m along the grip (target %.4f, end %.4f)' % (
+            info['forearm'][0], info['forearm'][stroke.DRIVE], *armrow.FOREARM, 1e3 * info['thumb'].max(),
+            info['edge'].min(), info['edge'].max(), st.edge_target, st.edge_max))
+    log('samples whose last solve ended on a line-search failure reproduced by its restart (status 2, errata row 27): '
+        '%s' % (np.flatnonzero(r['status'][:-1] == armrow.ABNORMAL).tolist() or 'none'))
     return Result(x=r['x'], handle_x=r['handle_x'], grip=r['fingers'], girdle=np.asarray(z['girdle'], float),
                   terms=r['terms'], nfev=r['nfev'], status=r['status'], info=r['info'], nit=r['nit'], front=st.front,
                   C=transforms(st, ctx.skin.gk, r['x']), steps=r['steps'], elbow_band=r['band'], grip_runs=r['grip_runs'],

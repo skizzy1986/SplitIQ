@@ -162,6 +162,65 @@ REFS = {
         citation='Concept2, RowErg handle (product page)', locator='concept2.com/product/99', read='FULL PAGE',
         quotes=(
             ('published', 'handle "19.5 in long … ergonomic 10-degree bend" (concept2.com/product/99)'),
+            ('the page itself, read by this project on 2026-12-01',
+             '"The handle measures 19.5" long and features an ergonomic 10-degree bend."'),
+        )),
+    'concept2Grip': dict(
+        citation='Concept2, Improve your rowing technique (training page) and Get a grip! On your indoor rower (news, '
+                 '2015-06-22)',
+        locator='concept2.com/training/improve-your-rowing-technique and concept2.com/news/get-grip-your-indoor-rower, '
+                'read in full by this project on 2026-12-01, not from the #753 record',
+        read='FULL PAGE',
+        quotes=(
+            ('the grip', '"Wrap your fingers comfortably around the handle with your thumbs underneath."'),
+            ('the wrists', '"Wrists should stay flat and relaxed throughout the entire stroke."'),
+            ('the drive', '"On the drive, the hands “hang” on the handle, similar to the starting hang position of a '
+                          'pull-up."'),
+            ('the width, which the owner\'s rule replaces (errata row 23)',
+             '"Hands should be approximately shoulder-width apart."'),
+        )),
+    'c2Model3d': dict(
+        citation='"Rowing machine Concept 2", a third-party 3D model on 3D Warehouse, under 3D Warehouse\'s General '
+                 'Model License; measured for this project on 2026-12-01 (parsed as data; its mesh is never committed '
+                 'or shipped)',
+        locator='3dwarehouse.sketchup.com/model/e707ef4e-3f38-46e2-96c4-69248839ae77/Rowing-machine-Concept-2; measured '
+                'with the slice\'s scripts dae_measure.py and dae_parts.py', read='data',
+        quotes=(
+            ('scale', 'overall length 2.48 m against Concept2\'s published 2.44 m; width 0.52 m against 0.61 m'),
+            ('footrests', 'two parallel footrest boards, no splay, centres 0.240 m apart, each 0.133 m wide, the board '
+                          'plane 54.1° from horizontal'),
+            ('handle, not used', 'its handle is 0.515 m and much more curved than Concept2\'s published 10° bend'),
+        )),
+    'laiUhlrich2022': dict(
+        citation='LaiUhlrich2022.osim, the OpenSim model file of OpenCap (stanfordnmbl/opencap-core), the copy this '
+                 'project pins by commit and sha256 (row/inputs.py): its subtalar coordinate\'s range, a model\'s '
+                 'range, not a measured norm (spec-759 errata row 26)',
+        locator='github.com/stanfordnmbl/opencap-core at the commit pinned in row/inputs.py, '
+                'opensimPipeline/Models/LaiUhlrich2022.osim, read by this project on 2026-12-01',
+        read='data',
+        quotes=(
+            ('the subtalar coordinate', '<Coordinate name="subtalar_angle_r">'),
+            ('its range, in radians', '<range>-0.61086523819801497 0.61086523819801497</range>'),
+            ('clamped', '<clamped>true</clamped>'),
+        )),
+    'soucie2011': dict(
+        citation='Soucie, Wang, Forsyth, Funk, Denney, Roach, Boone & the Hemophilia Treatment Center Network (2011), '
+                 'Range of motion measurements: reference values and a database for comparison studies, Haemophilia '
+                 '17: 500–507 (e-pub 2010-11-11); the reference values as CDC publishes them',
+        locator='archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html (CDC, Normal Joint Range of Motion Study), read '
+                'in full by this project on 2026-12-01',
+        read='FULL PAGE',
+        quotes=(
+            ('the study', 'From November 2003 to July 2006, CDC collected range of motion (ROM) measurements of the '
+                          'elbow, shoulder, hip, knee and ankle from a sample of individuals without known medical or '
+                          'physical conditions affecting the joint mobility.'),
+            ('the table', 'The following table provides the reference values along with 95% confidence intervals for '
+                          'normal range of motion for 11 measurements taken on 5 joints. Values are provided separately '
+                          'by sex and age.'),
+            ('ages 20 to 44, columns', 'Reference Values for Normal Joint Range of Motion- ages 20 – 44 Motion Females '
+                                       'Males'),
+            ('ages 20 to 44, pronation', 'Elbow pronation 82.0 (81.0 – 83.0) 76.9 (75.6 – 78.2)'),
+            ('ages 20 to 44, supination', 'Elbow supination 90.6 (89.2 – 92.0) 85.0 (83.8 – 86.2)'),
         )),
     'britishRowing': dict(
         citation='British Rowing, indoor rowing technique page',
@@ -387,6 +446,15 @@ REFS = {
         citation='SplitIQ #754, the rowing feasibility spike (2026-11-24): erg dimensions this project estimated '
                  'where no published figure was found, each labelled estimated or inferred',
         locator='issue #754 of this repository; row/model/erg.py', read='FULL TEXT', quotes=()),
+    'errata759': dict(
+        citation='The owner\'s decisions on spec-759 (the slice\'s errata), this project\'s own record',
+        locator='the slice\'s errata table, row 23 (2026-12-01)', read='FULL TEXT',
+        quotes=(
+            ('row 23', 'i only want the model to row with correct form to the machine that the rower sits on. if there '
+                       'are minor differences to the concept 2 i can live with it'),
+            ('row 23, the grip', 'set hands as wide as possible while fully gripping the handle'),
+            ('row 23, the feet', 'a straighter foot angle seems better'),
+        )),
 }
 
 

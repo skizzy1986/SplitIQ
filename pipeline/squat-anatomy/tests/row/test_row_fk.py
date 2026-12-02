@@ -83,6 +83,32 @@ def test_heel_lift_raises_the_heel(sh, fitted):
     assert h_up[1] > h_flat[1]
 
 
+def test_the_subtalar_freedom_is_zero_in_the_squat_and_turns_only_the_foot(sh, fitted):
+    """Spec-759 errata rows 25 and 26. The squat never uses the subtalar freedom: at each of its 41 samples the frames
+    with it absent and at zero are the same bytes, so the squat's frames (and the gate, which reads the shipped
+    frames) cannot move. Set, it turns the calcaneus and the toes about the foot's heel-to-toe axis through the talus
+    origin and moves nothing else; + is inversion, the right foot's dorsum turning toward +z."""
+    (model, coords, _), foot = fitted
+    assert np.allclose(model.fax_c, np.linalg.inv(sh.static['calcn_r'])[:3, :3] @ foot['fax'], atol=1e-15)
+    for i in range(41):
+        q = coords.q(i)
+        a, b = fk.fk(model, q), fk.fk(model, {**q, 'subtalar': 0.0})
+        assert all(np.array_equal(a[n], b[n]) for n in fk.OUT), i
+    q = coords.q(0)
+    F0, F = fk.fk(model, q), fk.fk(model, {**q, 'subtalar': 20.0})
+    assert all(np.array_equal(F0[n], F[n]) for n in fk.OUT if n not in ('calcn_r', 'toes_r'))
+    M = F['calcn_r'] @ np.linalg.inv(F0['calcn_r'])
+    assert np.allclose(F['toes_r'], M @ F0['toes_r'], atol=1e-12)
+    rv = Rot.from_matrix(M[:3, :3]).as_rotvec()
+    axis = F0['calcn_r'][:3, :3] @ model.fax_c
+    assert np.degrees(np.linalg.norm(rv)) == pytest.approx(20.0, abs=1e-9)
+    assert np.allclose(rv / np.linalg.norm(rv), axis / np.linalg.norm(axis), atol=1e-9)
+    tal = np.r_[F0['talus_r'][:3, 3], 1.0]
+    assert np.allclose(M @ tal, tal, atol=1e-12)                                # the talus origin is on the axis
+    up = np.linalg.inv(sh.static['calcn_r'])[:3, :3] @ [0.0, 1.0, 0.0]
+    assert (F['calcn_r'][:3, :3] @ up)[2] > (F0['calcn_r'][:3, :3] @ up)[2]     # inversion: the dorsum toward +z
+
+
 def _foot_in_the_shank(sh, model, q, alpha):
     """The foot's three frame origins and its bone vertices, seen from the tibia, at hinge angle alpha."""
     F = fk.fk(model, {**q, 'ankle': alpha})

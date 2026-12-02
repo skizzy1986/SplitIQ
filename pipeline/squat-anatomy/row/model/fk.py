@@ -97,6 +97,7 @@ class FkModel:
     mtp_d: np.ndarray         # MTP axis direction, calcaneus-local
     ranges: dict              # squat range per coordinate
     fits: dict = field(default_factory=dict)  # residuals and notes per fitted quantity
+    fax_c: np.ndarray = None  # heel-to-toe axis, calcaneus-local: the subtalar freedom turns about it
 
     def hip_centre(self, flex):
         lo, hi = self.hip_range
@@ -209,7 +210,8 @@ def fit(frames, readout, static, fn, foot):
     model = FkModel(hip_c0=c0, hip_quad=quad, hip_range=(fl[E].min(), fl[E].max()), knee_t=knee_t, knee_r=knee_r,
                     knee_R0=Rk[0], pat_t=pat_t, pat_r=pat_r, pat_R0=Rp[0], ank_axis=a, ank_R0=Ra[0], talus_t=talus_t,
                     talus_by=talus_by, sub_t=sub_t, sub_r=sub_r, sub_R0=B[0, :3, :3], lum_c=lc, lum_f=lf, M0=M0,
-                    mtp_p=mtp_p, mtp_d=mtp_d / np.linalg.norm(mtp_d), ranges=rng, fits=fits)
+                    mtp_p=mtp_p, mtp_d=mtp_d / np.linalg.norm(mtp_d), ranges=rng, fits=fits,
+                    fax_c=Tci[:3, :3] @ foot['fax'] if 'fax' in foot else None)
     coords = Coords(pelvis=pel, lumbar=lum, hip=hip, knee=knee, ankle=alpha, heel=np.zeros(41))
     return model, coords, T
 
@@ -226,7 +228,12 @@ def _rot_err(r_fit, R, R0):
 
 def fk(model, q):
     """World 4x4 per frame for q = {pelvis: (x, y, z, φ°), lumbar: λ°, hip: (flex, add, rot)°, knee: θ°,
-    ankle: α°, heel_lift: ρ°}. Root: the pelvis."""
+    ankle: α°, heel_lift: ρ°, subtalar: σ°}. Root: the pelvis.
+
+    σ turns the foot against the talus about its heel-to-toe axis through the talus origin, + inversion (the right
+    foot's dorsum toward +z, its sole toward the mid-plane), − eversion: a simplification of the oblique anatomical
+    subtalar axis (spec-759 errata row 25). The squat never uses it: absent or zero, it is not applied and every
+    frame is what it was."""
     m = model
     x, y, z, phi = q['pelvis']
     Tp = rotz(phi)
@@ -250,7 +257,13 @@ def fk(model, q):
     ra = m.ank_R0 @ rm(m.ank_axis * np.radians(al))  # a hinge: the angle itself is never clamped
     ta = m.talus_t(al if m.talus_by == 'ankle' else th)
     out['talus_r'] = out['tibia_r'] @ _rt(ra, ta)
-    out['calcn_r'] = out['talus_r'] @ _rt(rm(m.sub_r(al)) @ m.sub_R0, m.sub_t(al))
+    Rb = rm(m.sub_r(al)) @ m.sub_R0
+    B = _rt(Rb, m.sub_t(al))
+    sig = q.get('subtalar', 0.0)
+    if sig:
+        axis = Rb @ m.fax_c
+        B = _rt(rm(axis / np.linalg.norm(axis) * np.radians(sig)), np.zeros(3)) @ B
+    out['calcn_r'] = out['talus_r'] @ B
     out['toes_r'] = out['calcn_r'] @ hinge(m, q.get('heel_lift', 0.0)) @ m.M0
     return out
 
@@ -279,7 +292,7 @@ def foot_axis(sh, fax):
     k = max(1, int(0.05 * len(W)))
     p = W[np.argsort(W[:, 0])[:k]].mean(0)
     d = np.cross(fax, [0, 1, 0])
-    return dict(mtp_p=p, mtp_d=d / np.linalg.norm(d))
+    return dict(mtp_p=p, mtp_d=d / np.linalg.norm(d), fax=np.asarray(fax, float) / np.linalg.norm(fax))
 
 
 def validate(model, coords, T, static, bones):

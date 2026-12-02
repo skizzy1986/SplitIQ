@@ -6,9 +6,13 @@ is the finish and sample 48 the closing copy of the catch. Each measured wavefor
 points and does not quite return to its start, so it is closed first by taking out a straight ramp.
 
 Poses. The knee is the data's. A least-squares solve on the fitted joint model (row/model/fk.py) finds the rest:
-hard conditions keep the foot on the footplate and the ischial tuberosities on the seat, and soft targets pull the
+hard conditions keep the foot on its footrest and the ischial tuberosities on the seat, and soft targets pull the
 hip, the ankle, the spinal flexion and the trunk line (iliac crest to acromion, one subject's markers) toward the
-data. The acromion follows the shoulder girdle's schedule sample by sample, as the measured shoulder marker rode
+data. The foot sits on its footrest straight along the rail and with its sole flat on the board (errata rows 23 to
+26): its orientation is held, its talus along the rail and up, and across the board it may slide while the whole
+foot stays on it; the heel lifting about the MTP axis is its own freedom. The joint model's hinge ankle cannot let
+the shank lean sideways over a flat foot, so the foot also turns against the talus about its heel-to-toe axis (a
+subtalar freedom, row/model/fk.py), within the pinned OpenSim model's subtalar range. The acromion follows the shoulder girdle's schedule sample by sample, as the measured shoulder marker rode
 the rower's girdle. Each sample starts from its predecessor; a second lap must reproduce the first.
 
 Events. The spec's six, read off the measured waveforms on the grid. On this data the recovery does not run
@@ -26,6 +30,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation as Rot
 
 from core.geom import rot_about, tpts
 from row.model import fk
@@ -34,10 +39,10 @@ from row.model.erg import v
 
 NS, DRIVE, RECOVERY = 49, 19, 29
 FRAMES = fk.OUT
-# q's twelve columns: the nine unknowns, the knee, two spare. The ankle is the readout (dorsiflexion +): the
-# joint model's hinge angle plus the squat's standing 5°.
+# q's twelve columns: nine unknowns, the knee, the subtalar unknown (the tenth), one spare. The ankle is the
+# readout (dorsiflexion +): the joint model's hinge angle plus the squat's standing 5°.
 Q = ('pelvis_x', 'pelvis_y', 'pelvis_tilt', 'lumbar', 'hip', 'ankle', 'heel_lift', 'hip_add', 'hip_rot', 'knee',
-     'spare_0', 'spare_1')
+     'subtalar', 'spare_1')
 TARGETS = ('knee', 'hip', 'ankle', 'spinal', 'theta', 'elbow')
 EVENTS = ('catch', 'trunkOpen', 'legsFlat', 'finish', 'armsOut', 'bodyOver')
 RULES = dict(catch='0: the stroke starts at the catch',
@@ -58,9 +63,13 @@ GIRDLE_CATCH, GIRDLE_FINISH = -10.0, 12.015
 SIGMA = dict(hip=8.0, ankle=8.0, spinal=6.0, theta=3.0, heel=20.0, hip_ar=10.0)
 HARD = 1000.0
 PELVIS_Z = -0.0006        # the squat's pelvis z (it stays in the mid-plane)
-# pelvis x, y free; tilt; lumbar; hip flexion free; ankle; heel lift; hip adduction and rotation
-LO = np.array([-np.inf, -np.inf, -60, -25, -np.inf, ANKLE_MIN_DEG, 0, -45, -60])
-HI = np.array([np.inf, np.inf, 40, 55, np.inf, ANKLE_MAX_DEG, 40, 45, 60])
+TOE_OUT_DEG = 0.0         # the feet straight along their footrests: the owner's direction (spec-759 errata row 23)
+# The subtalar freedom's range (°, + inversion): the pinned OpenSim model's subtalar_angle_r, ±0.61086523819801497
+# rad, a model's range, not a measured norm (row/references.py, laiUhlrich2022; spec-759 errata row 26).
+SUBTALAR_DEG = 35.0
+# pelvis x, y free; tilt; lumbar; hip flexion free; ankle; heel lift; hip adduction and rotation; subtalar
+LO = np.array([-np.inf, -np.inf, -60, -25, -np.inf, ANKLE_MIN_DEG, 0, -45, -60, -SUBTALAR_DEG])
+HI = np.array([np.inf, np.inf, 40, 55, np.inf, ANKLE_MAX_DEG, 40, 45, 60, SUBTALAR_DEG])
 MAX_NFEV = 4000
 CLOSURE_MM = 0.1          # a sample whose talus is further than this from its footplate target has not closed
 LAP_MM, LAP_DEG = 0.01, 0.01
@@ -201,25 +210,44 @@ def acromion(base, girdle_model, gp0, retraction):
     return up[np.argmax(up[:, 2])]
 
 
-def _heel_down(sh, model, T, ergt):
-    """The squat's static foot turned about world z through the MTP point to the footplate's pitch, then moved
-    so that the talus origin sits on the ankle point."""
+def foot_bones(sh, H=np.eye(4)):
+    """The foot's bones (calcaneus group and toes) at the squat's static pose, then moved by H: (n, 3) world."""
+    return np.vstack([tpts(H @ sh.static[g], sh.bone(g)[0]) for g in ('calcn_r', 'toes_r')])
+
+
+def _heel_down(sh, model, T, ergt, fax):
+    """The foot on its footrest, heel down (errata row 23). The squat's static foot, flat on the floor, is turned
+    about the vertical until its heel-to-toe axis (``fax``, world, static) runs TOE_OUT_DEG from the rail, moved
+    across until its bones' extent is centred on the footrest's centre line, turned about world z through the MTP
+    point to the footrest's angle, then moved along the rail and up so that the talus origin sits on the ankle
+    point. Its sole is then flat on the board. ``board``: the talus's z range that keeps the whole foot on the
+    board; across the board the foot is free to slide."""
     Tc = sh.static['calcn_r']
-    mtp_w = Tc[:3, :3] @ model.mtp_p + Tc[:3, 3]
-    R = rot_about([0, 0, 1], np.radians(v(ergt, 'footplate_deg')), mtp_w)
     talus0 = T['talus_r'][0, :3, 3]
-    t = R[:3, :3] @ talus0 + R[:3, 3]
+    Y = rot_about([0, 1, 0], np.radians(np.degrees(np.arctan2(fax[2], fax[0])) - TOE_OUT_DEG), talus0)
+    z = foot_bones(sh, Y)[:, 2]
+    A = np.eye(4)
+    A[2, 3] = v(ergt, 'footrest_spacing') / 2 - (z.min() + z.max()) / 2
+    A = A @ Y
+    mtp_w = Tc[:3, :3] @ model.mtp_p + Tc[:3, 3]
+    R = rot_about([0, 0, 1], np.radians(v(ergt, 'footplate_deg')), A[:3, :3] @ mtp_w + A[:3, 3])
+    t = (R @ A)[:3, :3] @ talus0 + (R @ A)[:3, 3]
     M = np.eye(4)
     M[:3, 3] = [v(ergt, 'ankle_x') - t[0], v(ergt, 'ankle_y') - t[1], 0]
-    H = M @ R
-    return dict(calcn=H @ Tc, talus=H[:3, :3] @ talus0 + H[:3, 3], mtp_p=H[:3, :3] @ mtp_w + H[:3, 3],
-                mtp_d=H[:3, :3] @ (Tc[:3, :3] @ model.mtp_d))
+    H = M @ R @ A
+    talus = H[:3, :3] @ talus0 + H[:3, 3]
+    z = foot_bones(sh, H)[:, 2]
+    half = v(ergt, 'footrest_width') / 2
+    centre = v(ergt, 'footrest_spacing') / 2
+    return dict(calcn=H @ Tc, talus=talus, mtp_p=H[:3, :3] @ mtp_w + H[:3, 3],
+                mtp_d=H[:3, :3] @ (Tc[:3, :3] @ model.mtp_d),
+                board=(centre - half + talus[2] - z.min(), centre + half - (z.max() - talus[2])))
 
 
 def _start(coords, i, off):
     q, q0 = coords.q(i), coords.q(0)
     return np.array([q['pelvis'][0], q['pelvis'][1], q['pelvis'][3], q['lumbar'], q['hip'][0], q['ankle'] + off, 0.0,
-                     q0['hip'][1], q0['hip'][2]])
+                     q0['hip'][1], q0['hip'][2], 0.0])
 
 
 def setup(sh, ctx, ergt):
@@ -236,7 +264,7 @@ def setup(sh, ctx, ergt):
     acr = np.array([acromion(ctx.base, ctx.girdle, gp0, r) for r in sched])
     acr[-1] = acr[0]
     return Setup(model=model, starts=(_start(coords, 0, off), _start(coords, 40, off)), hip_ar=coords.q(0)['hip'][1:],
-                 ankle_off=off, foot=_heel_down(sh, model, T, ergt),
+                 ankle_off=off, foot=_heel_down(sh, model, T, ergt, ctx.readouts.fax),
                  ischial=Pp[(Pp[:, 1] < Pp[:, 1].min() + 0.03) & (Pp[:, 0] < c0[0])], crest=ilium[np.argmax(ilium[:, 1])],
                  fax_c=sh.static['calcn_r'][:3, :3].T @ ctx.readouts.fax, epi=ctx.readouts.epi,
                  seat_y=v(ergt, 'seat_top_y') + v(ergt, 'ischial_tissue'), girdle=sched, acromion=acr)
@@ -244,7 +272,12 @@ def setup(sh, ctx, ergt):
 
 def _coordinates(setup, u, knee):
     return dict(pelvis=np.array([u[0], u[1], PELVIS_Z, u[2]]), lumbar=u[3], hip=np.array([u[4], u[7], u[8]]), knee=knee,
-                ankle=u[5] - setup.ankle_off, heel_lift=u[6])
+                ankle=u[5] - setup.ankle_off, heel_lift=u[6], subtalar=u[9])
+
+
+def unknowns(q):
+    """A row of q's ten unknowns: the first nine and the subtalar."""
+    return np.r_[q[:9], q[10]]
 
 
 def frames(setup, q):
@@ -253,7 +286,7 @@ def frames(setup, q):
     if q[5] < ANKLE_MIN_DEG:
         raise StrokeRefused(f'the pose asks for {-q[5]:.1f}° of ankle plantarflexion; the ankle is modelled to '
                             f'{-ANKLE_MIN_DEG:g}°')
-    return fk.fk(setup.model, _coordinates(setup, q[:9], q[9]))
+    return fk.fk(setup.model, _coordinates(setup, unknowns(q), q[9]))
 
 
 def trunk_line(F, setup, k):
@@ -264,22 +297,24 @@ def trunk_line(F, setup, k):
 
 
 def hard(setup, u, knee):
-    """The hard conditions' misses at unknowns u, and the frames: the talus from its footplate target in x and y
-    (m), the foot's pitch from the target's (rad), the lowest ischial vertex from the seat (m), and the talus out
-    of the foot's plane (m). The heel lifts by turning the calcaneus about the MTP axis; the forefoot stays."""
+    """The hard conditions' misses at unknowns u, and the frames: the talus from its target on the footrest along
+    the rail and up (m), and how far the foot is off its board across it (m, 0 while the whole foot is on it); the
+    foot's turn from its target's orientation (a rotation vector, rad); the lowest ischial vertex from the seat (m).
+    The heel lifts by turning the calcaneus about the MTP axis; the forefoot stays. u: the ten unknowns."""
     F = fk.fk(setup.model, _coordinates(setup, u, knee))
     f = setup.foot
     L = rot_about(f['mtp_d'], -np.radians(u[6]), f['mtp_p'])
     tal = F['talus_r'][:3, 3]
+    lo, hi = f['board']
+    off = max(0.0, tal[2] - hi) + min(0.0, tal[2] - lo)
+    turn = Rot.from_matrix((L @ f['calcn'])[:3, :3].T @ F['calcn_r'][:3, :3]).as_rotvec()
     seat = (setup.ischial @ F['pelvis_rest'][:3, :3].T + F['pelvis_rest'][:3, 3])[:, 1].min() - setup.seat_y
-    return np.r_[tal[:2] - (L[:3, :3] @ f['talus'] + L[:3, 3])[:2],
-                 np.radians(pitch(F['calcn_r'], setup.fax_c) - pitch(L @ f['calcn'], setup.fax_c)), seat,
-                 tal[2] - f['talus'][2]], F
+    return np.r_[tal[:2] - (L[:3, :3] @ f['talus'] + L[:3, 3])[:2], off, turn, seat], F
 
 
 def closure_mm(h):
-    """How far the talus is from its footplate target (mm): the first two of the hard misses."""
-    return float(np.linalg.norm(h[:2]) * 1e3)
+    """How far the talus is from its target on the footrest (mm): the first three of the hard misses."""
+    return float(np.linalg.norm(h[:3]) * 1e3)
 
 
 def residuals(u, setup, k, tg):
@@ -323,7 +358,7 @@ def solve(setup, T, log=print):
     first = _lap(setup, T, setup.starts)
     U = _lap(setup, T, [first[-1]])
     q = np.zeros((NS, len(Q)))
-    q[:-1, :9], q[:-1, 9] = U, T[:-1, 0]
+    q[:-1, :9], q[:-1, 9], q[:-1, 10] = U[:, :9], T[:-1, 0], U[:, 9]
     F = np.zeros((NS, len(FRAMES), 4, 4))
     closure = np.zeros(NS)
     lap_mm = lap_deg = 0.0

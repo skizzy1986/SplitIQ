@@ -5,7 +5,7 @@ before starting work. The official decision log is the private ops repo's
 `docs/ROADMAP.md` (D30 to D36). `VISION.md` still wins where docs disagree;
 see the VISION.md rule below.
 
-Last updated: 1 December 2026, 07:51 Perth (UTC+8). Re-query GitHub
+Last updated: 2 December 2026, 07:59 Perth (UTC+8). Re-query GitHub
 before treating the status section as live.
 
 ## Roadmap order (D31)

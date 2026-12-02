@@ -59,10 +59,7 @@ const clauses = clauseLines.map((line) => ({
     field,
     prefix,
   })),
-  rest: line
-    .replace(EVENT_RE, '')
-    .replace(STARTS_RE, '')
-    .replace(/\|\|\s*$/, ''),
+  text: line.replace(/ \|\|$/, ''),
 }));
 const byEvent = Object.fromEntries(clauses.map((c) => [c.event, c]));
 
@@ -98,10 +95,19 @@ describe('claude.yml trigger gate (#912)', () => {
     literals.forEach(([, prefix]) => expect(prefix).toBe(MENTION));
   });
 
-  it('holds nothing but the event test and the startsWith checks', () => {
-    // So the mirror below evaluates the whole expression, not part of it.
-    clauses.forEach((c) => expect(c.rest).toMatch(/^[\s()&|]*$/));
-    expect(byEvent.issues.rest).toContain('||');
+  it('ANDs the event test with its startsWith checks, and nothing else', () => {
+    // The exact shape, so `||` in place of `&&` fails, and the mirror below
+    // evaluates the whole expression, not part of it.
+    const check = (field) => `startsWith(${field}, '${MENTION}')`;
+    for (const [event, fields] of Object.entries(EXPECTED_FIELDS)) {
+      const inner =
+        fields.length === 1
+          ? check(fields[0])
+          : `(${fields.map(check).join(' || ')})`;
+      expect(byEvent[event].text).toBe(
+        `(github.event_name == '${event}' && ${inner})`
+      );
+    }
   });
 
   it('leaves the `on:` events unchanged', () => {
@@ -149,7 +155,17 @@ const CASES = [
   ['the mention in upper case', MENTION.toUpperCase() + ' fix it', true],
   ['a quote mid-body', `LGTM. Earlier: "${MENTION} fix it"`, false],
   ['a backtick-quoted mention mid-body', `Run \`${MENTION}\` to retry`, false],
+  [
+    'a backtick-quoted mention at the start',
+    `\`${MENTION}\` was quoted`,
+    false,
+  ],
+  ['a quoted reply', `> ${MENTION} do X`, false],
   ['a leading space', ` ${MENTION} fix it`, false],
+  ['a leading newline', `\n${MENTION} go`, false],
+  // Passes this gate by design: the action's own boundary regex rejects it
+  // (#912 spec decision 1), so the gate stays a bare startsWith.
+  ['the mention glued to a word', `${MENTION}foo bar`, true],
   ['an empty body', null, false],
 ];
 

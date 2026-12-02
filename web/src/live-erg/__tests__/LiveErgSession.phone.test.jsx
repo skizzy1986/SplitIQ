@@ -230,6 +230,19 @@ describe('LiveErgSessionView with the PM5 in Just Row (#881)', () => {
     expect(live(screen.getByText('Piece done'))).toBe('polite');
   });
 
+  it('shows only the done figure on an interval the PM5 runs', () => {
+    const feed = feeder(restPlan);
+    feed(sample(0, 0, 5));
+    feed(sample(60, 240, 5));
+    expect(phase()).toBe('work');
+    expect(screen.getByTestId('interval-progress-figure')).toHaveTextContent(
+      /^240 m$/
+    );
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByText(/left$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ of 500 m/)).not.toBeInTheDocument();
+  });
+
   it('goes straight on after a 0:00 rest, with the bar reset', () => {
     const feed = feeder({
       type: 'int',

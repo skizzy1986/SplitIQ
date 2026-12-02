@@ -563,3 +563,40 @@ describe('pm5Splits, after a phone rest and at a boundary (#881 review)', () => 
     expect(st.base.t).toBeLessThanOrEqual(131);
   });
 });
+
+describe('pm5Splits, progress on a piece the PM5 runs (#881 Gate 3)', () => {
+  it('counts up from the PM5 interval base, with no length from the phone plan', () => {
+    const work = run([s(0, 0, WORK), s(100, 450, WORK)], twoByK);
+    expect(work.source).toBe('pm5');
+    expect(progressOf(work, twoByK)).toEqual({
+      kind: 'work',
+      unit: 'm',
+      done: 450,
+      length: null,
+    });
+    // The PM5 rest shows no progress, and the next interval counts from the
+    // PM5's restarted clock.
+    const rest = run(
+      [s(0, 0, WORK), s(210, 1000, WORK), s(211, 1000, REST)],
+      twoByK
+    );
+    expect(progressOf(rest, twoByK, 0)).toBeNull();
+    const next = run(
+      [
+        s(0, 0, WORK),
+        s(210, 1000, WORK),
+        s(211, 1000, REST),
+        s(0, 0, WORK),
+        s(50, 220, WORK),
+      ],
+      twoByK
+    );
+    expect(next.intervalNo).toBe(2);
+    expect(progressOf(next, twoByK)).toEqual({
+      kind: 'work',
+      unit: 'm',
+      done: 220,
+      length: null,
+    });
+  });
+});

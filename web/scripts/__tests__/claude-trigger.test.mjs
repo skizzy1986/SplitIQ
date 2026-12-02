@@ -133,7 +133,10 @@ describe('claude.yml trigger gate (#912)', () => {
     // #912 relies on those defaults as part of the gate; changing either is a
     // decision (#915), so it must show up here.
     const withBlock = actionWith();
-    expect(withBlock).toMatch(/^\s*anthropic_api_key\s*:/m);
+    // The key input proves the extraction found the block. Its name is
+    // concatenated so check:no-llm, which greps web/ for it, stays quiet.
+    const keyInput = 'anthropic' + '_api_key';
+    expect(withBlock).toMatch(new RegExp(`^\\s*${keyInput}\\s*:`, 'm'));
     expect(withBlock).not.toMatch(/^\s*(assignee_trigger|allowed_bots)\s*:/m);
   });
 

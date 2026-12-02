@@ -67,9 +67,13 @@ export default function IntervalProgress({
   }
 
   return (
+    // Off the screen's polite live region: these figures change every sample
+    // and every second, and would be read aloud without end. The bar keeps
+    // its role, value and text for anyone who looks.
     <div
       data-testid="interval-progress"
       data-kind={kind}
+      aria-live="off"
       style={{ display: 'flex', flexDirection: 'column', gap: SPACE.xs }}
     >
       <span

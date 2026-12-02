@@ -39,6 +39,7 @@ export function createSplitTracker() {
     source: 'phone',
     restS: null,
     restEndsAt: null,
+    awaitingBase: false,
   };
 }
 
@@ -89,11 +90,12 @@ function crossedPlannedSplit(state, sample, workout) {
 
 // The point where the planned length was reached, between the last sample and
 // this one: that unit lands exactly on the target, the other is interpolated.
+// Clamped to the two samples, in case the last one was already past it.
 function boundaryOf(prev, sample, key, target) {
   const other = key === 'distance' ? 'elapsedTime' : 'distance';
   const span = prev ? sample[key] - prev[key] : 0;
   if (!(span > 0)) return { ...sample, [key]: target };
-  const f = (target - prev[key]) / span;
+  const f = Math.min(1, Math.max(0, (target - prev[key]) / span));
   return {
     ...sample,
     [key]: target,
@@ -151,6 +153,18 @@ export function trackSample(state, sample, workout, now) {
     return next;
   }
 
+  if (isWorkingState(ws) && state.phase === 'work' && state.awaitingBase) {
+    // The first sample after a phone rest starts the next interval. The PM5
+    // may have gone quiet in the rest with its clock running, so the last
+    // sample before it is no base.
+    next.base = { t: sample.elapsedTime, d: sample.distance };
+    next.awaitingBase = false;
+    next.spmSum = 0;
+    next.spmTime = 0;
+    next.last = sample;
+    return next;
+  }
+
   if (isWorkingState(ws)) {
     const crossing =
       phone && state.phase === 'work'
@@ -187,6 +201,12 @@ export function trackSample(state, sample, workout, now) {
     return next;
   }
 
+  if (state.awaitingBase && (isRestState(ws) || isEndState(ws))) {
+    // Nothing was rowed since the phone rest, so there is no split to close.
+    next.awaitingBase = false;
+    next.phase = isEndState(ws) ? 'done' : 'rest';
+    return next;
+  }
   if (state.phase === 'work' && (isRestState(ws) || isEndState(ws))) {
     const from = state.last || sample;
     next.splits = closeSplit(state, from, workout);
@@ -198,16 +218,17 @@ export function trackSample(state, sample, workout, now) {
   return next;
 }
 
-// The split in progress, for the table's ▸ row. Null outside work.
+// The split in progress, for the table's ▸ row. Null outside work, and until
+// the first sample after a phone rest has started the interval.
 export function currentSplitOf(state, workout) {
-  if (state.phase !== 'work' || !state.last) return null;
+  if (state.phase !== 'work' || !state.last || state.awaitingBase) return null;
   return splitRow(state, state.last, workout);
 }
 
 // Runs a phone rest's clock. A rest that began without a clock reading
 // starts counting from `now`; one whose countdown has reached zero ends, and
-// the next interval starts from the latest sample. Returns the same state
-// when nothing changes.
+// the next interval starts from the first sample after it (awaitingBase).
+// Returns the same state when nothing changes.
 export function tickRest(state, now) {
   if (
     state.phase !== 'rest' ||
@@ -221,11 +242,10 @@ export function tickRest(state, now) {
     return { ...state, restEndsAt: now + state.restS * 1000 };
   }
   if (now < state.restEndsAt) return state;
-  const at = state.last;
   return {
     ...state,
     phase: 'work',
-    base: at ? { t: at.elapsedTime, d: at.distance } : state.base,
+    awaitingBase: true,
     spmSum: 0,
     spmTime: 0,
     restS: null,
@@ -261,10 +281,13 @@ export function progressOf(state, workout, now) {
   const iv =
     workout?.type === 'int' ? intervalsOf(workout)[state.intervalNo - 1] : null;
   const unit = iv ? iv.unit : workout?.type === 'dist' ? 'm' : 's';
-  const done =
-    unit === 'm'
-      ? state.last.distance - state.base.d
-      : state.last.elapsedTime - state.base.t;
+  let done = 0;
+  if (!state.awaitingBase) {
+    done =
+      unit === 'm'
+        ? state.last.distance - state.base.d
+        : state.last.elapsedTime - state.base.t;
+  }
   return {
     kind: 'work',
     unit,

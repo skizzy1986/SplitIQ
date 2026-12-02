@@ -67,6 +67,14 @@ function spanish() {
   i18n.activate('es');
 }
 
+const onePieceForLive = {
+  type: 'int',
+  ints: [
+    { work: 300, unit: 'm', rest: 60, watts: 150, rate: 20 },
+    { work: 300, unit: 'm', rest: 0, watts: 160, rate: 22 },
+  ],
+};
+
 const phase = () =>
   screen.getByTestId('live-erg-session').getAttribute('data-phase');
 
@@ -104,7 +112,13 @@ describe('LiveErgSessionView with the PM5 in Just Row (#881)', () => {
     expect(
       screen.getByText(/^Interval 2 · Rate 22 spm target/)
     ).toBeInTheDocument();
+    // Between zero and the first sample the interval shows nothing rowed.
+    expect(screen.getByText('0 of 500 m')).toBeInTheDocument();
+    // The first sample after the rest starts interval 2; strokes in the rest
+    // (up to 600 m) and since (to 680 m) count for nothing.
     feed(sample(170, 680));
+    expect(screen.getByText('0 of 500 m')).toBeInTheDocument();
+    feed(sample(190, 760));
     expect(screen.getByText('80 of 500 m')).toBeInTheDocument();
   });
 
@@ -190,6 +204,32 @@ describe('LiveErgSessionView with the PM5 in Just Row (#881)', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps the progress figures out of the polite live region, but not the rest and done lines', () => {
+    const feed = feeder(onePieceForLive);
+    feed(sample(0, 0));
+    feed(sample(40, 160));
+    const live = (el) => el.closest('[aria-live]')?.getAttribute('aria-live');
+    const work = screen.getByTestId('interval-progress');
+    expect(live(work)).toBe('off');
+    expect(live(screen.getByTestId('interval-progress-figure'))).toBe('off');
+    // The bar still says where the rower is.
+    const bar = screen.getByRole('progressbar');
+    expect(bar).toHaveAttribute('aria-valuenow', '53.3');
+    expect(bar).toHaveAttribute('aria-valuetext', '140 m left');
+    // The band verdict sits in the polite region, as before.
+    expect(live(screen.getByTestId('live-erg-band'))).toBe('polite');
+    feed(sample(80, 320));
+    expect(live(screen.getByText('Rest 1:00'))).toBe('off');
+    expect(
+      live(screen.getByText('Rest · next: Interval 2 · 160 W · 22 spm'))
+    ).toBe('polite');
+    act(() => vi.advanceTimersByTime(0));
+    act(() => vi.advanceTimersByTime(60_000));
+    feed(sample(90, 330));
+    feed(sample(180, 640));
+    expect(live(screen.getByText('Piece done'))).toBe('polite');
+  });
+
   it('goes straight on after a 0:00 rest, with the bar reset', () => {
     const feed = feeder({
       type: 'int',
@@ -273,7 +313,7 @@ describe('LiveErgSessionView with the PM5 in Just Row (#881)', () => {
     act(() => vi.advanceTimersByTime(0));
     act(() => vi.advanceTimersByTime(60_000));
     feed(sample(90, 330));
-    feed(sample(150, 520));
+    feed(sample(150, 530));
     expect(screen.getByText('200 de 300 m')).toBeInTheDocument();
     expect(screen.getByText('Quedan 100 m')).toBeInTheDocument();
     feed(sample(180, 640));

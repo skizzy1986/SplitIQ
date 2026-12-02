@@ -32,6 +32,25 @@ function ifBlock() {
   return body.join('\n').trim();
 }
 
+// The `with:` block of the claude-code-action step, as raw lines.
+function actionWith() {
+  const uses = lines.findIndex((line) =>
+    /^\s*uses: anthropics\/claude-code-action@/.test(line)
+  );
+  if (uses === -1) throw new Error('no claude-code-action step found');
+  const start = lines.findIndex(
+    (line, i) => i > uses && /^\s*with:\s*$/.test(line)
+  );
+  if (start === -1) throw new Error('no `with:` block on the action step');
+  const indent = lines[start].match(/^\s*/)[0].length;
+  const body = [];
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() !== '' && line.match(/^\s*/)[0].length <= indent) break;
+    body.push(line);
+  }
+  return body.join('\n');
+}
+
 // { event: types[] } from the top-level `on:` block.
 function triggers() {
   const start = lines.findIndex((line) => /^on:\s*$/.test(line));
@@ -59,7 +78,7 @@ const clauses = clauseLines.map((line) => ({
     field,
     prefix,
   })),
-  text: line.replace(/ \|\|$/, ''),
+  text: line.replace(/\s*\|\|\s*$/, '').trim(),
 }));
 const byEvent = Object.fromEntries(clauses.map((c) => [c.event, c]));
 
@@ -79,7 +98,7 @@ describe('claude.yml trigger gate (#912)', () => {
     expect(clauseLines).toHaveLength(4);
     clauseLines
       .slice(0, -1)
-      .forEach((line) => expect(line).toMatch(/\) \|\|$/));
+      .forEach((line) => expect(line).toMatch(/\)\s*\|\|\s*$/));
     expect(Object.keys(byEvent).sort()).toEqual(
       Object.keys(EXPECTED_FIELDS).sort()
     );
@@ -108,6 +127,14 @@ describe('claude.yml trigger gate (#912)', () => {
         `(github.event_name == '${event}' && ${inner})`
       );
     }
+  });
+
+  it('leaves the action on its defaults: no assignee trigger, no bots', () => {
+    // #912 relies on those defaults as part of the gate; changing either is a
+    // decision (#915), so it must show up here.
+    const withBlock = actionWith();
+    expect(withBlock).toMatch(/^\s*anthropic_api_key\s*:/m);
+    expect(withBlock).not.toMatch(/^\s*(assignee_trigger|allowed_bots)\s*:/m);
   });
 
   it('leaves the `on:` events unchanged', () => {

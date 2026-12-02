@@ -39,5 +39,5 @@ PINS = {
     'stroke.npz': '2e9b74b98288842acfd52bec960f810341b2f715acefcf5924e6248a04ef9428',
     'armik.npz': '137795e0a6d35420f1267f54bd700adb458b34b4c6c4cc2fef5373b0eacc3c22',
     'upper.npz': '84b2de9b3aeb7861c66b6e525a2c4fe44d2263218226534fc4ca0f29b8665973',
-    'motion.npz': '11e59a83748bade5a065c7960738ec82a6440a6d3db60aea3575fa9f8413e2de',
+    'motion.npz': '3713ebaae67de5777d9e6adab5d9864df8cc4efe8eb1ca2682b5389363ba061b',
 }

@@ -39,6 +39,8 @@ UNIT = {'depth': 'mm inside bone', 'volume': 'points between volume and length c
 VIEWS = dict(side=('side', 0.0, False), three=('three', 0.0, False), back=('three', -90.0, False),
              medial=('side', 180.0, True))
 JSON = 'renders.json'
+BOARD_T = 0.015                         # m: the footrests' thickness as drawn, below the sole's plane (drawing only:
+                                        # a board seen along its own plane, as from the side, is otherwise a line)
 
 
 class RendersUnavailable(RuntimeError):
@@ -112,10 +114,10 @@ def split_bones(zu, F):
 def machine(table, setup, sh, handle, seat_x):
     """The erg the solve rows on (spec-759 errata row 23), drawn from the erg table: the seat and the rail as the
     spike drew them; the handle in two straight halves from its centre, each turned by the table's bend with its end
-    toward the rower; two footrest boards on the plane the solve laid the foot's sole on (the squat's floor, y = 0,
-    carried with its static foot: the foot's bones stand above it by the squat's own plantar tissue, about 10 mm),
-    centred across the rail at the table's spacing, the table's width across and its length along the slope about
-    the foot; the chain from the handle's centre to the flywheel."""
+    toward the rower; two footrest boards, BOARD_T thick as drawn, their tops on the plane the solve laid the foot's
+    sole on (the squat's floor, y = 0, carried with its static foot: the foot's bones stand above it by the squat's
+    own plantar tissue, about 10 mm), centred across the rail at the table's spacing, the table's width across and
+    its length along the slope about the foot; the chain from the handle's centre to the flywheel."""
     v = lambda k: table[k]['value']
     parts = [render.box((seat_x, v('seat_top_y') - 0.025, 0), (0.30, 0.05, 0.28)),
              render.box((-0.55, v('seat_top_y') - 0.09, 0), (v('rail_len'), 0.04, 0.07))]
@@ -136,7 +138,7 @@ def machine(table, setup, sh, handle, seat_x):
         c = o + mid * d + [0.0, 0.0, side * v('footrest_spacing') / 2 - o[2]]
         P = np.array([c + a * d + w * np.array([0.0, 0.0, 1.0]) for a in (-v('footrest_len') / 2, v('footrest_len') / 2)
                       for w in (-v('footrest_width') / 2, v('footrest_width') / 2)])
-        parts.append((P, np.array([[0, 1, 3], [0, 3, 2]])))
+        parts.append((np.vstack([P, P - BOARD_T * n]), render.box(np.zeros(3), np.ones(3))[1]))    # its top the sole's
     fly = v('ankle_x') + v('flywheel_dx')
     parts.append((np.array([[hx, hy - 0.003, 0], [fly, hy - 0.003, 0], [fly, hy + 0.003, 0], [hx, hy + 0.003, 0]]),
                   np.array([[0, 1, 2], [0, 2, 3]])))

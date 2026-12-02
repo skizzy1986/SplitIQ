@@ -49,7 +49,9 @@ def test_the_machine_drawn_is_the_erg_tables(shipped, ctx, stroke_cache):
     H = setup.foot['calcn'] @ np.linalg.inv(shipped.static['calcn_r'])
     n = H[:3, :3] @ [0.0, 1.0, 0.0]
     sole = (stroke.foot_bones(shipped, H) - H[:3, 3]) @ n
-    for P, side in ((board_r, 1.0), (board_l, -1.0)):
+    for board, side in ((board_r, 1.0), (board_l, -1.0)):
+        P = board[:4]                                                            # the top face
+        assert np.allclose(board[4:], P - renders.BOARD_T * n, rtol=0, atol=1e-15) and renders.BOARD_T == 0.015
         assert P[:, 2].mean() == pytest.approx(side * 0.120, abs=1e-12)
         assert np.linalg.norm(P[1] - P[0]) == pytest.approx(0.133) and np.linalg.norm(P[2] - P[0]) == pytest.approx(0.32)
         assert np.abs((P - H[:3, 3]) @ n).max() < 1e-12                          # flat, in the sole's plane

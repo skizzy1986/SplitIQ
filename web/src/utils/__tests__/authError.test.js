@@ -17,6 +17,33 @@ describe('authErrorText', () => {
     expect(authErrorText(error, 'en')).toBe('Invalid login credentials');
   });
 
+  describe('in English', () => {
+    beforeEach(() => {
+      i18n.load('en', en);
+      i18n.activate('en');
+    });
+
+    it("shows the app's own message to a banned account (#924)", () => {
+      const error = { code: 'user_banned', message: 'User is banned' };
+      expect(authErrorText(error, 'en')).toBe('This account cannot sign in.');
+    });
+
+    it("keeps the server's message for an unknown code", () => {
+      expect(
+        authErrorText({ code: 'brand_new', message: 'Something new' }, 'en')
+      ).toBe('Something new');
+    });
+
+    it("keeps the server's message for a network failure", () => {
+      expect(
+        authErrorText(
+          { name: 'AuthRetryableFetchError', message: 'Failed to fetch' },
+          'en'
+        )
+      ).toBe('Failed to fetch');
+    });
+  });
+
   describe('in Spanish', () => {
     beforeEach(() => {
       i18n.load('es', { ...en, ...es });

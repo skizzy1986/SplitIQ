@@ -12,6 +12,7 @@ from row.fetch import RowDataError
 from row.model.armrow import IkNotConverged
 from row.model.engstrom import EngstromDataError
 from row.model.gate import GateError
+from row.model.kinetics import KineticsError
 from row.model.motion import MotionRefused
 from row.model.pathfit import PlacementError
 from row.model.pathmodel import PathModelError
@@ -170,7 +171,7 @@ def main(argv=None):
     except (ShippedDataError, PathModelError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_MISSING
-    except (PlacementError, GateError, StrokeRefused, UpperRefused, MotionRefused) as e:
+    except (PlacementError, GateError, StrokeRefused, UpperRefused, MotionRefused, KineticsError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_REFUSED
     except (PoseSolveError, IkNotConverged) as e:

@@ -63,7 +63,9 @@ REFS = {
         )),
     'cerne2012': dict(
         citation='Černe et al. (2012), International Symposium on Biomechanics in Sports (ISBS)',
-        locator='ISBS 2012 proceedings; Concept2, 5 elite men and 5 novices', read='FULL PAGE',
+        locator='ISBS 2012 proceedings; Concept2, 5 elite men and 5 novices; Table 1\'s peak handle force and the elite '
+                'group as the slice\'s research D read the PDF\'s text layer on 2026-11-30 '
+                '(ojs.ub.uni-konstanz.de/cpa/article/view/5293)', read='FULL PAGE',
         quotes=(
             ('the study', 'Černe et al. 2012 ISBS (C2, 5 elite men 191.6 cm + 5 novices)'),
             ('trunk', 'trunk at catch −33.2±3.2° (20), −33.4 (26), −36.1±4.3° (34); finish +37.0±3.9°, +39.8, +39.9 '
@@ -75,17 +77,43 @@ REFS = {
                             'incline over 1.65 m'),
             ('§1.2 table: rate, drive s, recovery s, drive : recovery',
              '20 / 26 / 34 spm | 0.99 / — / 0.76 | 2.01 / — / 1.00 | 1 : 2.04 / 1 : 1.66 / 1 : 1.31'),
+            ('the elite group', '5 elite male rowers, National Team, mean 89.0 kg (range 84-100), 191.6 cm, age 30.4. '
+                                'Concept II with a load cell on the handle, 10 consecutive strokes per rate.'),
+            ('peak handle force, Table 1', '"Fp (N)", elite: 1,022 (74) at 20 spm, 1,088 (67) at 26, 1,162 (93) at 34.'),
+            ('peak handle force, defined', 'Fp is "max absolute value of the handle pull force".'),
         )),
     'kleshnev2005': dict(
         citation='Kleshnev (2005), Comparison of on-water rowing with its simulation on Concept2 and RowPerfect '
                  'machines, 23rd International Symposium on Biomechanics in Sports, Beijing, pp. 130–133',
-        locator='ISBS Conference Proceedings Archive, article 853: ojs.ub.uni-konstanz.de/cpa/article/view/853',
+        locator='ISBS Conference Proceedings Archive, article 853: ojs.ub.uni-konstanz.de/cpa/article/view/853; Table 1 '
+                '(p. 131) and the sentences quoted with it read first-hand from the PDF by this project on 2026-11-30 '
+                '(the slice\'s handle-force record), each row as printed: boat, RowPerfect, Concept2, each at the '
+                'training rate (T), then the racing rate (R)',
         read='FULL PAGE',
         quotes=(
             ('timing', 'C2 drive 1.21 s / rhythm 41.7 % at 20.7 spm; 0.97 s / 51.9 % at 32.1 spm → recovery 1.69 s / '
                        '0.90 s; ratio 1:1.40 / 1:0.93. (FULL PAGE, scanned)'),
             ('§1.2 table: rate, drive s, recovery s, drive : recovery',
              '20.7 / 32.1 spm | 1.21 / 0.97 | 1.69 / 0.90 | 1 : 1.40 / 1 : 0.93'),
+            ('the subjects', 'Five female rowers participated in the study. The average height of the rowers was 1.80 ± '
+                             '0.4 m, body mass 72.2 ± 3.6 kg.'),
+            ('the handle force', 'On both rowing machines the handle force was measured using modified E-Row system '
+                                 '(WEBA Sport, Austria).'),
+            ('normalised in time', 'The collected data was normalized in time and typical biomechanical parameters were '
+                                   'produced (Kleshnev, 1996).'),
+            ('the force curve', 'Handle force curve was more rectangular in the boat and had a more peaky shape on both '
+                                'machines. This can be quantified using ratio of average/maximal forces, which was higher '
+                                'in the boat. Peak force at racing rate achieved earlier on water.'),
+            ('Table 1', 'Derivative numerical values of rowing at training and racing stroke rates'),
+            ('Table 1 row 1', 'Average Rate (str/min) 20.1 32.3 22.3 35.2 20.7 32.1'),
+            ('Table 1 row 2', 'Rowing Power (W) 247 391 247 401 237 375'),
+            ('Table 1 row 5', 'Drive Length (m) 1.60 1.59 1.42 1.43 1.44 1.41'),
+            ('Table 1 row 6', 'Maximal Force (N) 634 602 803 806 826 840'),
+            ('Table 1 row 7', 'Average Force (N) 331 342 404 427 394 430'),
+            ('Table 1 row 8', 'Ratio Aver/Max Forces (%) 52.3 56.9 50.4 53.0 47.7 51.2'),
+            ('Table 1 row 9', 'Position of Max. Force (%) 37.6 34.7 36.3 40.5 37.2 40.8'),
+            ('Figure 1', 'Figure 1, "Average patterns of biomechanical parameters of five female rowers at racing stroke '
+                         'rate": the handle-force panel\'s horizontal axis is labelled "Length (%)".'),
         )),
     'kleshnev2024': dict(
         citation='Kleshnev (2024), row2k: on-water measurements of 60 medallists', locator='row2k.com, 2024',
@@ -181,15 +209,24 @@ REFS = {
         )),
     'c2Model3d': dict(
         citation='"Rowing machine Concept 2", a third-party 3D model on 3D Warehouse, under 3D Warehouse\'s General '
-                 'Model License; measured for this project on 2026-12-01 (parsed as data; its mesh is never committed '
-                 'or shipped)',
+                 'Model License; measured for this project on 2026-12-01, its chain on 2026-12-03 (parsed as data; its '
+                 'mesh is never committed or shipped)',
         locator='3dwarehouse.sketchup.com/model/e707ef4e-3f38-46e2-96c4-69248839ae77/Rowing-machine-Concept-2; measured '
-                'with the slice\'s scripts dae_measure.py and dae_parts.py', read='data',
+                'with the slice\'s scripts dae_measure.py and dae_parts.py, the chain also with dae_chain.py and '
+                'dae_section.py run on them; the chain\'s figures as the slice\'s errata row 40 records them', read='data',
         quotes=(
             ('scale', 'overall length 2.48 m against Concept2\'s published 2.44 m; width 0.52 m against 0.61 m'),
             ('footrests', 'two parallel footrest boards, no splay, centres 0.240 m apart, each 0.133 m wide, the board '
                           'plane 54.1° from horizontal'),
             ('handle, not used', 'its handle is 0.515 m and much more curved than Concept2\'s published 10° bend'),
+            ('chain', 'the third-party model draws the chain (26 links, at rest, rising 23.79°) but no exit, sprocket '
+                      'or flywheel'),
+            ('chain exit, height', 'the drawn chain\'s frontmost link, 0.7101 m'),
+            ('chain exit, fore and aft', 'the model\'s footboard box centre placed on the stroke\'s footplate centre (as '
+                                         'the footrests were), the drawn end 0.7956 m ahead of it'),
+            ('beside the chain exit, not fitted', 'the cover-centre reading (0.687–0.695 m) and the forum\'s axle (29.2 '
+                                                  'cm above the rail, Models B and C, 0.5868 m on the model\'s rail) '
+                                                  'reported beside it, not fitted'),
         )),
     'laiUhlrich2022': dict(
         citation='LaiUhlrich2022.osim, the OpenSim model file of OpenCap (stanfordnmbl/opencap-core), the copy this '
@@ -551,6 +588,40 @@ REFS = {
             ('Figure 6 (p. 245), read by eye', 'the elbow\'s reconstructed flexion speed peaks just above the 400 deg/s '
                                                'gridline. It is a PCA reconstruction of the top and bottom 100 strokes '
                                                'over all five rates, not a tabulated mean'),
+        )),
+    'elliottIsbs': dict(
+        citation='Elliott, Schneider, Zebas & Layne, Electromyographic responses and force application associated '
+                 'with two land rowing modes, International Symposium on Biomechanics in Sports (ISBS); its year is '
+                 'not printed in the text this project read',
+        locator='ISBS Conference Proceedings Archive: ojs.ub.uni-konstanz.de/cpa/article/view/2625/2467; the PDF\'s '
+                'text layer (an OCR, garbled in places; Figure 1 unreadable) read by the slice\'s research L on '
+                '2026-12-04 (research-L-knee-demand.md), for the activation\'s knee and elbow demands (errata row 41)',
+        read='FULL TEXT',
+        quotes=(
+            ('the study', '11 experienced lightweight men on a Concept II (static, old model) and a Gjessing, 30-31 '
+                          'spm.'),
+            ('the quadriceps (Discussion, citing Lamb, and Daireaux and Pottier)',
+             '"The majority of the quadriceps\' involvement including onset and burst duration occurred in the first '
+             'half of the drive phase."'),
+            ('the biceps brachii and the arms (Results, Discussion and Conclusion)',
+             '"The biceps brachii were the last muscles activated." and "The biceps brachii activation onset occurred '
+             'following force initiation in all subjects across both machines." and "The arm muscles are used '
+             'minimally to initiate force at the beginning of the rowing motion."'),
+        )),
+    'shaharudin2014': dict(
+        citation='Shaharudin, Zanotto & Agrawal (2014), J Sports Sci Med 13: 793–800',
+        locator='jssm.org/13-4-793.p_d_f (PMC4234948); the text read by the slice\'s research L on 2026-12-04 '
+                '(research-L-knee-demand.md), its Figure 1\'s EMG curves not viewed, for the activation\'s elbow '
+                'demand (errata row 41)',
+        read='FULL TEXT',
+        quotes=(
+            ('the study', 'Untrained subjects, 6 min maximal, on "slides" (SE) and fixed (FE) ergometers; the text says '
+                          'only that a Concept 2 interface was used.'),
+            ('the fixed ergometer (Results)', '"Synergy #2 was active during the second half of the drive phase and was '
+                                              'contributed by BR and DM" (FE; BR brachioradialis, DM medius deltoid)'),
+            ('the slides ergometer (Results), reported beside it',
+             '"Synergy #2 comprised upper limb muscles (BR, TR and DM) and was activated during first half of the '
+             'recovery phase" (SE)'),
         )),
     'gate1': dict(
         citation='SplitIQ #753, the Gate 1 packet of 2026-11-24, section 3, "Acceptance numbers": the bands and '

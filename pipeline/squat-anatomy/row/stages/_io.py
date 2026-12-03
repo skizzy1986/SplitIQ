@@ -4,7 +4,7 @@ from pathlib import Path
 
 # which stage writes each cache, for the "missing cache" hint
 PRODUCER = {'pathmodel.json': 'paths', 'stroke.npz': 'stroke', 'armik.npz': 'armik', 'upper.npz': 'upper',
-            'motion.npz': 'motion'}
+            'motion.npz': 'motion', 'tables.json': 'tables'}
 
 
 def cache(paths, in_dir, name):

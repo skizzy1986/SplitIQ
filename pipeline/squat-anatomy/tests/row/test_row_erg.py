@@ -3,10 +3,11 @@ value was reached (published, third-party model, modelled or inferred) and namin
 that does not is refused."""
 import re
 
+import numpy as np
 import pytest
 
 from row import references
-from row.model import erg
+from row.model import erg, stroke
 
 
 def test_every_entry_has_a_value_a_unit_a_status_and_a_source_that_resolves():
@@ -16,7 +17,8 @@ def test_every_entry_has_a_value_a_unit_a_status_and_a_source_that_resolves():
         assert set(e) == {'value', 'unit', 'status', 'ref', 'note'}, key
         assert e['status'] in erg.STATUSES and e['ref'] in references.REFS and e['unit'] in ('m', '°'), key
         assert e['note'].strip() and (e['value'] is None or isinstance(e['value'], float)), key
-    # no chain exit: its height is not published, and no value is put in its place (#759, decided with part C)
+    # no chain exit here: it is not published; it is read from the third-party model and kept in erg.CHAIN, beside
+    # this table (errata row 40), because stroke.npz stores this table's values by position
     assert list(erg.ERG) == ['seat_top_y', 'ischial_tissue', 'footplate_deg', 'footrest_spacing', 'footrest_width',
                              'footrest_splay', 'footrest_len', 'ankle_x', 'ankle_y', 'handle_r', 'handle_len',
                              'handle_bend', 'handle_y', 'grip_tissue', 'rail_len', 'flywheel_dx']
@@ -73,6 +75,28 @@ def test_the_footrests_are_the_third_party_models_and_its_scale_is_checked():
     assert 'centres 0.240 m apart, each 0.133 m wide' in printed and 'no splay' in printed
     length = float(re.search(r'overall length ([\d.]+) m', printed).group(1))
     assert abs(length / 2.44 - 1) < 0.02 and '3dwarehouse.sketchup.com' in references.REFS['c2Model3d']['locator']
+
+
+def test_the_chain_exit_is_the_third_party_models_drawn_chain_end_beside_the_table(shipped, stroke_setup):
+    """Errata row 40: the chain's exit is the model's drawn chain end, its frontmost link, kept in CHAIN beside ERG.
+    Its height is the link's, as the model's quote gives it. Fore and aft, the model's footrest boards' centre is put
+    on the stroke's footplate centre, found as row/model/renders.py places the boards (on the plane the solve laid the
+    sole on, mid-length about the foot), and the drawn end is the quote's distance ahead of it."""
+    assert erg.check(erg.CHAIN) is erg.CHAIN and list(erg.CHAIN) == ['chain_exit_x', 'chain_exit_y']
+    assert not set(erg.CHAIN) & set(erg.ERG)
+    for key, e in erg.CHAIN.items():
+        assert set(e) == {'value', 'unit', 'status', 'ref', 'note'} and e['note'].strip(), key
+        assert (e['status'], e['ref'], e['unit']) == ('third-party model', 'c2Model3d', 'm'), key
+        assert isinstance(e['value'], float), key
+    q = dict(references.REFS['c2Model3d']['quotes'])
+    assert erg.CHAIN['chain_exit_y']['value'] == float(re.search(r'([\d.]+) m$', q['chain exit, height']).group(1))
+    ahead = float(re.search(r'the drawn end ([\d.]+) m ahead', q['chain exit, fore and aft']).group(1))
+    H = stroke_setup.foot['calcn'] @ np.linalg.inv(shipped.static['calcn_r'])
+    n = H[:3, :3] @ [0.0, 1.0, 0.0]
+    d = np.cross([0.0, 0.0, 1.0], n)
+    s = (stroke.foot_bones(shipped, H) - H[:3, 3]) @ d
+    centre = H[:3, 3] + 0.5 * (s.min() + s.max()) * d
+    assert erg.CHAIN['chain_exit_x']['value'] == round(float(centre[0]) + ahead, 4)
 
 
 def test_a_modelled_value_is_keyed_to_this_projects_own_record():

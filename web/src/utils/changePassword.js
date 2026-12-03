@@ -5,6 +5,7 @@
 // or returns either password.
 import { supabase } from '../supabaseClient.js';
 
+// Matches invite sign-up's minimum (#925).
 export const MIN_PASSWORD = 8;
 
 export async function changePassword({ current, next, confirm }) {

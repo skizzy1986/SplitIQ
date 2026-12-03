@@ -4,8 +4,9 @@
 //   deno run --allow-env --allow-read=invite-signup/index.ts invite-signup/test.ts
 //
 // The read grant is for the static check of index.ts's guards. Everything else
-// runs against fakes: no database, no network. What the SQL does to the rows is
-// migration 023's self-test.
+// runs against fakes: no database, no network. Have I Been Pwned is stubbed
+// through Deps.pwnedRange (#925). What the SQL does to the rows is migration
+// 023's self-test.
 import {
   type Claim,
   CONSENT_VERSION,
@@ -14,7 +15,13 @@ import {
   handleSignup,
   hashCode,
   isProductionUrl,
+  isRangeBody,
+  MIN_PASSWORD,
   normaliseCode,
+  PWNED_TIMEOUT_MS,
+  pwnedFetchError,
+  rangeHasSuffix,
+  sha1Hex,
 } from "./logic.ts";
 import { harness } from "../strava-import/testkit.ts";
 
@@ -39,15 +46,28 @@ check("guard: empty URL refused", isProductionUrl(""));
 
 // ---- the handler, against fakes ----
 
-type Calls = { claim: unknown[][]; release: string[]; create: unknown[]; errors: string[]; sample: string[] };
+type Calls = {
+  claim: unknown[][];
+  release: string[];
+  create: unknown[];
+  errors: string[];
+  errorObjs: unknown[];
+  sample: string[];
+  pwned: string[];
+};
+
+// A range body that does not list the fixture's suffix, padding row included.
+const CLEAN_RANGE = "0018A45C4D1DEF81644B54AB7F969B88D65:1\r\n00D4F6E8FA6EECAD2A3AA415EEC418D38EC:2\r\n011053FD0102E94D6AE2F8B83D76FAF94F6:0";
 
 function setup(opts: {
   enabled?: boolean;
   claim?: Claim | (() => Claim | never);
   create?: CreateResult | (() => CreateResult | never);
   sample?: "ok" | "throws" | "off";
+  /** The range body pwnedRange answers with, or a function that throws. */
+  pwned?: string | (() => never);
 } = {}) {
-  const calls: Calls = { claim: [], release: [], create: [], errors: [], sample: [] };
+  const calls: Calls = { claim: [], release: [], create: [], errors: [], errorObjs: [], sample: [], pwned: [] };
   const deps: Deps = {
     enabled: opts.enabled ?? true,
     claim: (h, e, ip) => {
@@ -69,16 +89,27 @@ function setup(opts: {
       if (opts.sample === "throws") throw new Error("sample down");
       return Promise.resolve();
     },
+    pwnedRange: (prefix) => {
+      calls.pwned.push(prefix);
+      const p = opts.pwned ?? CLEAN_RANGE;
+      try {
+        return Promise.resolve(typeof p === "function" ? p() : p);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
     ipHash: (ip) => Promise.resolve(`h(${ip})`),
     now: () => new Date("2026-11-25T10:00:00Z"),
-    onError: (where) => {
+    onError: (where, error) => {
       calls.errors.push(where);
+      calls.errorObjs.push(error);
     },
   };
   return { deps, calls };
 }
 
-const good = { email: " Tester@Example.com ", password: "correct horse", code: "7k3m-9qwx-2bdf-hj4r", consent: true };
+// 21 characters: well over the minimum (#925).
+const good = { email: " Tester@Example.com ", password: "correct horse battery", code: "7k3m-9qwx-2bdf-hj4r", consent: true };
 
 {
   const { deps, calls } = setup();
@@ -229,6 +260,136 @@ for (const [name, body] of [
   check("replies never echo the code, hash, password or email", secrets.every((s) => !replies.includes(s)), replies);
 }
 
+// ---- leaked-password check (#925) ----
+
+const goodHash = await sha1Hex(good.password);
+const goodPrefix = goodHash.slice(0, 5);
+const goodSuffix = goodHash.slice(5);
+
+check("sha1: \"password\" gives the published vector, upper-case hex", (await sha1Hex("password")) === "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8");
+check("sha1: the fixture's suffix is not in the default range body", !rangeHasSuffix(CLEAN_RANGE, goodSuffix), goodSuffix);
+check("minimum: 8 characters (Scott, 3 Dec 2026)", MIN_PASSWORD === 8, MIN_PASSWORD);
+check("timeout: 3,000 ms (D3)", PWNED_TIMEOUT_MS === 3000, PWNED_TIMEOUT_MS);
+
+for (const [name, body] of [
+  ["lower-case suffix, CRLF", `0018A45C4D1DEF81644B54AB7F969B88D65:3\r\n${goodSuffix.toLowerCase()}:42\r\n011053FD0102E94D6AE2F8B83D76FAF94F6:0`],
+  ["upper-case suffix, LF", `0018A45C4D1DEF81644B54AB7F969B88D65:3\n${goodSuffix}:1\n`],
+  ["last row, no line ending", `0018A45C4D1DEF81644B54AB7F969B88D65:3\r\n${goodSuffix}:7`],
+] as const) {
+  const { deps, calls } = setup({ pwned: body });
+  const r = await handleSignup(good, "ip", deps);
+  check(`leaked (${name}): leaked_password`, r.ok === false && r.error === "leaked_password", r);
+  check(`leaked (${name}): nothing claimed, created or reported`, calls.claim.length === 0 && calls.create.length === 0 && calls.release.length === 0 && calls.errors.length === 0, calls);
+}
+
+{
+  const { deps, calls } = setup({ pwned: `0018A45C4D1DEF81644B54AB7F969B88D65:3\r\n${goodSuffix}:0\r\n` });
+  const r = await handleSignup(good, "ip", deps);
+  check("padding row: a suffix counted 0 is not a breach, sign-up goes ahead", r.ok === true && calls.claim.length === 1, { r, calls });
+}
+check("matcher: empty body matches nothing", !rangeHasSuffix("", goodSuffix));
+check("matcher: a different suffix does not match", !rangeHasSuffix(`${goodSuffix.slice(0, -1)}0:5`, goodSuffix.slice(0, -1) + "1"));
+check("matcher: a suffix is not matched by a prefix of itself", !rangeHasSuffix(`${goodSuffix}:5`, goodSuffix.slice(0, -1)));
+
+{
+  const { deps, calls } = setup();
+  const r = await handleSignup(good, "ip", deps);
+  check("prefix: sign-up ok against a clean range", r.ok === true, r);
+  check("prefix: asked once, with 5 upper-case hex characters only", calls.pwned.length === 1 && /^[0-9A-F]{5}$/.test(calls.pwned[0]), calls.pwned);
+  check("prefix: it is the first 5 of the password's SHA-1", calls.pwned[0] === goodPrefix, calls.pwned);
+}
+
+for (const [name, thrower] of [
+  ["unreachable", () => { throw pwnedFetchError(new TypeError("fetch failed")); }],
+  ["timed out", () => { throw pwnedFetchError(new DOMException("The operation was aborted due to timeout", "TimeoutError")); }],
+  ["status 503", () => { throw new Error("status 503"); }],
+] as const) {
+  const { deps, calls } = setup({ pwned: thrower });
+  const r = await handleSignup(good, "ip", deps);
+  check(`breach check ${name}: server (fails closed)`, r.ok === false && r.error === "server", r);
+  check(`breach check ${name}: reported once as pwnedCheck`, calls.errors.join() === "pwnedCheck", calls.errors);
+  check(`breach check ${name}: no claim, no account, nothing released`, calls.claim.length === 0 && calls.create.length === 0 && calls.release.length === 0, calls);
+}
+for (const [name, body] of [
+  ["empty 200", ""],
+  ["HTML 200", "<!doctype html><html><body>Sign in to the Wi-Fi</body></html>"],
+  ["one bad row", `0018A45C4D1DEF81644B54AB7F969B88D65:1\r\nnot a row`],
+] as const) {
+  const { deps, calls } = setup({ pwned: body });
+  const r = await handleSignup(good, "ip", deps);
+  check(`breach check ${name}: server (fails closed)`, r.ok === false && r.error === "server", r);
+  check(`breach check ${name}: no claim, no account, nothing released`, calls.claim.length === 0 && calls.create.length === 0 && calls.release.length === 0, calls);
+  check(`breach check ${name}: Sentry gets "malformed"`, calls.errors.join() === "pwnedCheck" && (calls.errorObjs[0] as Error).message === "pwnedRange failed: malformed", calls.errorObjs);
+}
+check("isRangeBody: the default padded body is a range body", isRangeBody(CLEAN_RANGE));
+check("isRangeBody: lower-case hex and a trailing newline are fine", isRangeBody("0018a45c4d1def81644b54ab7f969b88d65:1\n"));
+{
+  const { deps, calls } = setup({ pwned: () => { throw pwnedFetchError(new DOMException("x", "TimeoutError")); } });
+  await handleSignup(good, "ip", deps);
+  check("breach check timed out: Sentry gets the cleaned reason", (calls.errorObjs[0] as Error).message === "pwnedRange failed: timeout", calls.errorObjs);
+}
+{
+  const { deps, calls } = setup({ pwned: () => { throw new Error("status 503"); } });
+  await handleSignup(good, "ip", deps);
+  check("breach check status 503: Sentry gets the status", (calls.errorObjs[0] as Error).message === "pwnedRange failed: status 503", calls.errorObjs);
+}
+
+check("pwnedFetchError: a timeout is \"timeout\"", pwnedFetchError(new DOMException("x", "TimeoutError")).message === "timeout");
+{
+  const raw = new TypeError("fetch failed", { cause: new Error(`error sending request for url (https://api.pwnedpasswords.com/range/${goodPrefix})`) });
+  const e = pwnedFetchError(raw);
+  check("pwnedFetchError: anything else is \"unreachable\", without the URL or a cause", e.message === "unreachable" && e.cause === undefined, e);
+  check("pwnedFetchError: tolerates a thrown non-error", pwnedFetchError(null).message === "unreachable" && pwnedFetchError("x").message === "unreachable");
+}
+
+// Ordering: nothing reaches the breach check that an earlier step refuses (D4).
+{
+  const { deps, calls } = setup();
+  const short = await handleSignup({ ...good, password: "x".repeat(MIN_PASSWORD - 1) }, "ip", deps);
+  check("boundary: 7 characters is weak_password", short.ok === false && short.error === "weak_password", short);
+  await handleSignup({ ...good, password: "x".repeat(73) }, "ip", deps);
+  await handleSignup({ ...good, consent: false }, "ip", deps);
+  await handleSignup({ ...good, email: "nope" }, "ip", deps);
+  await handleSignup(null, "ip", deps);
+  check("ordering: short, over 72 bytes, no consent and malformed never ask the breach API", calls.pwned.length === 0 && calls.claim.length === 0, calls);
+}
+{
+  const { deps, calls } = setup({ enabled: false });
+  await handleSignup(good, "ip", deps);
+  check("ordering: disabled never asks the breach API", calls.pwned.length === 0, calls.pwned);
+}
+{
+  const { deps, calls } = setup();
+  const r = await handleSignup({ ...good, password: "y".repeat(MIN_PASSWORD) }, "ip", deps);
+  check("boundary: 8 characters is accepted", r.ok === true && calls.pwned.length === 1 && calls.claim.length === 1, { r, calls });
+}
+{
+  const { deps, calls } = setup({ pwned: `${goodSuffix}:9` });
+  await handleSignup(good, "ip", deps);
+  check("ordering: breach check before the claim; a leak never claims", calls.pwned.length === 1 && calls.claim.length === 0, calls);
+}
+
+// Replies and Sentry never carry the password, its full hash or its prefix,
+// even when the dependency throws an error that names them.
+{
+  const outcomes = [
+    setup({ pwned: `${goodSuffix}:9` }),
+    setup({ pwned: () => { throw new Error(`fetch https://api.pwnedpasswords.com/range/${goodPrefix} for ${good.password} (${goodHash})`); } }),
+    setup({ pwned: () => { throw pwnedFetchError(new TypeError(`url ${goodPrefix}`)); } }),
+    setup({ pwned: () => { throw new Error("status 503"); } }),
+  ];
+  const replies: string[] = [];
+  for (const o of outcomes) replies.push(JSON.stringify(await handleSignup(good, "ip", o.deps)));
+  const reported = outcomes.flatMap((o) => o.calls.errorObjs).map((e) => {
+    const err = e as Error;
+    return `${err.message} ${err.stack ?? ""} ${String(err.cause ?? "")}`;
+  }).join(" ");
+  const secrets = [good.password, goodHash, goodPrefix, goodSuffix];
+  check("leak check: replies never carry the password, hash or prefix", secrets.every((s) => !replies.join("").includes(s)), replies);
+  check("leak check: errors reported never carry the password, hash or prefix", reported.length > 0 && secrets.every((s) => !reported.includes(s)), reported);
+  check("leak check: an error naming them is reported as unknown", (outcomes[1].calls.errorObjs[0] as Error).message === "pwnedRange failed: unknown", outcomes[1].calls.errorObjs);
+}
+
 // ---- index.ts guards, read as text ----
 
 const src = await Deno.readTextFile("invite-signup/index.ts");
@@ -241,5 +402,23 @@ check("index.ts: sample data goes through the service-role sample_data_load RPC"
 check("index.ts: INVITE_SAMPLE_DATA=false switches the sample load off", src.includes('Deno.env.get("INVITE_SAMPLE_DATA") === "false"'));
 const sampleBlock = src.slice(src.indexOf("loadSampleData:"), src.indexOf("// Identifiers and the step only"));
 check("index.ts: the sample load never touches the email, password or code", !/email|password|code\b/.test(sampleBlock), sampleBlock);
+
+// The breach check's wiring (#925): one fetch, built from the prefix only, with
+// the 3 s timeout and padding, and no custom User-Agent.
+const pwnedStart = src.indexOf("async function pwnedRange(");
+const pwnedBlock = src.slice(pwnedStart, src.indexOf("\n}\n", pwnedStart) + 2);
+check("index.ts: pwnedRange is defined and wired into the handler", pwnedStart > 0 && /\n\s+pwnedRange,\n/.test(src), pwnedStart);
+check("index.ts: pwnedRange uses AbortSignal.timeout(PWNED_TIMEOUT_MS)", pwnedBlock.includes("signal: AbortSignal.timeout(PWNED_TIMEOUT_MS)"), pwnedBlock);
+check("index.ts: pwnedRange asks with Add-Padding", pwnedBlock.includes('"Add-Padding": "true"'), pwnedBlock);
+check("index.ts: the range URL is built from the prefix only",
+  pwnedBlock.includes("fetch(`https://api.pwnedpasswords.com/range/${prefix}`") &&
+    (pwnedBlock.match(/\$\{[^}]*\}/g) ?? []).every((x) => x === "${prefix}" || x === "${res.status}"),
+  pwnedBlock.match(/\$\{[^}]*\}/g));
+check("index.ts: pwnedRange never mentions the password", !/password/i.test(pwnedBlock.replaceAll("api.pwnedpasswords.com", "")), pwnedBlock);
+const code = src.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+check("index.ts: no custom User-Agent; the only header sent is Add-Padding (D9)",
+  !/user-agent/i.test(code) && pwnedBlock.includes('headers: { "Add-Padding": "true" },'), pwnedBlock);
+check("index.ts: every fetch failure in pwnedRange is cleaned", (pwnedBlock.match(/throw pwnedFetchError\(error\)/g) ?? []).length === 2 && !/throw error\b/.test(pwnedBlock), pwnedBlock);
+check("index.ts: the only outbound call is the range API", (src.match(/\bfetch\(/g) ?? []).length === 1, src.match(/\bfetch\(/g));
 
 finish();

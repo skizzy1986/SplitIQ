@@ -94,6 +94,7 @@ line for each new one: what, when (Perth time), who approved it, and the PR.
 | Migration `027_user_training_settings` (`user_training_settings`, `log_my_resting_hr`, `rate_my_session`, depth backfill) | 27 Nov 2026, 2:01 PM | Scott, 2:00 PM (a first attempt at about 11:03 AM, on his 11:01 AM yes, rolled back on a self-test bug) | #826 |
 | Migration `028_anchor_provenance` (`save_my_cp`, `save_my_hr_anchor`, provenance columns and a lock on `anchors`) | 28 Nov 2026, 9:02 AM | Scott, 9:00 AM | #840 |
 | Migration `031_drop_set_my_rowing_cp` (drops leftover `set_my_rowing_cp`; 028's writers stay) | 29 Nov 2026, 2:41 AM | Scott, 2:38 AM | #849 |
+| Auth setting: minimum password length 8 (dashboard, Email provider; required characters unchanged), matching `invite-signup` and the app (#925, D6 as changed by Scott) | 4 Dec 2026, by 7:14 AM (set by Scott) | Scott, 4 Dec 2026 | #938 |
 
 Each migration ran its own self-test on apply. `INVITE_SIGNUP_ENABLED` is not
 set yet, so `invite-signup` answers `disabled` until it is. These are on dev

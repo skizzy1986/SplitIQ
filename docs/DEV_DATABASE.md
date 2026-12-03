@@ -263,6 +263,76 @@ separate secrets (#794).
   comparison will now also show 022 to 028 as dev-only differences, until 022
   reaches production.
 
+## Removing a tester
+
+How to remove one tester and everything they hold from dev
+([#795](https://github.com/skizzy1986/SplitIQ/issues/795)): ban the account,
+purge its rows, then delete the user in the dashboard. Dev only: nothing here is
+ever run against production.
+
+**Before the first removal.** Migration `033_purge_account` must be applied to
+dev. It is not applied yet, and the apply needs Scott's own yes. Its first use, a
+two-account rehearsal, needs a separate yes. The JWT window on dev is not
+measured yet: `rehearse` measures it, and the figure goes here after the
+rehearsal.
+
+**Who runs it.** Scott runs `web/scripts/remove-tester.mjs` and reads its
+output. Its counts include `sessions` and the `strava_*` tables, so agents never
+run it or read what it prints. It takes `SPLITIQ_SUPABASE_URL` (the dev URL; it
+refuses any other host), `SPLITIQ_SERVICE_ROLE_KEY` and `SPLITIQ_CONFIRM_EMAIL`
+(the tester's email). It never prints a key. It refuses an account that is not
+a tester (`app_metadata.tester`) unless you pass `--non-tester`. Exit 0 means
+done, 1 means refused or failed (with the HTTP status and error code), and 2
+means a usage or environment error.
+
+**The removal record is private.** `inspect` and `purge` print a REMOVAL
+RECORD: the id, email, sign-in dates, ban, `invite_id`, `bound_email` and a
+count per table. Keep it in SplitIQ-ops or your own notes. Never commit it to
+this repo, and never paste it into an issue or a PR.
+
+1. **Storage and snapshot checks.** In the dev dashboard, confirm there is no
+   storage bucket holding the tester's files and no backup snapshot that holds
+   their rows. Dev had no buckets and no cron jobs on 2 Dec 2026, so neither
+   should exist. `backup_snapshots` has no `user_id` and cannot be purged per
+   user, and agents never read it.
+2. **Inspect.** `node web/scripts/remove-tester.mjs inspect <user_id>`. This
+   checks the email, then prints the REMOVAL RECORD. It deletes nothing.
+3. **Ban.** `node web/scripts/remove-tester.mjs ban <user_id>`. This sends
+   `{"ban_duration":"876000h"}` to the admin API and reads `banned_until` back.
+   The next sign-in is refused with `user_banned`. To undo a ban, set
+   `ban_duration` to `"none"` in the dashboard or with the admin API.
+4. **Wait out the JWT window.** A token issued before the ban stays valid until
+   it expires. Wait the measured window before the purge.
+5. **Purge.** Run `purge <user_id>` first. It prints the REMOVAL RECORD and does
+   a dry run, which deletes nothing. Then run `purge <user_id> --commit`. The
+   function refuses a real run unless the account is banned (`PU003`) and the
+   email matches (`PU004`). It refuses if a per-user table is not covered
+   (`PU001`), or if another account's rows point at this one's (`PU002`, naming
+   the table: resolve it by hand first). Any other failure rolls back and names
+   the table (`PU006`). The invite code stays spent, so a re-invite needs a new
+   code.
+6. **Delete the user.** Scott deletes the user in the dev dashboard
+   (Authentication, Users).
+7. **Verify.** `node web/scripts/remove-tester.mjs verify <user_id>` checks that
+   the auth user is gone and that no per-user table holds a row for the id. If
+   rows remain (say a deletion happened before the purge), run
+   `purge <user_id> --orphan` and then `purge <user_id> --orphan --commit`.
+   Orphan mode takes no email. Then run `verify` again.
+
+**Rehearsal.** `node web/scripts/remove-tester.mjs rehearse` also needs
+`SPLITIQ_SUPABASE_ANON_KEY`. It makes a throwaway tester account, signs in once
+and reports the JWT window (`exp` − `iat`) without printing the token. It then
+checks that a real purge is refused before the ban (`PU003`), bans the account,
+checks that the next sign-in is refused with `user_banned`, purges it, deletes it
+and checks that no row is left. The two-account rehearsal runs steps 2 to 7 on
+two throwaway testers, A and B. First save a CP as A in the app, so that A holds
+an `anchors` row. Before A's purge, a dashboard delete of A must then fail,
+because the `anchors` foreign key is NO ACTION. After the delete, B's `inspect`
+counts must be the same as before.
+
+If the purge fails, read the error code, fix the cause and run the step again.
+A second purge of an account already purged deletes 0 rows in every table.
+
 ## Still open on #716
 
 - `web/.env.example` with the dev URL and client key as defaults (Gate 2 item 4,

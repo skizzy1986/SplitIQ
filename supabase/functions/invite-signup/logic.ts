@@ -10,11 +10,14 @@
 //                             email-mismatched code AND for an email that already
 //                             has an account, so the reply never says which.
 //             weak_password   the password is too short or too weak
+//             leaked_password the password is in a known breach (Have I Been
+//                             Pwned's range API, #925); choose another
 //             consent_required the consent tick was not sent
 //             rate_limited    too many attempts; try again later
 //             bad_request     a field is missing or malformed
 //             disabled        this project does not take invite sign-ups
-//             server          anything unexpected
+//             server          anything unexpected, including the breach check
+//                             being unreachable: it fails closed (#925)
 // The reply never contains the code, its hash, or any secret.
 
 export const PRODUCTION_REF = "swdrueaserjzhuxnzmeu";
@@ -23,13 +26,16 @@ export const PRODUCTION_REF = "swdrueaserjzhuxnzmeu";
 // notice on 25 Nov 2026.
 export const CONSENT_VERSION = "2026-11-25";
 
-export const MIN_PASSWORD = 8;
+// NIST SP 800-63B-4 3.1.1.2: 15 when the password is the only factor, and
+// no composition rules (#925 Gate 2, D2).
+export const MIN_PASSWORD = 15;
 // bcrypt, which GoTrue uses, ignores everything past 72 bytes.
 export const MAX_PASSWORD_BYTES = 72;
 
 export type ErrorCode =
   | "invalid"
   | "weak_password"
+  | "leaked_password"
   | "consent_required"
   | "rate_limited"
   | "bad_request"
@@ -52,6 +58,9 @@ export type Deps = {
   /** Stages the made-up sample sessions in the new account (#799). Optional:
    *  absent when INVITE_SAMPLE_DATA=false. A failure never fails the sign-up. */
   loadSampleData?(userId: string): Promise<void>;
+  /** The body of Have I Been Pwned's range API for a 5-character SHA-1
+   *  prefix (#925). Throws, with a cleaned message, when it cannot answer. */
+  pwnedRange(prefix: string): Promise<string>;
   ipHash(ip: string): Promise<string>;
   now(): Date;
   onError(where: string, error: unknown): Promise<void> | void;
@@ -77,6 +86,44 @@ export function isProductionUrl(url: string): boolean {
   } catch {
     return true; // an unreadable URL is not a project we know is safe
   }
+}
+
+// One try, no retry: a sign-up that waits longer than this has failed (#925, D3).
+export const PWNED_TIMEOUT_MS = 3000;
+
+/** SHA-1 as upper-case hex, the form Have I Been Pwned's range API uses. */
+export async function sha1Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
+}
+
+/** True when a range body lists `suffix` with a count above 0. With
+ *  Add-Padding the API pads the body with made-up suffixes counted 0, so
+ *  those rows are not breaches. */
+export function rangeHasSuffix(body: string, suffix: string): boolean {
+  const want = suffix.toUpperCase();
+  return body.split(/\r?\n/).some((line) => {
+    const [s, count] = line.trim().split(":");
+    return s?.toUpperCase() === want && Number(count) > 0;
+  });
+}
+
+/** What index.ts throws when the fetch itself fails. Deno's fetch error
+ *  carries the URL, and with it the prefix, so it never travels on. */
+export function pwnedFetchError(error: unknown): Error {
+  return new Error((error as { name?: unknown } | null)?.name === "TimeoutError" ? "timeout" : "unreachable");
+}
+
+// Defence in depth for whatever pwnedRange throws: only these words reach Sentry.
+const PWNED_REASON = /^(timeout|unreachable|status \d{3})$/;
+
+function pwnedReport(error: unknown): Error {
+  const message = (error as { message?: unknown } | null)?.message;
+  const reason = typeof message === "string" && PWNED_REASON.test(message) ? message : "unknown";
+  return new Error(`pwnedRange failed: ${reason}`);
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -114,6 +161,18 @@ export async function handleSignup(body: unknown, ip: string, deps: Deps): Promi
   ) {
     return { ok: false, error: "weak_password" };
   }
+
+  // Before the claim, so a leaked password costs no attempt and no use of the
+  // code (#925, D4). Only the first 5 characters of the hash leave the function.
+  const hash = await sha1Hex(password);
+  let range: string;
+  try {
+    range = await deps.pwnedRange(hash.slice(0, 5));
+  } catch (error) {
+    await deps.onError("pwnedCheck", pwnedReport(error));
+    return { ok: false, error: "server" };
+  }
+  if (rangeHasSuffix(range, hash.slice(5))) return { ok: false, error: "leaked_password" };
 
   let claim: Claim;
   try {

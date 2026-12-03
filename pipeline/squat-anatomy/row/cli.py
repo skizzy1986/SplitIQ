@@ -1,5 +1,6 @@
 """python -m row stage <name> | gate [--out DIR] | build [--out DIR] | verify DIR | list | fetch {rowing|skin|model}
-| fixture [--out DIR] | rowfixture [--data DIR] [--out DIR] | spike <step>
+| fixture [--out DIR] | rowfixture [--data DIR] [--out DIR] | evidence [--data DIR] | references [--out FILE]
+| spike <step>
 
 Exit codes: 0 ok (a spike NO-GO verdict included: the report is the product); 1 a built folder that is not the
 golden data; 2 usage; 3 a missing fixed input, cache or file, or a shipped squat bin that is not the golden data; 4
@@ -62,6 +63,11 @@ def _parser():
                                           'against (#759)')
     c.add_argument('--data', type=Path, help='a folder python -m row build wrote (default: dist/row)')
     c.add_argument('--out', type=Path, help=f'default: {FIXTURE_DIR}')
+    e = sub.add_parser('evidence', help='print a built folder\'s expected-versus-observed table as Markdown (#759)')
+    e.add_argument('--data', type=Path, help='a folder python -m row build wrote (default: dist/row)')
+    d = sub.add_parser('references', help='write docs/row/REFERENCES.md from the sources, the targets and the erg '
+                                          'table')
+    d.add_argument('--out', type=Path, help='default: docs/row/REFERENCES.md')
     r = sub.add_parser('renders', help='draw the stroke from the committed caches: PNGs, GLBs and renders.json')
     r.add_argument('--out', type=Path, help='default: out/row/renders')
     return p
@@ -185,6 +191,18 @@ def _run(args, paths, parser):
         from row.skinfixture import write_row_fixture
         for f in write_row_fixture(args.data or rowpaths.dist(paths), args.out or paths.repo / FIXTURE_DIR):
             print(f'{display(f)}  {f.stat().st_size} bytes')
+        return 0
+    if args.cmd == 'evidence':
+        from row import evidence
+        from row import paths as rowpaths
+        print(evidence.table(paths, args.data or rowpaths.dist(paths)), end='')
+        return 0
+    if args.cmd == 'references':
+        from row import evidence
+        out = args.out or paths.repo / evidence.DOC
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(evidence.references_md(), encoding='utf-8')
+        print(f'{display(out)}  {out.stat().st_size} bytes')
         return 0
     if args.cmd == 'fetch':
         from row import fetch

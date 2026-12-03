@@ -194,7 +194,7 @@ msgstr "El servidor tardó demasiado en responder. Inténtalo de nuevo."
 msgid "The two passwords don't match."
 msgstr "Las dos contraseñas no coinciden."
 
-#. Login error. Only shown in Spanish; English shows the server message.
+#. Login error when the account is banned. Shown in every language.
 #: src/utils/authError.js
 msgid "This account cannot sign in."
 msgstr "Esta cuenta no puede iniciar sesión."

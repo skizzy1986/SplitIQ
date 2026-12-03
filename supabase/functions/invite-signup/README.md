@@ -37,9 +37,11 @@ costs no attempt and no use of the code.
    (`https://api.pwnedpasswords.com/range/<prefix>`, header `Add-Padding: true`,
    3 s timeout, no retry, no custom User-Agent). It matches the other 35
    characters against the reply, ignoring the padding rows counted 0. A match
-   answers `leaked_password`; an API that cannot answer gives `server` and a
-   Sentry report (`where: pwnedCheck`, the reason only: `timeout`,
-   `unreachable` or `status <n>`). Either way nothing is claimed. Nothing is
+   answers `leaked_password`. An API that cannot answer, or a 200 whose body
+   is not a range reply (empty, or an HTML page from something in front of
+   the API), gives `server` and a Sentry report (`where: pwnedCheck`, the
+   reason only: `timeout`, `unreachable`, `malformed` or `status <n>`).
+   Either way nothing is claimed. Nothing is
    written on this step, and the password, its hash and the prefix never reach
    a reply or Sentry.
 2. `logic.ts` normalises the code, hashes it (SHA-256), and calls

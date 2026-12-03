@@ -111,6 +111,15 @@ export function rangeHasSuffix(body: string, suffix: string): boolean {
   });
 }
 
+/** True when a body looks like a real range reply: at least one row, and every
+ *  non-blank row is a 35-character hex suffix and a count. With Add-Padding a
+ *  genuine reply is never empty, so anything else came from something in front
+ *  of the API (a captive portal, an error page) and must not pass as "clean". */
+export function isRangeBody(body: string): boolean {
+  const rows = body.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return rows.length > 0 && rows.every((line) => /^[0-9A-F]{35}:\d+$/i.test(line));
+}
+
 /** What index.ts throws when the fetch itself fails. Deno's fetch error
  *  carries the URL, and with it the prefix, so it never travels on. */
 export function pwnedFetchError(error: unknown): Error {
@@ -118,7 +127,7 @@ export function pwnedFetchError(error: unknown): Error {
 }
 
 // Defence in depth for whatever pwnedRange throws: only these words reach Sentry.
-const PWNED_REASON = /^(timeout|unreachable|status \d{3})$/;
+const PWNED_REASON = /^(timeout|unreachable|malformed|status \d{3})$/;
 
 function pwnedReport(error: unknown): Error {
   const message = (error as { message?: unknown } | null)?.message;
@@ -168,6 +177,8 @@ export async function handleSignup(body: unknown, ip: string, deps: Deps): Promi
   let range: string;
   try {
     range = await deps.pwnedRange(hash.slice(0, 5));
+    // A 200 that is not a range body fails closed too (D3).
+    if (!isRangeBody(range)) throw new Error("malformed");
   } catch (error) {
     await deps.onError("pwnedCheck", pwnedReport(error));
     return { ok: false, error: "server" };

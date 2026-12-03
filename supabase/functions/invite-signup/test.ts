@@ -15,6 +15,7 @@ import {
   handleSignup,
   hashCode,
   isProductionUrl,
+  isRangeBody,
   MIN_PASSWORD,
   normaliseCode,
   PWNED_TIMEOUT_MS,
@@ -309,6 +310,19 @@ for (const [name, thrower] of [
   check(`breach check ${name}: reported once as pwnedCheck`, calls.errors.join() === "pwnedCheck", calls.errors);
   check(`breach check ${name}: no claim, no account, nothing released`, calls.claim.length === 0 && calls.create.length === 0 && calls.release.length === 0, calls);
 }
+for (const [name, body] of [
+  ["empty 200", ""],
+  ["HTML 200", "<!doctype html><html><body>Sign in to the Wi-Fi</body></html>"],
+  ["one bad row", `0018A45C4D1DEF81644B54AB7F969B88D65:1\r\nnot a row`],
+] as const) {
+  const { deps, calls } = setup({ pwned: body });
+  const r = await handleSignup(good, "ip", deps);
+  check(`breach check ${name}: server (fails closed)`, r.ok === false && r.error === "server", r);
+  check(`breach check ${name}: no claim, no account, nothing released`, calls.claim.length === 0 && calls.create.length === 0 && calls.release.length === 0, calls);
+  check(`breach check ${name}: Sentry gets "malformed"`, calls.errors.join() === "pwnedCheck" && (calls.errorObjs[0] as Error).message === "pwnedRange failed: malformed", calls.errorObjs);
+}
+check("isRangeBody: the default padded body is a range body", isRangeBody(CLEAN_RANGE));
+check("isRangeBody: lower-case hex and a trailing newline are fine", isRangeBody("0018a45c4d1def81644b54ab7f969b88d65:1\n"));
 {
   const { deps, calls } = setup({ pwned: () => { throw pwnedFetchError(new DOMException("x", "TimeoutError")); } });
   await handleSignup(good, "ip", deps);

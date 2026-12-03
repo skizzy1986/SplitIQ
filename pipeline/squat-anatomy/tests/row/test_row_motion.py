@@ -132,6 +132,39 @@ def test_a_path_switch_at_the_legs_stop_fails_however_fast_its_knots_move():
                    '(limit 15)']
 
 
+def _shifted_y(m):
+    T = np.eye(4)
+    T[1, 3] = m
+    return T
+
+
+def test_a_path_switch_against_its_chord_points_own_motion_still_fails():
+    """A switch set against its chord point's own departure (the case a difference of two norms could hide). The far
+    knot's bone drops 24 mm a step from sample 4 and stops dead at sample 8, then comes back slowly; the chord point
+    halfway along the span departs 6.6 mm downwards at that step, and the path's middle point is thrown 24 mm
+    upwards between samples 7 and 8 and slides back over ten samples. The path's point departs 18.6 mm: less its chord
+    point's 6.6 mm by norms that is 12.0 mm, and row 34's figure (beyond the far knot's 13.2 mm) is 5.4 mm, so both
+    pass it; the difference of the two departures as vectors is the switch's own 25.2 mm, and it fails."""
+    drop = [-0.024 * min(max(k - 4, 0), 4) if k <= 8 else -0.096 * (48 - k) / 40 for k in range(48)]
+    G = [{'thigh': np.eye(4), 'shank': _shifted_y(d)} for d in drop]
+    A, B = np.zeros(3), np.array([0.5, 0.0, 0.0])
+    model = SimpleNamespace(curves=[SimpleNamespace(knots=(('thigh', A), ('shank', B)), cylinders=(), nseg=2)])
+    far = np.array([B + g['shank'][:3, 3] for g in G])
+    chord = np.stack([np.tile(A, (48, 1)), (A + far) / 2, far], 1)
+    points, knots, bad = _judged(model, G, chord)
+    assert np.allclose(points, knots) and bad == []
+    switched = chord.copy()
+    switched[:, 1, 1] += [0.0 if k < 8 else 0.024 * max(18 - k, 0) / 10 for k in range(48)]
+    points, knots, bad = _judged(model, G, switched)
+    assert (points - knots).max() <= th.JUMP_MM
+    bone = motion.carrier(model, 0)
+    path, straight = motion._steps(motion.local(switched, G, bone)), motion._steps(motion.local(chord, G, bone))
+    assert np.isclose(np.linalg.norm(straight[7, 1]), 6.6) and np.isclose(np.linalg.norm(path[7, 1]), 18.6)
+    assert (np.linalg.norm(path, axis=-1) - np.linalg.norm(straight, axis=-1)).max() <= th.JUMP_MM
+    assert bad == ['curve 0: a point of its path jumps 25.2 mm beyond its own chord point between samples 7 and 8 '
+                   '(limit 15)']
+
+
 def test_the_twist_table_and_the_closing_lengths(motion_cache):
     assert motion_cache['twist'].shape == (54, 4) and motion_cache['turn'].shape == (54,)
     assert np.array_equal(motion_cache['mlen'][:, 48], motion_cache['mlen'][:, 0])

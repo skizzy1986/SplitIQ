@@ -108,7 +108,7 @@ function setup(opts: {
   return { deps, calls };
 }
 
-// 21 characters: over the 15 minimum (#925).
+// 21 characters: well over the minimum (#925).
 const good = { email: " Tester@Example.com ", password: "correct horse battery", code: "7k3m-9qwx-2bdf-hj4r", consent: true };
 
 {

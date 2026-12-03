@@ -62,7 +62,7 @@ const definesPurge = /create (or replace )?function public\.purge_account\(/i;
 const purgeFiles = readdirSync(migrationsDir)
   .filter((f) => /^\d{3}_.*\.sql$/.test(f) && !f.endsWith('_rollback.sql'))
   .sort()
-  .filter((f) => definesPurge.test(read(f)));
+  .filter((f) => definesPurge.test(squash(read(f))));
 const latestPurge = purgeFiles[purgeFiles.length - 1];
 const fnSql = squash(read(latestPurge));
 const fnStart = fnSql.search(definesPurge);
@@ -291,7 +291,9 @@ describe('033 purge_account: migration', () => {
   it('9. a dev-only guard aborts the apply unless invite_codes and sample_data_clear exist', () => {
     const guardStart = sql.indexOf('do $$ begin');
     const guard = sql.slice(guardStart, sql.indexOf('end $$;', guardStart));
-    expect(guardStart).toBeLessThan(fnStart);
+    expect(guardStart).toBeLessThan(
+      sql.indexOf('create function public.purge_account(')
+    );
     expect(guard).toContain("to_regclass('public.invite_codes') is null");
     expect(guard).toContain(
       "to_regprocedure('public.sample_data_clear(uuid)') is null"

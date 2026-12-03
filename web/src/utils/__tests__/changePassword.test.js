@@ -19,8 +19,8 @@ import { changePassword } from '../changePassword.js';
 
 const FORM = {
   current: 'old password',
-  next: 'new password 1',
-  confirm: 'new password 1',
+  next: 'new password number 1',
+  confirm: 'new password number 1',
 };
 
 beforeEach(() => {
@@ -39,7 +39,7 @@ describe('changePassword', () => {
       password: 'old password',
     });
     expect(mocks.updateUser).toHaveBeenCalledWith({
-      password: 'new password 1',
+      password: 'new password number 1',
     });
     // The check comes first.
     expect(mocks.signIn.mock.invocationCallOrder[0]).toBeLessThan(
@@ -62,9 +62,9 @@ describe('changePassword', () => {
     [
       'the same password',
       {
-        current: 'same password',
-        next: 'same password',
-        confirm: 'same password',
+        current: 'the same password',
+        next: 'the same password',
+        confirm: 'the same password',
       },
       'same',
     ],
@@ -75,14 +75,15 @@ describe('changePassword', () => {
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
 
-  it('refuses a 7-character new password and accepts an 8-character one', async () => {
-    const seven = 'abcdefg';
-    const eight = 'abcdefgh';
+  // #925 raised the minimum to 15; moving it either way fails here.
+  it('refuses a 14-character new password and accepts a 15-character one', async () => {
+    const fourteen = 'abcdefghijklmn';
+    const fifteen = 'abcdefghijklmno';
     expect(
       await changePassword({
         current: 'old password',
-        next: seven,
-        confirm: seven,
+        next: fourteen,
+        confirm: fourteen,
       })
     ).toEqual({ ok: false, cause: 'weak_password' });
     expect(mocks.updateUser).not.toHaveBeenCalled();
@@ -90,11 +91,11 @@ describe('changePassword', () => {
     expect(
       await changePassword({
         current: 'old password',
-        next: eight,
-        confirm: eight,
+        next: fifteen,
+        confirm: fifteen,
       })
     ).toEqual({ ok: true });
-    expect(mocks.updateUser).toHaveBeenCalledWith({ password: eight });
+    expect(mocks.updateUser).toHaveBeenCalledWith({ password: fifteen });
   });
 
   it('asks for a fresh sign-in when there is no session', async () => {

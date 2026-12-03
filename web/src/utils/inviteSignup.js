@@ -5,13 +5,16 @@
 // language. Nothing here logs the code, the email or the password.
 import { supabase } from '../supabaseClient.js';
 
-export const MIN_PASSWORD = 8;
+// NIST SP 800-63B-4: 15 when the password is the only factor (#925). The
+// invite-signup function holds the same number.
+export const MIN_PASSWORD = 15;
 
-// The causes the form knows how to say. The first seven come back from the
+// The causes the form knows how to say. The first eight come back from the
 // function; the rest are found here.
 export const CAUSES = [
   'invalid',
   'weak_password',
+  'leaked_password',
   'consent_required',
   'rate_limited',
   'bad_request',

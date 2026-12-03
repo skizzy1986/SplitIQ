@@ -12,8 +12,8 @@ import { submitInviteSignup } from '../inviteSignup.js';
 
 const FORM = {
   email: ' Tester@Example.com ',
-  password: 'correct horse',
-  confirm: 'correct horse',
+  password: 'correct horse battery',
+  confirm: 'correct horse battery',
   code: ' 7K3M-9QWX-2BDF-HJ4R ',
   consent: true,
 };
@@ -30,14 +30,14 @@ describe('submitInviteSignup', () => {
     expect(mocks.invoke).toHaveBeenCalledWith('invite-signup', {
       body: {
         email: 'Tester@Example.com',
-        password: 'correct horse',
+        password: 'correct horse battery',
         code: '7K3M-9QWX-2BDF-HJ4R',
         consent: true,
       },
     });
     expect(mocks.signIn).toHaveBeenCalledWith({
       email: 'Tester@Example.com',
-      password: 'correct horse',
+      password: 'correct horse battery',
     });
   });
 
@@ -64,21 +64,26 @@ describe('submitInviteSignup', () => {
     expect(mocks.signIn).not.toHaveBeenCalled();
   });
 
-  // Retro Gate 3 round 2 (#808, Should-fix): pin the client limit at the
-  // 7/8-character boundary, so changing MIN_PASSWORD to 7 or 10 fails here.
-  it('refuses a 7-character password and accepts an 8-character one', async () => {
-    const seven = 'abcdefg';
-    const eight = 'abcdefgh';
+  // Retro Gate 3 round 2 (#808, Should-fix): pin the client limit at its
+  // boundary, so moving MIN_PASSWORD either way fails here. #925 raised it to
+  // 15, so the boundary is now 14/15.
+  it('refuses a 14-character password and accepts a 15-character one', async () => {
+    const fourteen = 'abcdefghijklmn';
+    const fifteen = 'abcdefghijklmno';
     expect(
-      await submitInviteSignup({ ...FORM, password: seven, confirm: seven })
+      await submitInviteSignup({
+        ...FORM,
+        password: fourteen,
+        confirm: fourteen,
+      })
     ).toEqual({ ok: false, cause: 'weak_password' });
     expect(mocks.invoke).not.toHaveBeenCalled();
 
     expect(
-      await submitInviteSignup({ ...FORM, password: eight, confirm: eight })
+      await submitInviteSignup({ ...FORM, password: fifteen, confirm: fifteen })
     ).toEqual({ ok: true, signedIn: true });
     expect(mocks.invoke).toHaveBeenCalledWith('invite-signup', {
-      body: expect.objectContaining({ password: eight }),
+      body: expect.objectContaining({ password: fifteen }),
     });
   });
 
@@ -86,6 +91,7 @@ describe('submitInviteSignup', () => {
     for (const cause of [
       'invalid',
       'weak_password',
+      'leaked_password',
       'rate_limited',
       'disabled',
       'server',

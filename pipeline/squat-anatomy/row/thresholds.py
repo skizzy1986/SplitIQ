@@ -42,3 +42,7 @@ BASELINE_MM, ATTACH_M = spike.T_PEN, spike.ATTACH_CM / 100
 # The arm solve: the hand-in-handle penetration level the spike accepted, and how many SDs of the measured elbow
 # angle the solved one may sit from its target.
 IK_PEN_OK, IK_ELBOW_SD = spike.IK_PEN_OK, 1.0
+
+# The hand closed on the handle (spec-759 errata row 16): the snug-fit term no higher than it reads for /squat's
+# own hand on its bar (core.arm.cost3 at the squat's arm solution: 0.04526).
+IK_SNUG_OK = 0.0453

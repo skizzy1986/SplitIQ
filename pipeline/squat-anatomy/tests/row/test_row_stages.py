@@ -3,23 +3,259 @@ itself (most of an hour) is replaced here by the committed model; tests/row/test
 on three curves."""
 import hashlib
 import json
+import warnings
 from pathlib import Path
 
 import pytest
+from _compare import compare
 
 from row import paths as rowpaths
 from row.cli import main
-from row.model import pathfit, pathmodel
+from row.model import armrow, pathfit, pathmodel
+from row.model import stroke as stroke_model
 from row.stages import PINS, STAGES
+from row.stages import armik as armik_stage
 from row.stages import paths as stage
+from row.stages import stroke as stroke_stage
+from row.stages import motion as motion_stage
+from row.stages import upper as upper_stage
+from row.stages._io import quiet
+from squat.inputs import STL_BUILD
 
 
 def test_registry():
-    assert list(STAGES) == ['paths']
+    assert list(STAGES) == ['paths', 'stroke', 'armik', 'upper', 'motion']
     s = STAGES['paths']
     assert s.fn is stage.run and s.outputs == stage.OUTPUTS == ('pathmodel.json',) and s.ci is False
+    s = STAGES['stroke']
+    assert s.fn is stroke_stage.run and s.outputs == stroke_stage.OUTPUTS == ('stroke.npz',) and s.ci is False
+    assert s.needs == 'the rowing data'
+    s = STAGES['armik']
+    assert s.fn is armik_stage.run and s.outputs == armik_stage.OUTPUTS == ('armik.npz',) and s.ci is False
+    assert s.needs == 'the STLs' and 'stroke.npz' in s.inputs
+    s = STAGES['upper']
+    assert s.fn is upper_stage.run and s.outputs == upper_stage.OUTPUTS == ('upper.npz',) and s.ci is False
+    assert s.needs == 'the STLs' and {'stroke.npz', 'armik.npz'} <= set(s.inputs)
+    s = STAGES['motion']
+    assert s.fn is motion_stage.run and s.outputs == motion_stage.OUTPUTS == ('motion.npz',) and s.ci is False
+    assert {'pathmodel.json', 'stroke.npz', 'armik.npz'} <= set(s.inputs)
     assert set(PINS) == {name for s in STAGES.values() for name in s.outputs}
     assert all(len(sha) == 64 and set(sha) <= set('0123456789abcdef') for sha in PINS.values())
+
+
+def _table(depth, vol_gap, deep, vol):
+    """A two-muscle, three-sample judge table (stage upper's form) from per-muscle columns."""
+    import numpy as np
+    return dict(mids=np.array([0, 1]), depth=np.array(depth, float).T, dv=np.array(vol_gap, float).T,
+                dl=np.zeros((3, 2)), deep=np.array(deep, bool).T, vol=np.array(vol, bool).T)
+
+
+def test_a_miss_on_the_pinned_list_and_no_worse_passes_any_other_refuses():
+    """Errata row 21: the stage passes when every miss is pinned and no worse than its figure (2 dp); a new miss
+    or a worse one refuses. A pinned miss that has gone is no refusal."""
+    names = ['biceps', 'deltoid']
+    t = _table(depth=[[2.0, 4.384, 4.1], [1.0, 1.0, 1.0]], vol_gap=[[0.0, 0.0, 0.0], [12.0, 31.27, 3.0]],
+               deep=[[False, True, True], [False, False, False]], vol=[[False, False, False], [True, True, False]])
+    found = upper_stage.misses(t, names)
+    assert found == {('biceps', 'depth'): (4.38, 1), ('deltoid', 'volume'): (31.27, 1)}
+    pinned = (('biceps', 'depth', 4.38, 1), ('deltoid', 'volume', 31.27, 1), ('teres', 'depth', 5.0, 3))
+    assert upper_stage.beyond(found, pinned) == []
+    assert upper_stage.beyond(found, (('biceps', 'depth', 4.37, 1), pinned[1])) == [('biceps', 'depth', 4.38, 1, 4.37)]
+    assert upper_stage.beyond(found, pinned[:1]) == [('deltoid', 'volume', 31.27, 1, None)]
+    assert upper_stage.beyond(found, (('biceps', 'volume', 50.0, 1), pinned[1])) == [('biceps', 'depth', 4.38, 1, None)]
+
+
+def test_the_cached_upper_body_misses_nothing_but_its_pinned_list(upper_cache, shipped):
+    """From the committed cache: every miss after the repair is pinned at its figure, and nothing else misses."""
+    from row import upper_misses
+    names = [m['name'] for m in shipped.meta['muscles']]
+    t = dict(mids=upper_cache['mids'], depth=upper_cache['after_depth'], dv=upper_cache['after_dv'],
+             dl=upper_cache['after_dl'], deep=upper_cache['after_deep'], vol=upper_cache['after_vol'])
+    found = upper_stage.misses(t, names)
+    assert upper_stage.beyond(found, upper_misses.MISSES) == []
+    assert {(m, r): (w, s) for m, r, w, s in upper_misses.MISSES} == found
+
+
+def test_the_pinned_upper_body_misses_keep_v7s_caps():
+    """Stroke v2's V7: every pinned miss at or under 11.28 mm and 104.06 points, but for the three depth misses that
+    errata row 34 accepts past the cap, at their figures (the thigh inside the front trunk muscles at the catch)."""
+    from row import upper_misses
+    past = {m: w for m, r, w, s in upper_misses.MISSES if r == 'depth' and w > 11.28}
+    assert past == {'Pectoralis major (sternocostal part)': 16.29, 'External oblique': 15.19,
+                    'Pectoralis major (abdominal part)': 14.71}
+    assert max(w for m, r, w, s in upper_misses.MISSES if r == 'volume') <= 104.06
+
+
+def test_a_muscles_surface_growth_is_its_posed_area_over_its_rest_area_at_its_worst_pose():
+    import numpy as np
+    from row.model import upper
+    rest = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    faces = np.array([[0, 1, 2]])
+    W = np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])            # the third corner on the second frame
+    up = np.eye(4)
+    up[1, 3] = 1.0
+    assert upper.area(rest, faces) == pytest.approx(0.5)
+    g, s = upper.surface_growth(rest, W, faces, [[np.eye(4), np.eye(4)], [np.eye(4), up], [np.eye(4), np.eye(4)]])
+    assert g == pytest.approx(2.0) and s == 1
+
+
+def test_the_growth_guard_admits_no_more_than_the_squats_growth_at_2_dp():
+    """Spec-759 errata row 22: an (a, b) is admissible only if its muscle's worst surface growth is no more than with
+    the squat's own weights, both at 2 dp; with none admissible the muscle keeps the squat's weights."""
+    import numpy as np
+    from row.model import upper
+    assert upper.GROWTH_DP == 2
+    assert upper.admissible([2.664, 2.666, 2.67, 1.0], 2.66) == [0, 3]
+    assert upper.admissible([3.0, 4.0], 2.0) == []
+    # the stage's check on what it writes: a muscle grown past the squat's weights at 2 dp refuses
+    before = dict(mids=np.array([0, 1, 2]), growth=np.array([2.0, 1.5, 3.004]))
+    after = dict(mids=np.array([0, 1, 2]), growth=np.array([2.004, 1.52, 2.0]))
+    assert upper_stage.grown(before, after, ['a', 'b', 'c']) == [('b', 1.52, 1.5)]
+
+
+def test_no_committed_muscle_grows_more_than_with_the_squats_weights(upper_cache, stroke_cache, armik_cache, shipped):
+    """Errata row 22, on the committed cache: each muscle's worst surface growth over the stroke, recomputed from
+    upper.npz's own slots and the stroke's poses, is the cached figure and no more than the squat's weights give
+    (the squat's figure is checked against the rig itself in test_row_upper.py, which needs the STLs). A muscle
+    kept on the squat's weights is not also repaired, and the stage refuses any that grows more."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from row.model import upper
+    from row.skinfixture import dense
+    z = upper_cache
+    assert tuple(str(n) for n in z['st_frames']) == upper.ST_FRAMES
+    lbf = tuple(str(n) for n in z['lb_frames'])
+    rig = SimpleNamespace(st=z['st_rest'], st_W=dense(z['st_bi'], z['st_bw'], len(upper.ST_FRAMES)),
+                          st_idx=z['st_idx'], st_mid=z['st_mid'], lb=z['lb_rest'],
+                          lb_W=dense(z['lb_bi'], z['lb_bw'], len(lbf)), lb_idx=z['lb_idx'], lb_mid=z['lb_mid'],
+                          lb_frames=lbf)
+    poses = upper_stage.poses(stroke_cache, armik_cache)
+    G, S = upper.growth_table(rig, poses, z['mids'])
+    assert np.allclose(G, z['after_growth'], rtol=0, atol=1e-12)
+    # The cached sample is checked by value: where samples tie in the last bits, argmax may name another (CI, #940).
+    for j, m in enumerate(z['mids']):
+        s = int(z['after_growth_at'][j])
+        assert abs(upper.growth_at(rig, poses, m, s) - G[j]) <= 1e-12, (int(m), int(S[j]), s)
+    assert all(upper.admissible([g], g0) for g, g0 in zip(z['after_growth'], z['before_growth']))
+    assert not set(z['kept'].tolist()) & set(z['repaired'].tolist())
+    names = [m['name'] for m in shipped.meta['muscles']]
+    assert upper_stage.grown(dict(mids=z['mids'], growth=z['before_growth']),
+                             dict(mids=z['mids'], growth=z['after_growth']), names) == []
+
+
+def test_each_committed_cache_is_the_bytes_its_pin_names(paths):
+    caches = rowpaths.caches(paths)
+    assert sorted(p.name for p in caches.iterdir()) == sorted(PINS)
+    for name, sha in PINS.items():
+        assert hashlib.sha256((caches / name).read_bytes()).hexdigest() == sha, name
+
+
+def _stamps(d):
+    return sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in d.iterdir())
+
+
+@pytest.mark.rowing_data
+def test_stage_stroke_rewrites_its_cache(paths, need_rowing, tmp_path):
+    """Byte for byte on the machine that wrote the cache. On another CPU the solve differs in its last bits, so
+    a sha mismatch falls back to tests/_compare.py, within tolerance, and a warning records the drift: the
+    squat's pattern (tests/test_stages.py). Nothing is written into pipeline/row/."""
+    need_rowing()
+    caches = rowpaths.caches(paths)
+    before = _stamps(caches)
+    lines = []
+    out = STAGES['stroke'].fn(paths, caches, tmp_path / 'out', log=lines.append)
+    assert list(out) == ['stroke.npz'] and _files(tmp_path / 'out') == ['stroke.npz']
+    if hashlib.sha256(out['stroke.npz'].read_bytes()).hexdigest() != PINS['stroke.npz']:
+        d, r = compare(out['stroke.npz'], caches / 'stroke.npz')
+        warnings.warn(f'stroke/stroke.npz: not bit-exact on this machine (max|diff| {d:.3e}, max rel {r:.3e}); '
+                      'matched within tolerance')
+    assert _stamps(caches) == before, 'stage stroke wrote into pipeline/row'
+    assert any(ln.startswith('events, in the order they fall: catch 0.0000, legsFlat 0.16') for ln in lines)
+    assert any(ln.startswith('drive = 1.50647 -0.019648 * spm') for ln in lines)
+
+
+@pytest.mark.parametrize('error, code', [
+    (stroke_model.PoseSolveError('the pose solve did not close at sample 7 (closure 0.250 mm)'), 7),
+    (stroke_model.PoseSolveError('the pose solve did not repeat at sample 30 on its second lap (0.0400 mm, 0.0020° '
+                                 'from the first)'), 7),
+    (stroke_model.StrokeRefused('the data ask for 51.0° of ankle plantarflexion at sample 19; the ankle is modelled '
+                                'to 50°'), 6),
+])
+def test_a_stroke_that_is_refused_writes_nothing_and_says_why_in_one_line(error, code, tmp_path, monkeypatch, capsys):
+    def refuse(sh, ctx, root, log=print):
+        raise error
+    monkeypatch.setattr(stroke_stage, 'require_rowing', lambda paths: tmp_path)
+    monkeypatch.setattr(stroke_stage, 'compute', refuse)
+    assert main(['stage', 'stroke', '--out-dir', str(tmp_path / 'out')]) == code
+    out, err = capsys.readouterr()
+    assert out == '' and err == f'row: {error}\n' and not (tmp_path / 'out').exists()
+
+
+def _rerun(name, paths, tmp_path, lines):
+    """One stage re-run from the committed caches into tmp_path: byte for byte on the machine that wrote the
+    cache, else within tests/_compare.py's tolerance with a warning. Nothing is written into pipeline/row/."""
+    caches = rowpaths.caches(paths)
+    before = _stamps(caches)
+    out = STAGES[name].fn(paths, caches, tmp_path / 'out', log=lines.append)
+    for cache in STAGES[name].outputs:
+        if hashlib.sha256(out[cache].read_bytes()).hexdigest() != PINS[cache]:
+            d, r = compare(out[cache], caches / cache)
+            warnings.warn(f'{name}/{cache}: not bit-exact on this machine (max|diff| {d:.3e}, max rel {r:.3e}); '
+                          'matched within tolerance')
+    assert _files(tmp_path / 'out') == sorted(STAGES[name].outputs)
+    assert _stamps(caches) == before, f'stage {name} wrote into pipeline/row'
+
+
+@pytest.mark.slow
+@pytest.mark.stl
+def test_stage_armik_rewrites_its_cache(paths, need_stl, tmp_path):
+    """About an hour: the grip from five cold starts, then the chain carried round (errata row 15)."""
+    need_stl(STL_BUILD)
+    lines = []
+    _rerun('armik', paths, tmp_path, lines)
+    assert sum(ln.startswith('  grip start') for ln in lines) == 5 and any(ln.startswith('lap 1: ') for ln in lines)
+    assert any(ln.endswith('carried all the way round') for ln in lines)
+
+
+@pytest.mark.slow
+@pytest.mark.stl
+def test_stage_upper_rewrites_its_cache(paths, need_stl, tmp_path):
+    """About half an hour: the judge with the squat's weights, the repair, the judge again."""
+    need_stl(STL_BUILD)
+    lines = []
+    _rerun('upper', paths, tmp_path, lines)
+    assert any(ln.startswith('with the squat\'s weights') for ln in lines)
+
+
+@pytest.mark.slow
+def test_stage_motion_rewrites_its_cache(paths, tmp_path):
+    """About 10 minutes, nothing fetched: the bake from the committed caches, the legs judged at every sample, and
+    the self-checks, point by point included (errata rows 34 and 35)."""
+    lines = []
+    _rerun('motion', paths, tmp_path, lines)
+    assert any(ln.startswith('the path model passes its gate') for ln in lines)
+    assert any(ln.startswith('point by point, beyond each point\'s own chord point: ') for ln in lines)
+
+
+def test_an_arm_solve_that_is_refused_leaves_its_partial_solution_and_one_line(tmp_path, monkeypatch, capsys):
+    import numpy as np
+    found = dict(status=0, pen=0.1834, snug=1.8174, elbow=111.1, target=124.7, edge=0.24, edge_max=0.2513, thumb=-0.02)
+
+    def refuse(sh, ctx, z, log=print):
+        e = armrow.IkNotConverged(19, found)
+        e.partial = dict(x=np.zeros((49, 21)), status=np.where(np.arange(49) == 19, 1, 0))
+        raise e
+    monkeypatch.setattr(armik_stage, 'compute', refuse)
+    monkeypatch.setattr(rowpaths, 'out', lambda paths: tmp_path / 'reports')
+    assert main(['stage', 'armik', '--out-dir', str(tmp_path / 'out')]) == 7
+    out, err = capsys.readouterr()
+    assert out == '' and err == ('row: the arm solve did not converge at sample 19: status 0, penetration 0.1834, '
+                                 'snug 1.8174, elbow 111.1 against 124.7, ulnar edge 0.2400 of 0.2513 m, thumb -20.0 mm\n')
+    assert not (tmp_path / 'out').exists() and _files(tmp_path / 'reports') == ['armik-partial.npz']
+    with np.load(tmp_path / 'reports' / 'armik-partial.npz') as z:
+        assert z['x'].shape == (49, 21) and z['status'].sum() == 1
 
 
 @pytest.fixture

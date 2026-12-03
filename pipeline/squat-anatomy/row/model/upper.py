@@ -459,6 +459,14 @@ def growth_table(rig, frames, mids):
     return G, S
 
 
+def growth_at(rig, frames, m, s):
+    """Muscle m's surface growth with the rig's weights at the one pose frames[s]. Where two samples tie in the last
+    bits, which of them argmax names depends on the machine's arithmetic; the growth at the named sample does not."""
+    key, rows, F = muscle_rows(rig, int(m))
+    rest, W, names = (rig.st, rig.st_W, ST_FRAMES) if key == 'st' else (rig.lb, rig.lb_W, rig.lb_frames)
+    return surface_growth(rest[rows], W[rows], F, [[frames[int(s)][n] for n in names]])[0]
+
+
 def end_weights(sh, frames, group, rows):
     """(n, len(frames)) one end's weights for the vertices ``rows`` of a set. In lb an end on a trunk frame takes
     the squat's own two-frame trunk blend of each vertex (lb_i0, lb_w): a muscle along the spine, whose attachments

@@ -112,9 +112,13 @@ def test_the_cached_growth_with_the_squats_weights_is_the_rigs(rig, upper_cache,
     """Spec-759 errata row 22: the squat's own weights' worst surface growth stored in upper.npz is the rig's; a
     muscle kept on the squat's weights keeps the squat's slots."""
     from row.stages import upper as upper_stage
-    G, S = model_upper.growth_table(rig, upper_stage.poses(stroke_cache, armik_cache), upper_cache['mids'])
+    poses = upper_stage.poses(stroke_cache, armik_cache)
+    G, S = model_upper.growth_table(rig, poses, upper_cache['mids'])
     assert np.allclose(G, upper_cache['before_growth'], rtol=0, atol=1e-12)
-    assert np.array_equal(S, upper_cache['before_growth_at'])
+    # The cached sample is checked by value: where samples tie in the last bits, argmax may name another (CI, #940).
+    for j, m in enumerate(upper_cache['mids']):
+        s = int(upper_cache['before_growth_at'][j])
+        assert abs(model_upper.growth_at(rig, poses, m, s) - G[j]) <= 1e-12, (int(m), int(S[j]), s)
     for m in upper_cache['kept']:
         key, rows, _ = model_upper.muscle_rows(rig, int(m))
         bi, bw = (rig.st_bi, rig.st_bw) if key == 'st' else (rig.lb_bi, rig.lb_bw)

@@ -131,8 +131,13 @@ def test_no_committed_muscle_grows_more_than_with_the_squats_weights(upper_cache
                           st_idx=z['st_idx'], st_mid=z['st_mid'], lb=z['lb_rest'],
                           lb_W=dense(z['lb_bi'], z['lb_bw'], len(lbf)), lb_idx=z['lb_idx'], lb_mid=z['lb_mid'],
                           lb_frames=lbf)
-    G, S = upper.growth_table(rig, upper_stage.poses(stroke_cache, armik_cache), z['mids'])
-    assert np.allclose(G, z['after_growth'], rtol=0, atol=1e-12) and np.array_equal(S, z['after_growth_at'])
+    poses = upper_stage.poses(stroke_cache, armik_cache)
+    G, S = upper.growth_table(rig, poses, z['mids'])
+    assert np.allclose(G, z['after_growth'], rtol=0, atol=1e-12)
+    # The cached sample is checked by value: where samples tie in the last bits, argmax may name another (CI, #940).
+    for j, m in enumerate(z['mids']):
+        s = int(z['after_growth_at'][j])
+        assert abs(upper.growth_at(rig, poses, m, s) - G[j]) <= 1e-12, (int(m), int(S[j]), s)
     assert all(upper.admissible([g], g0) for g, g0 in zip(z['after_growth'], z['before_growth']))
     assert not set(z['kept'].tolist()) & set(z['repaired'].tolist())
     names = [m['name'] for m in shipped.meta['muscles']]

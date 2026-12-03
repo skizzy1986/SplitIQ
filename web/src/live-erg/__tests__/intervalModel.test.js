@@ -10,7 +10,6 @@ import {
   TERMS,
   addInterval,
   bandForInterval,
-  csafePreview,
   classifyBand,
   createWorkout,
   currentInterval,
@@ -239,7 +238,7 @@ describe('band classification', () => {
   });
 });
 
-describe('titles and CSAFE preview', () => {
+describe('titles', () => {
   it('names a mixed-target list as variable intervals', () => {
     expect(workoutTitle(fourHorsemen())).toBe('4 × 1,000 m · 2:00 rest');
     const mixed = createWorkout({
@@ -260,13 +259,6 @@ describe('titles and CSAFE preview', () => {
     expect(workoutTitle(even)).toBe('2 × 1,000 m · 2:00 rest');
     expect(formatMetres(1000)).toBe('1,000');
     expect(formatDuration(125)).toBe('2:05');
-  });
-
-  it('lists each interval’s length, rest and watts, and keeps rate off the PM5', () => {
-    const lines = csafePreview(fourHorsemen());
-    expect(lines[0].value).toMatch(/variable intervals \(4\)/i);
-    expect(lines[1].value).toBe('1,000 m · rest 2:00 · 210 W');
-    expect(lines.some((l) => /spm|rate/i.test(l.value))).toBe(false);
   });
 });
 

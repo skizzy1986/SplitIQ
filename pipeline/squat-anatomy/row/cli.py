@@ -1,13 +1,16 @@
-"""python -m row stage <name> | gate [--out DIR] | list | fetch {rowing|skin|model} | fixture [--out DIR] | spike <step>
+"""python -m row stage <name> | gate [--out DIR] | build [--out DIR] | verify DIR | list | fetch {rowing|skin|model}
+| fixture [--out DIR] | spike <step>
 
-Exit codes: 0 ok (a spike NO-GO verdict included: the report is the product); 2 usage; 3 a missing fixed input or
-cache, or a shipped squat bin that is not the golden data; 4 a missing STL; 5 missing or bad rowing data, skin
-or model file; 6 a gate, threshold or self-check failed (the report is written first); 7 a solve did not converge.
+Exit codes: 0 ok (a spike NO-GO verdict included: the report is the product); 1 a built folder that is not the
+golden data; 2 usage; 3 a missing fixed input, cache or file, or a shipped squat bin that is not the golden data; 4
+a missing STL; 5 missing or bad rowing data, skin or model file; 6 a gate, threshold or self-check failed (the
+report is written first); 7 a solve did not converge.
 """
 import argparse
 import sys
 from pathlib import Path
 
+from row.build import BuildRefused
 from row.fetch import RowDataError
 from row.model.armrow import IkNotConverged
 from row.model.engstrom import EngstromDataError
@@ -22,7 +25,7 @@ from row.model.upper import UpperRefused
 from core.paths import MissingInputError, display
 from squat.paths import Paths
 
-EXIT_MISSING, EXIT_STL, EXIT_DATA, EXIT_REFUSED, EXIT_SOLVE = 3, 4, 5, 6, 7
+EXIT_MISMATCH, EXIT_MISSING, EXIT_STL, EXIT_DATA, EXIT_REFUSED, EXIT_SOLVE = 1, 3, 4, 5, 6, 7
 STEPS = ('all', 'fk', 'rig', 'upper', 'poses', 'skin', 'render', 'report')
 FIXTURE_DIR = 'web/src/anatomy/utils/__tests__/fixtures/cycle'
 
@@ -38,6 +41,10 @@ def _parser():
                    '(default 1; the output is the same)')
     q = sub.add_parser('gate', help='regenerate the squat from the committed path model and judge it')
     q.add_argument('--out', type=Path, help='where to write gate.json (default: out/row)')
+    b = sub.add_parser('build', help='write the three row data files and LICENSE.md from the committed caches')
+    b.add_argument('--out', type=Path, help='default: dist/row')
+    v = sub.add_parser('verify', help='compare a built folder with row/golden.py')
+    v.add_argument('dir', type=Path)
     sub.add_parser('list', help='list stages, caches and pinned inputs')
     s = sub.add_parser('spike', help='run one step of the #754 feasibility spike (or all of it)')
     s.add_argument('step', choices=STEPS)
@@ -82,6 +89,25 @@ def _gate(args, paths):
     if not report['ok']:
         raise gate.GateError(report)
     return 0
+
+
+def _build(args, paths):
+    from row import build
+    from row import paths as rowpaths
+    res, lic, _ = build.build(paths, rowpaths.caches(paths), args.out or rowpaths.dist(paths))
+    for b in res.bins:
+        print(f'{display(b.path)}  raw {b.raw_bytes} bytes  sha256 {b.raw_sha256}  gzip {b.bytes} bytes')
+    print(f'{display(res.manifest)}  {res.manifest_bytes} bytes  sha256 {res.manifest_sha256}')
+    print(display(lic))
+    squat = paths.shipped_manifest
+    print(f'first visit {sum(b.bytes for b in res.bins) + res.manifest_bytes} bytes (the bins gzip and the manifest); '
+          f'the squat\'s {squat.stat().st_size + (squat.parent / "squat-anatomy.bin").stat().st_size}')
+    return 0
+
+
+def _verify(args):
+    from row import golden
+    return 0 if golden.verify(args.dir) else EXIT_MISMATCH
 
 
 def _renders(args, paths):
@@ -136,6 +162,10 @@ def _run(args, paths, parser):
         return _stage(args, paths, parser)
     if args.cmd == 'gate':
         return _gate(args, paths)
+    if args.cmd == 'build':
+        return _build(args, paths)
+    if args.cmd == 'verify':
+        return _verify(args)
     if args.cmd == 'list':
         return _list(paths)
     if args.cmd == 'renders':
@@ -171,7 +201,7 @@ def main(argv=None):
     except (ShippedDataError, PathModelError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_MISSING
-    except (PlacementError, GateError, StrokeRefused, UpperRefused, MotionRefused, KineticsError) as e:
+    except (PlacementError, GateError, StrokeRefused, UpperRefused, MotionRefused, KineticsError, BuildRefused) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_REFUSED
     except (PoseSolveError, IkNotConverged) as e:

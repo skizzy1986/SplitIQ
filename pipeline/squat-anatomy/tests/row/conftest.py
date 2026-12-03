@@ -81,6 +81,19 @@ def motion_cache(paths):
 
 
 @pytest.fixture(scope='session')
+def row_build(paths, tmp_path_factory):
+    """python -m row build from the committed caches, once for the session, into a temporary folder: (the folder,
+    the manifest and arrays core.datafile.read gives back)."""
+    from core import datafile
+    from row import build
+    from row import paths as rowpaths
+    out = tmp_path_factory.mktemp('row-build')
+    build.build(paths, rowpaths.caches(paths), out)
+    man, arrays = datafile.read(out / build.MANIFEST_NAME, {i: out / n for i, n in build.BIN_NAMES.items()})
+    return out, man, arrays
+
+
+@pytest.fixture(scope='session')
 def stroke_setup(shipped, ctx, stroke_cache):
     """The joint model on the erg, rebuilt from the erg values and the girdle schedule the committed stroke was
     solved on: it needs the shipped squat and the fixed inputs, not the rowing data."""

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from _compare import _Max, _walk, compare
 
+from row import licence
 from row import paths as rowpaths
 from row.cli import main
 from row.model import armrow, pathfit, pathmodel
@@ -150,8 +151,9 @@ def test_no_committed_muscle_grows_more_than_with_the_squats_weights(upper_cache
 
 
 def test_each_committed_cache_is_the_bytes_its_pin_names(paths):
+    """Beside the caches, only their licence file (tests/row/test_row_licence.py holds it to row/licence.py)."""
     caches = rowpaths.caches(paths)
-    assert sorted(p.name for p in caches.iterdir()) == sorted(PINS)
+    assert sorted(p.name for p in caches.iterdir()) == sorted([*PINS, licence.NAME])
     for name, sha in PINS.items():
         assert hashlib.sha256((caches / name).read_bytes()).hexdigest() == sha, name
 

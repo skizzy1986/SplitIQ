@@ -268,7 +268,7 @@ const goodSuffix = goodHash.slice(5);
 
 check("sha1: \"password\" gives the published vector, upper-case hex", (await sha1Hex("password")) === "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8");
 check("sha1: the fixture's suffix is not in the default range body", !rangeHasSuffix(CLEAN_RANGE, goodSuffix), goodSuffix);
-check("minimum: 15 characters (D2)", MIN_PASSWORD === 15, MIN_PASSWORD);
+check("minimum: 8 characters (Scott, 3 Dec 2026)", MIN_PASSWORD === 8, MIN_PASSWORD);
 check("timeout: 3,000 ms (D3)", PWNED_TIMEOUT_MS === 3000, PWNED_TIMEOUT_MS);
 
 for (const [name, body] of [
@@ -346,7 +346,7 @@ check("pwnedFetchError: a timeout is \"timeout\"", pwnedFetchError(new DOMExcept
 {
   const { deps, calls } = setup();
   const short = await handleSignup({ ...good, password: "x".repeat(MIN_PASSWORD - 1) }, "ip", deps);
-  check("boundary: 14 characters is weak_password", short.ok === false && short.error === "weak_password", short);
+  check("boundary: 7 characters is weak_password", short.ok === false && short.error === "weak_password", short);
   await handleSignup({ ...good, password: "x".repeat(73) }, "ip", deps);
   await handleSignup({ ...good, consent: false }, "ip", deps);
   await handleSignup({ ...good, email: "nope" }, "ip", deps);
@@ -361,7 +361,7 @@ check("pwnedFetchError: a timeout is \"timeout\"", pwnedFetchError(new DOMExcept
 {
   const { deps, calls } = setup();
   const r = await handleSignup({ ...good, password: "y".repeat(MIN_PASSWORD) }, "ip", deps);
-  check("boundary: 15 characters is accepted", r.ok === true && calls.pwned.length === 1 && calls.claim.length === 1, { r, calls });
+  check("boundary: 8 characters is accepted", r.ok === true && calls.pwned.length === 1 && calls.claim.length === 1, { r, calls });
 }
 {
   const { deps, calls } = setup({ pwned: `${goodSuffix}:9` });

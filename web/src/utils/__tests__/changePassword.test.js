@@ -75,15 +75,15 @@ describe('changePassword', () => {
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
 
-  // #925 raised the minimum to 15; moving it either way fails here.
-  it('refuses a 14-character new password and accepts a 15-character one', async () => {
-    const fourteen = 'abcdefghijklmn';
-    const fifteen = 'abcdefghijklmno';
+  // Pin the minimum at its boundary; moving it either way fails here.
+  it('refuses a 7-character new password and accepts an 8-character one', async () => {
+    const seven = 'abcdefg';
+    const eight = 'abcdefgh';
     expect(
       await changePassword({
         current: 'old password',
-        next: fourteen,
-        confirm: fourteen,
+        next: seven,
+        confirm: seven,
       })
     ).toEqual({ ok: false, cause: 'weak_password' });
     expect(mocks.updateUser).not.toHaveBeenCalled();
@@ -91,11 +91,11 @@ describe('changePassword', () => {
     expect(
       await changePassword({
         current: 'old password',
-        next: fifteen,
-        confirm: fifteen,
+        next: eight,
+        confirm: eight,
       })
     ).toEqual({ ok: true });
-    expect(mocks.updateUser).toHaveBeenCalledWith({ password: fifteen });
+    expect(mocks.updateUser).toHaveBeenCalledWith({ password: eight });
   });
 
   it('asks for a fresh sign-in when there is no session', async () => {

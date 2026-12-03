@@ -65,25 +65,24 @@ describe('submitInviteSignup', () => {
   });
 
   // Retro Gate 3 round 2 (#808, Should-fix): pin the client limit at its
-  // boundary, so moving MIN_PASSWORD either way fails here. #925 raised it to
-  // 15, so the boundary is now 14/15.
-  it('refuses a 14-character password and accepts a 15-character one', async () => {
-    const fourteen = 'abcdefghijklmn';
-    const fifteen = 'abcdefghijklmno';
+  // boundary, so moving MIN_PASSWORD either way fails here.
+  it('refuses a 7-character password and accepts an 8-character one', async () => {
+    const seven = 'abcdefg';
+    const eight = 'abcdefgh';
     expect(
       await submitInviteSignup({
         ...FORM,
-        password: fourteen,
-        confirm: fourteen,
+        password: seven,
+        confirm: seven,
       })
     ).toEqual({ ok: false, cause: 'weak_password' });
     expect(mocks.invoke).not.toHaveBeenCalled();
 
     expect(
-      await submitInviteSignup({ ...FORM, password: fifteen, confirm: fifteen })
+      await submitInviteSignup({ ...FORM, password: eight, confirm: eight })
     ).toEqual({ ok: true, signedIn: true });
     expect(mocks.invoke).toHaveBeenCalledWith('invite-signup', {
-      body: expect.objectContaining({ password: fifteen }),
+      body: expect.objectContaining({ password: eight }),
     });
   });
 

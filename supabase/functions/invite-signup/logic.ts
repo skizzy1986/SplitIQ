@@ -26,9 +26,9 @@ export const PRODUCTION_REF = "swdrueaserjzhuxnzmeu";
 // notice on 25 Nov 2026.
 export const CONSENT_VERSION = "2026-11-25";
 
-// NIST SP 800-63B-4 3.1.1.2: 15 when the password is the only factor, and
-// no composition rules (#925 Gate 2, D2).
-export const MIN_PASSWORD = 15;
+// 8, no composition rules. Scott's call on 3 Dec 2026 (#925), changing Gate 2
+// D2's 15: the leaked-password check below carries most of the protection.
+export const MIN_PASSWORD = 8;
 // bcrypt, which GoTrue uses, ignores everything past 72 bytes.
 export const MAX_PASSWORD_BYTES = 72;
 

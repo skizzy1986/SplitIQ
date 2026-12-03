@@ -20,7 +20,7 @@ are `invalid`, `weak_password`, `leaked_password`, `consent_required`,
 unknown, expired, revoked, used-up or wrong-email code **and** an email that
 already has an account, so the reply never says which.
 
-- `weak_password`: shorter than 15 characters or longer than 72 bytes (#925).
+- `weak_password`: shorter than 8 characters or longer than 72 bytes (#925).
   No composition rules.
 - `leaked_password`: the password appears in a known breach (#925).
 - `server` also covers the breach check being unreachable, slow (over 3 s) or
@@ -76,7 +76,7 @@ supabase functions deploy invite-signup --no-verify-jwt --project-ref niytwgtscl
 `--no-verify-jwt` is needed because the caller has no session yet. The function
 makes its own checks (see above).
 
-v2 (#925: leaked-password check, 15-character minimum): _not yet deployed. Deploy
+v2 (#925: leaked-password check, 8-character minimum): _not yet deployed. Deploy
 to dev only on Scott's yes, from the Gate 3 head, after the web build that knows
 `leaked_password`; record the date, time and version here._
 

@@ -119,7 +119,9 @@ package is tracked on [#819](https://github.com/skizzy1986/SplitIQ/issues/819).
   - No budget raise without Scott's OK in the PR body.
 - **Migrations 026 to 031, and 033, are dev only.** Each needs Scott's explicit
   yes before it is applied, and 026, 031 and 033 (#795's `purge_account`) never
-  go to production.
+  go to production. A new per-user table (for example #650's
+  `captured_series`) reaches the purge through a later migration that
+  re-creates `purge_account`, numbered after 033.
 - **#646 owner:** the epic has no assignee, so the notice goes on #646 itself.
 
 ## #758 lane call (D35)

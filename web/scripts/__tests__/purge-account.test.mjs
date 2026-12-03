@@ -55,8 +55,18 @@ const rollbackRaw = read('033_purge_account_rollback.sql');
 const rollback = squash(rollbackRaw);
 const manifest = JSON.parse(read('manifest.json'));
 
-const fnStart = sql.indexOf('create function public.purge_account(');
-const fn = sql.slice(fnStart, sql.indexOf('$fn$;', fnStart));
+// The function body comes from the latest migration that defines it, so a
+// later migration that extends the purge (for example #650's captured_series)
+// is what the coverage checks read. 033 itself still holds the self-test.
+const definesPurge = /create (or replace )?function public\.purge_account\(/i;
+const purgeFiles = readdirSync(migrationsDir)
+  .filter((f) => /^\d{3}_.*\.sql$/.test(f) && !f.endsWith('_rollback.sql'))
+  .sort()
+  .filter((f) => definesPurge.test(read(f)));
+const latestPurge = purgeFiles[purgeFiles.length - 1];
+const fnSql = squash(read(latestPurge));
+const fnStart = fnSql.search(definesPurge);
+const fn = fnSql.slice(fnStart, fnSql.indexOf('$fn$;', fnStart));
 const body = fn.slice(fn.indexOf('as $fn$'));
 const selfTest = sql.slice(
   sql.indexOf('do $selftest$'),

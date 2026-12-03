@@ -325,10 +325,12 @@ and reports the JWT window (`exp` − `iat`) without printing the token. It then
 checks that a real purge is refused before the ban (`PU003`), bans the account,
 checks that the next sign-in is refused with `user_banned`, purges it, deletes it
 and checks that no row is left. The two-account rehearsal runs steps 2 to 7 on
-two throwaway testers, A and B. First save a CP as A in the app, so that A holds
+two throwaway testers, A and B, each made by minting a one-use code with
+`web/scripts/mint-invite-code.mjs` and redeeming it through `invite-signup`. First save a CP as A in the app, so that A holds
 an `anchors` row. Before A's purge, a dashboard delete of A must then fail,
 because the `anchors` foreign key is NO ACTION. After the delete, B's `inspect`
-counts must be the same as before.
+counts must be the same as before. An account with no email (phone only) cannot
+pass the email confirmation; delete it first, then purge it in orphan mode.
 
 If the purge fails, read the error code, fix the cause and run the step again.
 A second purge of an account already purged deletes 0 rows in every table.

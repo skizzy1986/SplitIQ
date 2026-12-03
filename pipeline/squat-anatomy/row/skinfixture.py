@@ -14,7 +14,13 @@ applied afterwards.
 The stored inputs use seeded uniform draws, elementwise arithmetic and sqrt only (no libm trig, no BLAS sums), so
 the manifest and the raw bins are the same bytes on every machine. This lives in row/ because the runtime port
 does, and core/ never imports row/.
+
+The rowing cut (#759, spec-759 §2.15, D7) is the same proof on the real stroke: ``write_row_fixture`` cuts about 300
+vertices out of the files python -m row build writes, with their real weights, rest positions, frames and curves,
+and writes them with the positions they pose to beside the synthetic fixture (``row-cut-*``,
+``row-skinning-fixture.json``).
 """
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -494,5 +500,197 @@ def write_fixture(out_dir):
         'mirror_pairs': [list(pair) for pair in MIRROR_PAIRS],
     }
     ep = out / EXPECTED_NAME
+    ep.write_text(json.dumps(doc, separators=(',', ':')) + '\n', encoding='utf-8')
+    return [res.manifest, *(b.path for b in res.bins), ep]
+
+
+# The cut of the real rowing data (spec-759 §2.15, D7). Every array of the cut is a slice of the written one but
+# each set's _idx (a strip over the cut), the curve-skinned c1 and c2 (re-indexed to the curves kept) and the curve
+# arrays (only those curves).
+ROW_POSITIONS = (0, 10 / 48, 19 / 48, 34 / 48, 0.3, 0.81)     # catch, mid-drive, finish, mid-recovery, two between
+ROW_MANIFEST_NAME = 'row-cut-manifest.json'
+ROW_BIN_NAMES = {'body': 'row-cut-body.bin', 'motion': 'row-cut-motion.bin'}
+ROW_EXPECTED_NAME = 'row-skinning-fixture.json'
+ROW_DQS_PICKS = 110
+ROW_LOWEST_DOTS = 5
+ROW_RIGID_PICKS = 20
+ROW_CURVE_PICKS = 60
+ROW_CURVES = 6
+ROW_CURVE_MIN_BOUND = 10
+
+
+def _slots(arrays, name):
+    return (np.asarray(arrays[f'{name}_bi']).reshape(-1, SLOTS), np.asarray(arrays[f'{name}_bw']).reshape(-1, SLOTS))
+
+
+def pivot_dots(manifest, arrays, name, positions):
+    """Per vertex of the dual-quaternion set ``name``, the smallest |pivot . influence| over its non-zero slots and
+    the positions: min_pivot_dot's figure, kept per vertex."""
+    meta = manifest['meta']
+    fr = _frames(manifest, arrays)
+    slots = np.array([meta['frames'].index(f) for f in meta['sets'][name]['frames']])
+    bi, bw = _slots(arrays, name)
+    low = np.ones(len(bi))
+    for x in positions:
+        i0, i1, t = cs.depth_index(x, len(meta['S']))
+        q = np.stack([cs.slerp_r128(fr[i0, j, 3:], fr[i1, j, 3:], t) for j in range(fr.shape[1])])
+        dots = np.abs(np.einsum('nk,nsk->ns', q[slots[bi[:, 0]]], q[slots[bi]]))
+        low = np.minimum(low, np.where(bw > 0, dots, 1.0).min(1))
+    return low
+
+
+def _spread(chosen, nv, count):
+    """``chosen`` topped up to ``count`` with every ceil(nv/k)-th vertex, k the number still wanted; k grows by one
+    while the stride, less the vertices already chosen, falls short, and the stride's last extras are left out when
+    it overshoots."""
+    chosen = set(chosen)
+    if nv < count:
+        raise SkinFixtureError(f'{nv} vertices cannot make {count} picks')
+    k = count - len(chosen)
+    while k > 0:
+        extra = [v for v in range(0, nv, -(-nv // k)) if v not in chosen]
+        if len(chosen) + len(extra) >= count:
+            return sorted(chosen | set(extra[:count - len(chosen)]))
+        k += 1
+    return sorted(chosen)
+
+
+def _dqs_picks(manifest, arrays, name, positions):
+    nf = len(manifest['meta']['sets'][name]['frames'])
+    bi, bw = _slots(arrays, name)
+    used = bw > 0
+    masks = ([bi[:, 0] == j for j in range(nf)] + [((bi == j) & used).any(1) for j in range(nf)]
+             + [used.sum(1) == k for k in range(1, SLOTS + 1)])
+    chosen = {int(np.flatnonzero(m)[0]) for m in masks if m.any()}
+    dots = pivot_dots(manifest, arrays, name, positions)
+    chosen.update(int(v) for v in np.argsort(dots, kind='stable')[:ROW_LOWEST_DOTS])
+    return _spread(chosen, len(bi), ROW_DQS_PICKS)
+
+
+def _curve_picks(manifest, arrays, name):
+    meta = manifest['meta']
+    c1, c2 = (np.asarray(arrays[f'{name}_{k}']).reshape(-1).astype(int) for k in ('c1', 'c2'))
+    points = [c['n'] for c in meta['curves']]
+    binding = [i for i in range(len(points)) if ((c1 == i) | (c2 == i)).sum() >= ROW_CURVE_MIN_BOUND]
+    six = sorted(binding, key=lambda i: (points[i], i))[:ROW_CURVES]
+    only = np.flatnonzero(np.isin(c1, six) & np.isin(c2, six))
+    if len(only) < ROW_CURVE_PICKS:
+        raise SkinFixtureError(f'set {name}: {len(only)} vertices are bound only to curves {six}, not '
+                               f'{ROW_CURVE_PICKS}')
+    return [int(only[i * len(only) // ROW_CURVE_PICKS]) for i in range(ROW_CURVE_PICKS)]
+
+
+def picks(manifest, arrays, positions=ROW_POSITIONS):
+    """{set: sorted vertex indices} (§2.15). A dual-quaternion set: for every frame, the lowest vertex whose slot 0
+    is that frame and the lowest that names it in any non-zero slot; the lowest with exactly 1, 2, 3 and 4 non-zero
+    slots, where there is one; the five with the smallest pivot dot over ``positions``; then spread to 110. A rigid
+    set: every ceil(nv/20)-th. The curve set: 60, evenly spaced, of the vertices bound only to the six curves with
+    the fewest points (ties to the lower index) among those that bind at least 10 vertices."""
+    out = {}
+    for name, spec in manifest['meta']['sets'].items():
+        if spec['deform'] == 'dqs':
+            out[name] = _dqs_picks(manifest, arrays, name, positions)
+        elif spec['deform'] == 'rigid':
+            out[name] = list(range(0, spec['nv'], -(-spec['nv'] // ROW_RIGID_PICKS)))
+        elif spec['deform'] == 'curve':
+            out[name] = _curve_picks(manifest, arrays, name)
+        else:
+            raise SkinFixtureError(f'set {name}: the cut has no rule for deform {spec["deform"]}')
+    return out
+
+
+def _rows(a, nv, p):
+    """The rows ``p`` of a per-vertex array, in the array's own shape (flat stays flat)."""
+    a = np.asarray(a)
+    out = a.reshape(nv, -1)[p]
+    return out.reshape(-1) if a.ndim == 1 else out.reshape((len(p),) + a.shape[1:])
+
+
+def cut_curves(manifest, arrays, picks):
+    """The curves the picked curve-skinned vertices name in ``c1`` or ``c2``, in the real table's order."""
+    used = set()
+    for name, spec in manifest['meta']['sets'].items():
+        if spec['deform'] == 'curve':
+            for k in ('c1', 'c2'):
+                used.update(int(c) for c in _rows(arrays[f'{name}_{k}'], spec['nv'], picks[name]))
+    return sorted(used)
+
+
+def cut(manifest, arrays, picks):
+    """(manifest, arrays) of the cut (§2.15), entries in the written order: each set's arrays sliced to its picks
+    and ``nv`` updated, ``_idx`` a strip of whole triangles over the cut, ``meta.curves``, ``cv_pos`` and ``cv_quat``
+    reduced to the curves the cut's curve-skinned vertices name with ``c1``, ``c2`` re-indexed, the bones and
+    ``meta.bones`` left out, ``frames`` whole, the rest of ``meta`` as written."""
+    meta = manifest['meta']
+    ns = len(meta['S'])
+    kept = cut_curves(manifest, arrays, picks)
+    new_index = {c: i for i, c in enumerate(kept)}
+    offs, o = [], 0
+    for c in meta['curves']:
+        offs.append(o)
+        o += ns * c['n']
+    out, entries = {}, {}
+    for key, e in manifest.items():
+        if key in ('meta', 'bins') or key.startswith('bone_'):
+            continue
+        name = key.split('_')[0]
+        if name in meta['sets']:
+            p, nv = picks[name], meta['sets'][name]['nv']
+            if key == f'{name}_idx':
+                a = _triangles(len(p))
+            elif key in (f'{name}_c1', f'{name}_c2'):
+                a = np.array([new_index[int(c)] for c in _rows(arrays[key], nv, p)], arrays[key].dtype)
+            else:
+                a = _rows(arrays[key], nv, p)
+        elif key == 'frames':
+            a = arrays[key]
+        elif key in ('cv_pos', 'cv_quat'):
+            k = 3 if key == 'cv_pos' else 4
+            flat = np.asarray(arrays[key]).reshape(-1)
+            a = np.concatenate([flat[offs[c] * k:(offs[c] + ns * meta['curves'][c]['n']) * k] for c in kept])
+        else:
+            raise SkinFixtureError(f'{key}: the cut has no rule for this array')
+        out[key] = a = np.ascontiguousarray(a)
+        entries[key] = {'o': 0, 'n': int(a.size), 't': a.dtype.str, 'shape': list(a.shape), 'b': e['b']}
+    sets = {name: {**spec, 'nv': len(picks[name])} for name, spec in meta['sets'].items()}
+    return {**entries, 'meta': {**meta, 'bones': {}, 'sets': sets, 'curves': [meta['curves'][c] for c in kept]}}, out
+
+
+def write_row_fixture(data_dir, out_dir):
+    """Cut the built folder ``data_dir`` (python -m row build) and write the four row fixture files into
+    ``out_dir``; return their paths. Reads before it writes, so a missing file writes nothing. The expected
+    positions are computed from what core.datafile.read gives back of the cut."""
+    from row import build           # row.build imports this module for its self-checks
+    d, out = Path(data_dir), Path(out_dir)
+    mp = d / build.MANIFEST_NAME
+    real, arrs = datafile.read(mp, {i: d / n for i, n in build.BIN_NAMES.items()})
+    chosen = picks(real, arrs)
+    man, arrays = cut(real, arrs, chosen)
+    res = datafile.write(man, arrays, out, ROW_MANIFEST_NAME, ROW_BIN_NAMES)
+    back, back_arrs = datafile.read(res.manifest, {b.id: b.path for b in res.bins})
+    doc = {
+        'description': 'What the web runtime must pose from row-cut-manifest.json and its two bins: 300 vertices '
+                       'cut from the rowing data python -m row build writes, with their real weights, rest '
+                       'positions, frames and curves. Every array is a slice of the built one but the triangle '
+                       'strips, the curve indices and the curves kept. Written by '
+                       'pipeline/squat-anatomy/row/skinfixture.py; never edited by hand.',
+        'generator': 'python -m row rowfixture',
+        'units': 'metres; +y up, +z to the right; frames are 16 column-major matrix elements',
+        'tolerance_m': TOLERANCE_M,
+        'precision': f'float64 from the stored bytes, rounded to 1e-{DECIMALS} m',
+        'inputs': {
+            'manifest_sha256': res.manifest_sha256,
+            'bins': {b.id: {'rawBytes': b.raw_bytes, 'rawSha256': b.raw_sha256} for b in res.bins},
+        },
+        'positions': list(ROW_POSITIONS),
+        **expected(back, back_arrs, ROW_POSITIONS),
+        'source': {
+            'manifest_sha256': hashlib.sha256(mp.read_bytes()).hexdigest(),
+            'bins': {b['id']: {'rawBytes': b['rawBytes'], 'rawSha256': b['rawSha256']} for b in real['bins']},
+            'picks': chosen,
+            'curves': cut_curves(real, arrs, chosen),
+        },
+    }
+    ep = out / ROW_EXPECTED_NAME
     ep.write_text(json.dumps(doc, separators=(',', ':')) + '\n', encoding='utf-8')
     return [res.manifest, *(b.path for b in res.bins), ep]

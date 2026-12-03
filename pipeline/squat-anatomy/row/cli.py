@@ -1,5 +1,5 @@
 """python -m row stage <name> | gate [--out DIR] | build [--out DIR] | verify DIR | list | fetch {rowing|skin|model}
-| fixture [--out DIR] | spike <step>
+| fixture [--out DIR] | rowfixture [--data DIR] [--out DIR] | spike <step>
 
 Exit codes: 0 ok (a spike NO-GO verdict included: the report is the product); 1 a built folder that is not the
 golden data; 2 usage; 3 a missing fixed input, cache or file, or a shipped squat bin that is not the golden data; 4
@@ -22,6 +22,7 @@ from row.model.pathmodel import PathModelError
 from row.model.squatdata import ShippedDataError
 from row.model.stroke import PoseSolveError, StrokeRefused
 from row.model.upper import UpperRefused
+from row.skinfixture import SkinFixtureError
 from core.paths import MissingInputError, display
 from squat.paths import Paths
 
@@ -57,6 +58,10 @@ def _parser():
     f.add_argument('--from-dir', type=Path, help='copy from a local mirror instead of the network (same sha checks)')
     x = sub.add_parser('fixture', help='write the skinning fixture the web runtime is tested against (#757)')
     x.add_argument('--out', type=Path, help=f'default: {FIXTURE_DIR}')
+    c = sub.add_parser('rowfixture', help='cut a built folder into the rowing fixture the web runtime is tested '
+                                          'against (#759)')
+    c.add_argument('--data', type=Path, help='a folder python -m row build wrote (default: dist/row)')
+    c.add_argument('--out', type=Path, help=f'default: {FIXTURE_DIR}')
     r = sub.add_parser('renders', help='draw the stroke from the committed caches: PNGs, GLBs and renders.json')
     r.add_argument('--out', type=Path, help='default: out/row/renders')
     return p
@@ -175,6 +180,12 @@ def _run(args, paths, parser):
         for f in write_fixture(args.out or paths.repo / FIXTURE_DIR):
             print(f'{display(f)}  {f.stat().st_size} bytes')
         return 0
+    if args.cmd == 'rowfixture':
+        from row import paths as rowpaths
+        from row.skinfixture import write_row_fixture
+        for f in write_row_fixture(args.data or rowpaths.dist(paths), args.out or paths.repo / FIXTURE_DIR):
+            print(f'{display(f)}  {f.stat().st_size} bytes')
+        return 0
     if args.cmd == 'fetch':
         from row import fetch
         {'rowing': fetch.fetch_rowing, 'skin': fetch.fetch_skin, 'model': fetch.fetch_model}[args.what](
@@ -201,7 +212,8 @@ def main(argv=None):
     except (ShippedDataError, PathModelError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_MISSING
-    except (PlacementError, GateError, StrokeRefused, UpperRefused, MotionRefused, KineticsError, BuildRefused) as e:
+    except (PlacementError, GateError, StrokeRefused, UpperRefused, MotionRefused, KineticsError, BuildRefused,
+            SkinFixtureError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_REFUSED
     except (PoseSolveError, IkNotConverged) as e:

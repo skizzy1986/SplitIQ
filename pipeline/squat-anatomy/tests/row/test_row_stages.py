@@ -7,8 +7,9 @@ import warnings
 from pathlib import Path
 
 import pytest
-from _compare import compare
+from _compare import _Max, _walk, compare
 
+from row import licence
 from row import paths as rowpaths
 from row.cli import main
 from row.model import armrow, pathfit, pathmodel
@@ -18,13 +19,14 @@ from row.stages import armik as armik_stage
 from row.stages import paths as stage
 from row.stages import stroke as stroke_stage
 from row.stages import motion as motion_stage
+from row.stages import tables as tables_stage
 from row.stages import upper as upper_stage
 from row.stages._io import quiet
 from squat.inputs import STL_BUILD
 
 
 def test_registry():
-    assert list(STAGES) == ['paths', 'stroke', 'armik', 'upper', 'motion']
+    assert list(STAGES) == ['paths', 'stroke', 'armik', 'upper', 'motion', 'tables']
     s = STAGES['paths']
     assert s.fn is stage.run and s.outputs == stage.OUTPUTS == ('pathmodel.json',) and s.ci is False
     s = STAGES['stroke']
@@ -39,6 +41,9 @@ def test_registry():
     s = STAGES['motion']
     assert s.fn is motion_stage.run and s.outputs == motion_stage.OUTPUTS == ('motion.npz',) and s.ci is False
     assert {'pathmodel.json', 'stroke.npz', 'armik.npz'} <= set(s.inputs)
+    s = STAGES['tables']
+    assert s.fn is tables_stage.run and s.outputs == tables_stage.OUTPUTS == ('tables.json',) and s.ci is False
+    assert s.needs == 'the STLs' and {'stroke.npz', 'armik.npz', 'motion.npz'} <= set(s.inputs)
     assert set(PINS) == {name for s in STAGES.values() for name in s.outputs}
     assert all(len(sha) == 64 and set(sha) <= set('0123456789abcdef') for sha in PINS.values())
 
@@ -146,8 +151,9 @@ def test_no_committed_muscle_grows_more_than_with_the_squats_weights(upper_cache
 
 
 def test_each_committed_cache_is_the_bytes_its_pin_names(paths):
+    """Beside the caches, only their licence file (tests/row/test_row_licence.py holds it to row/licence.py)."""
     caches = rowpaths.caches(paths)
-    assert sorted(p.name for p in caches.iterdir()) == sorted(PINS)
+    assert sorted(p.name for p in caches.iterdir()) == sorted([*PINS, licence.NAME])
     for name, sha in PINS.items():
         assert hashlib.sha256((caches / name).read_bytes()).hexdigest() == sha, name
 
@@ -193,6 +199,15 @@ def test_a_stroke_that_is_refused_writes_nothing_and_says_why_in_one_line(error,
     assert out == '' and err == f'row: {error}\n' and not (tmp_path / 'out').exists()
 
 
+def _json_compare(produced, committed):
+    """tests/_compare.py's walk on two JSON files: the same keys, lengths, strings and integers, the floats within
+    its tolerance."""
+    m = _Max()
+    read = lambda p: json.loads(Path(p).read_text(encoding='utf-8'))
+    _walk(read(produced), read(committed), Path(committed).name, m)
+    return m.abs, m.rel
+
+
 def _rerun(name, paths, tmp_path, lines):
     """One stage re-run from the committed caches into tmp_path: byte for byte on the machine that wrote the
     cache, else within tests/_compare.py's tolerance with a warning. Nothing is written into pipeline/row/."""
@@ -201,7 +216,8 @@ def _rerun(name, paths, tmp_path, lines):
     out = STAGES[name].fn(paths, caches, tmp_path / 'out', log=lines.append)
     for cache in STAGES[name].outputs:
         if hashlib.sha256(out[cache].read_bytes()).hexdigest() != PINS[cache]:
-            d, r = compare(out[cache], caches / cache)
+            d, r = _json_compare(out[cache], caches / cache) if cache.endswith('.json') else compare(
+                out[cache], caches / cache)
             warnings.warn(f'{name}/{cache}: not bit-exact on this machine (max|diff| {d:.3e}, max rel {r:.3e}); '
                           'matched within tolerance')
     assert _files(tmp_path / 'out') == sorted(STAGES[name].outputs)
@@ -227,6 +243,45 @@ def test_stage_upper_rewrites_its_cache(paths, need_stl, tmp_path):
     lines = []
     _rerun('upper', paths, tmp_path, lines)
     assert any(ln.startswith('with the squat\'s weights') for ln in lines)
+
+
+@pytest.mark.stl
+def test_stage_tables_rewrites_its_cache(paths, need_stl, tmp_path):
+    """Seconds: the force, the kinetics, the activation and the readout from the committed caches (the squat's arm
+    reads its STLs). The quasi-static moments are in the log, labelled, and Gate 1 is graded there."""
+    need_stl(STL_BUILD)
+    lines = []
+    _rerun('tables', paths, tmp_path, lines)
+    assert sum('quasi-static, inertia left out' in ln for ln in lines) == 6
+    assert any(ln.startswith('handle force: b 0.700955 puts the peak at s = 0.372') for ln in lines)
+    assert sum(ln.endswith(': OUTSIDE') for ln in lines) == 3
+    assert all(any(ln.startswith(f'{t}: ') and ln.endswith(': OUTSIDE') for ln in lines)
+               for t in ('trunkFinishCoaching', 'hipRange', 'drive32'))
+
+
+def test_tables_without_the_handle_forces_source_write_nothing_and_say_so(tmp_path, monkeypatch, capsys):
+    """Spec-759 W1 step 7: the force's source missing from row/references.py exits 6 with one line."""
+    from row import references
+    monkeypatch.delitem(references.REFS, 'cerne2012')
+    assert main(['stage', 'tables', '--out-dir', str(tmp_path / 'out')]) == 6
+    out, err = capsys.readouterr()
+    assert out == '' and err == 'row: the handle-force source is not recorded\n' and not (tmp_path / 'out').exists()
+
+
+def test_tables_with_a_force_that_cannot_be_fitted_write_nothing_and_say_so(tmp_path, monkeypatch, capsys):
+    """Errata row 42 (3): a failed fit of the handle force exits 6 with one line. The squat and its context are not
+    loaded; compute fits a drive whose handle travels in its first interval (tests/row/test_row_tables.py)."""
+    import numpy as np
+
+    from row.model import kinetics
+    from row.stages import tables
+    monkeypatch.setattr(tables, 'load_shipped', lambda paths: None)
+    monkeypatch.setattr(tables, 'Context', lambda paths: None)
+    monkeypatch.setattr(tables, 'compute', lambda *args: kinetics.fit(np.r_[0.0, np.ones(19)]))
+    assert main(['stage', 'tables', '--out-dir', str(tmp_path / 'out')]) == 6
+    out, err = capsys.readouterr()
+    assert out == '' and err.startswith('row: the handle force cannot be fitted: ') and err.count('\n') == 1
+    assert not (tmp_path / 'out').exists()
 
 
 @pytest.mark.slow

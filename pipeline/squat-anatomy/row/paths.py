@@ -7,6 +7,11 @@ def caches(paths):
     return paths.data / 'row'
 
 
+def dist(paths):
+    """Where python -m row build writes the three data files by default: dist/row/, which is git-ignored."""
+    return paths.project / 'dist' / 'row'
+
+
 def out(paths):
     """Reports, and a candidate that failed its gate: out/row/, which is git-ignored."""
     return paths.project / 'out' / 'row'

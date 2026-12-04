@@ -217,13 +217,17 @@ above.
 
 ## The data pipeline
 
-The two data files are produced by the **`squat-anatomy`** Python project
+The data files are produced by the **`squat-anatomy`** Python project
 (BodyParts3D meshes, OpenSim-derived muscle paths, kinetics, activation). It lives
 at [`pipeline/squat-anatomy/`](../../pipeline/squat-anatomy/). Start with its
 `README.md`, `CLAUDE.md` (working rules) and `docs/ARCHITECTURE.md`, then
 [`ARCHIVE.md`](../../pipeline/squat-anatomy/ARCHIVE.md) for what is committed and
-what isn't. To rebuild the squat page and data (about a minute, plus the one-off STL
-fetch):
+what isn't. It holds one package per movement over a shared, movement-neutral
+`core/`.
+
+**The squat** (`python -m squat`) builds one HTML page that carries its data, and
+the extractor turns the page into the two files `/squat` ships. To rebuild the squat
+page and data (about a minute, plus the one-off STL fetch):
 
 ```bash
 cd pipeline/squat-anatomy && pip install -r requirements.txt
@@ -237,12 +241,36 @@ scripts/fetch_stl.sh
 python -m squat build && python -m squat verify dist/squat.html
 ```
 
-A new movement means new stages in this pipeline (its own poses, frames, curves and
-activation), producing a new `<movement>.html` that the extractor turns into the two
-data files. Two cautions:
+**The rowing stroke** (`python -m row`, #759) writes its data files directly, with
+no page and no extractor. Its stages each write one cache, committed under
+`pipeline/row/` and pinned by sha256 (`python -m row list` shows every stage, what it
+reads, what it needs fetched and how long it takes). The build packs those caches,
+with the shipped squat, into a manifest and two bins through `core/datafile.py`.
+It only copies, casts and does arithmetic, so it writes the same bytes on any CPU,
+`row/golden.py` pins them, and it needs nothing fetched:
+
+```bash
+python -m row build && python -m row verify dist/row
+```
+
+Around the build, `python -m row evidence` prints the stroke's Gate 1 table, each
+target's expected value and source against what the build gives, and
+`python -m row references` writes [`docs/row/REFERENCES.md`](../row/REFERENCES.md).
+`python -m row rowfixture` cuts the small fixture that
+`web/src/anatomy/utils/__tests__/rowCutFixture.test.js` poses. Everywhere the
+stroke is described it says what it is: a modelled pose: the coaching sequence
+shaped from measured curves (Engstrom et al. 2023, 22 spm group mean, n = 11), with
+elite ends (Rios 2024). Its force and its activation are modelled estimates, never
+EMG.
+
+A new movement takes the rowing stroke's route: its own stages (poses, frames,
+curves and activation) writing committed caches, and a build step that writes its
+data files with `core/datafile.py`. Two cautions:
 - **Some squat data has no generator.** It comes from the v1 page, whose code was
-  lost (see ARCHIVE.md). A new movement would need its own route to that data: frames,
-  curve definitions, static foot matrices.
+  lost (see ARCHIVE.md). The rowing stroke builds on the squat's committed data (the
+  shipped files and the `pipeline/v3/` caches) rather than regenerating it; a new
+  movement that needs data of that kind does the same, or brings its own route to it:
+  frames, curve definitions, static foot matrices.
 - **Stages run in Python on your computer.** Claude chat can read and explain them; to
   run them you need Python locally or Claude Code.
 
@@ -250,9 +278,15 @@ data files. Two cautions:
 
 - Anatomy meshes come from **BodyParts3D (CC BY-SA 2.1 JP)**. Derived geometry must
   carry the same licence and attribution (see `NOTICE.md`, `web/src/squat/assets/LICENSE.md`).
+  The rowing build writes its own `LICENSE.md` beside its data files, so each
+  movement's files carry their licence with them. BodyParts3D's licence page now says
+  CC BY 4.0; the data here is kept under CC BY-SA 2.1 JP, and `NOTICE.md` records both
+  statements.
 - The OpenSim musculoskeletal models have their own terms (noted in `NOTICE.md`).
-- Measured datasets (e.g. OpenCap) have their own terms. Check before using any of
-  their numbers in a shipped movement (see `docs/squat/LAB_DATA.md`).
+- Measured datasets have their own terms. Check before using any of their numbers in
+  a shipped movement (see `docs/squat/LAB_DATA.md` for OpenCap). The rowing stroke's
+  curves and timing come from the Engstrom et al. (2023) data, under the MIT licence;
+  `NOTICE.md` gives its notice verbatim.
 
 ## Checklist when the data is regenerated
 
@@ -274,3 +308,8 @@ through these before updating those pins:
   each band; if the activation arrays change those counts change with them.
 - **Re-run the posing fixture** (`web/src/anatomy/utils/__tests__/poseModel.test.js`
   pins `raw_sha256`) and `npm run build && npm run size` for the data budget.
+- **The rowing data** is pinned in the pipeline, in `row/golden.py`: the manifest's
+  bytes and sha256, and each bin's raw bytes and raw sha256. A build that moves any of
+  them is re-pinned all together, from one build, and `python -m row rowfixture`
+  re-cuts the web fixture from that build (`tests/row/test_row_rowfixture.py` compares
+  the two).

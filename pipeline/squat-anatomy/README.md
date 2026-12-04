@@ -25,15 +25,18 @@ squat/                     the Python package: python -m squat build | stage <na
   stages/                  balance3, lengths3, phase3, upper3, ik3, ik4, regcur (see docs/ARCHITECTURE.md)
   build.py                 assemble the page (written by core/repack.py)
 row/                       the rowing dataset (#759) and the rowing spike (#754); see below
-  model/, stages/          the muscle-path model, its fit and its gate (stage paths, docs/ARCHITECTURE.md §5); the stroke's poses (stage stroke)
+  model/, stages/          the muscle-path model, its fit and its gate (stage paths, docs/ARCHITECTURE.md §5); the stroke's poses, arm, upper body, muscle motion and tables (stages stroke, armik, upper, motion, tables)
+  build.py, golden.py, licence.py  the data files, their golden values and their LICENSE.md (python -m row build | verify; docs/ARCHITECTURE.md §6)
+  evidence.py              the stroke against its sources (python -m row evidence | references)
+  skinfixture.py           the fixtures the web runtime is tested against (python -m row fixture | rowfixture)
   targets.py, references.py  the Gate 1 acceptance table as data, and the one registry of its sources
   spike/                   the #754 feasibility spike
-tests/                     pytest: golden rebuild, per-stage byte pins, numbers, inputs, no-exec guard, core isolation, data-file writer, the row's gate
+tests/                     pytest: golden rebuild, per-stage byte pins, numbers, inputs, no-exec guard, core isolation, data-file writer, the row's gate, build, golden and evidence
 pipeline/                  data only: fixed inputs and cached stage outputs (override with SQUAT_ROOT)
   T_global.npy             BodyParts3D (mm) -> model (m) transform
   ext/stl/                 the 14 BodyParts3D STLs the pipeline reads (scripts/fetch_stl.sh refetches)
   v3/                      stage inputs and cached outputs (see docs/ARCHITECTURE.md)
-  row/                     the row's committed caches: pathmodel.json (see docs/ARCHITECTURE.md §5), stroke.npz, armik.npz, upper.npz, motion.npz
+  row/                     the row's committed caches: pathmodel.json (see docs/ARCHITECTURE.md §5), stroke.npz, armik.npz, upper.npz, motion.npz, tables.json, and their LICENSE.md
 harness/                   headless Chromium (SwiftShader) render + evaluation scripts
 samples/squat_test.mot     synthetic OpenCap-style file for the importer
 docs/                      ARCHITECTURE, ROADMAP, PROMPTS, CHANGELOG, REFERENCES
@@ -69,7 +72,7 @@ Rebuild check: the build reproduces the data `/squat` ships byte for byte (decom
 ## Test (pytest)
 
 ```bash
-pip install -r requirements-dev.txt && python -m pytest    # ~2.5 min, most of it the row's gate and its control; skips STL tests if STLs are missing
+pip install -r requirements-dev.txt && python -m pytest    # 5 to 7 min; skips STL tests if STLs are missing
 python -m pytest -m slow                                   # the IK solves (~3 min each) and regcur
 ```
 
@@ -115,9 +118,9 @@ The model file is untrusted data like the other downloads: read as XML text only
 
 ### The stroke (stage `stroke`)
 
-`pipeline/row/stroke.npz` holds the stroke's leg and trunk poses: 49 samples around the cycle from the catch (19 intervals of drive, 29 of recovery, the last sample the catch again), with the targets they follow, the events and the timing of six rates. The stroke is a modelled pose: the coaching sequence, shaped from measured curves, with elite ends (spec-759 errata rows 29 and 30, and its stroke v2 amendment). `row/model/stroke.py` has the method.
+`pipeline/row/stroke.npz` holds the stroke's leg and trunk poses: 49 samples around the cycle from the catch (19 intervals of drive, 29 of recovery, the last sample the catch again), with the targets they follow, the events and the timing of six rates. The stroke is labelled for what it is, a modelled pose: the coaching sequence shaped from measured curves (Engstrom et al. 2023, 22 spm group mean, n = 11), with elite ends (Rios 2024). It follows spec-759's errata rows 29 and 30 and its stroke v2 amendment; `row/model/stroke.py` has the method.
 
-- **Shape, measured.** Each joint keeps the shape and range of its measured curve: the group mean of 11 rowers at 22 strokes a minute (Engstrom et al. 2023), each waveform closed by taking out a straight ramp. The trunk line is one subject's.
+- **Shape, from measured curves.** Each joint keeps the shape and range of its measured curve: the group mean of 11 rowers at 22 strokes a minute (Engstrom et al. 2023), each waveform closed by taking out a straight ramp. The trunk line is one subject's.
 - **Sequence, coaching.** Only each curve's timing inside the drive and inside the recovery is re-mapped, so that the drive runs legs, body, arms and the recovery arms, body, legs, as Concept2's technique pages teach it. The pull starts as the trunk line passes vertical: "swing the back through the vertical position before finally adding the arm pull".
 - **Ends, elite.** The knee at the catch (136.5°) and the lean back at the finish (27.5°, on the hip-to-shoulder line) are Rios et al.'s (2024) means at 20 strokes a minute. The lean back is read on the solved pose, so the stroke is solved again until it holds within 0.05°.
 - **Girdle and legs, modelled.** The shoulder girdle follows the trunk line from the catch to the finish. Two row-only parameters of the joint model, zero in the squat, turn the ankle hinge's axis 20° about the tibia and the shank 3° outward on the femur, so that the knee tracks over the foot; the foot turns about its heel-to-toe axis inside the pinned OpenSim model's ±35° subtalar range, at most 17.88° of eversion.
@@ -137,6 +140,22 @@ What the stroke gives, and where it parts from the data:
 - **Drive time shortens a little with rate and recovery a lot:** `drive = 1.50647 − 0.019648 · spm`, a straight line through the three measured rates (21.9, 25.5 and 31.5); 24 and 28 strokes a minute are interpolated, 16, 20, 32 and 36 extrapolated. The stroke's shape is the 22 strokes-a-minute one at every rate.
 
 `row/targets.py` holds the Gate 1 acceptance table of #753 as data and `row/references.py` the one registry of its sources: a figure that its own table row does not print, or a source key that does not resolve, is refused by `tests/row/test_row_targets.py`. The erg's dimensions (`row/model/erg.py`) each say whether they are published, estimated or inferred and name a key of the same registry.
+
+### The arm, the upper body, the muscles and the tables (stages `armik`, `upper`, `motion`, `tables`)
+
+`armik` puts the arm and hand on the erg handle at the stroke's 49 samples (`armik.npz`). `upper` builds the stroke's upper body, judges it with the squat's own weights and repairs the muscles that miss (`upper.npz`). `motion` bakes the stroke's frames and muscle-path curves from the path model and judges the legs at all 49 samples (`motion.npz`). `tables` writes the handle force, the activation, the readouts and the figures the evidence reads (`tables.json`). `armik`, `upper` and `tables` need the STLs; `motion` needs nothing fetched. `python -m row list` gives each stage's inputs, runtime and whether CI runs it; the tests read the committed caches, pinned by sha256.
+
+### The data files (`python -m row build`)
+
+```bash
+python -m row build                        # the caches + the shipped squat -> dist/row/: row-manifest.json, anatomy-body.bin, row-motion.bin, LICENSE.md
+python -m row verify dist/row              # the manifest's bytes and sha256, each bin's raw bytes and raw sha256, against row/golden.py; exit 0, or 1 on a mismatch
+python -m row evidence                     # the Gate 1 table from dist/row: expected, source, type, predicted, observed, verdict; then what is reported beside it
+python -m row references                   # write docs/row/REFERENCES.md (repository root) from the sources, the targets, the erg and the force's constants
+python -m row rowfixture                   # cut dist/row into web/src/anatomy/utils/__tests__/fixtures/cycle/ for rowCutFixture.test.js
+```
+
+The build is a packing step only: every float that reaches the files comes from the caches and the shipped squat through copy, cast and arithmetic (no libm, no BLAS, no solver), so the files are the same bytes on any CPU, and `row/golden.py` pins them (`tests/row/test_row_golden.py`). It needs nothing fetched, and its self-checks run before any file is written (exit 6, one line). What the files hold is labelled for what it is: the pose is a modelled pose, and the force and the activation are modelled estimates, never EMG. `dist/row/` is not committed; #760 takes the files into the web. `evidence` and `rowfixture` read a built folder (`--data DIR`, default `dist/row/`) and exit 3 with one line when it is missing. `tests/row/test_row_evidence.py` holds the committed `docs/row/REFERENCES.md` to what `references` writes, so a source is changed in `row/references.py` and nowhere else.
 
 ## Rowing spike (#754)
 
@@ -160,4 +179,4 @@ The arm IK's "converged" label is a penalty level, not an optimiser status: the 
 
 ## Licences and attribution
 
-Anatomy: BodyParts3D © The Database Center for Life Science, CC BY-SA 2.1 JP. The derived geometry in this repo and the page is shared under the same terms. Musculoskeletal paths: Rajagopal et al. 2016, Lai et al. 2017 and Uhlrich et al. 2022 models via opensim-models; the rowing path generator reads the LaiUhlrich2022 model file from `stanfordnmbl/opencap-core` at a pinned commit and redistributes no model file. `core/wrap.py` is a modified port of OpenSim 4.6 code, Apache License 2.0. The repository's `NOTICE.md` has the notices. Published values used as reference ranges are listed with citations in `docs/REFERENCES.md`.
+Anatomy: BodyParts3D © The Database Center for Life Science, CC BY-SA 2.1 JP. The derived geometry in this repo and the page is shared under the same terms. Musculoskeletal paths: Rajagopal et al. 2016, Lai et al. 2017 and Uhlrich et al. 2022 models via opensim-models; the rowing path generator reads the LaiUhlrich2022 model file from `stanfordnmbl/opencap-core` at a pinned commit and redistributes no model file. `core/wrap.py` is a modified port of OpenSim 4.6 code, Apache License 2.0. The rowing data and its caches are BodyParts3D-derived and shared under CC BY-SA 2.1 JP, with `pipeline/row/LICENSE.md` (the build writes the same file beside the data files); BodyParts3D's licence page now says CC BY 4.0, and the repository's `NOTICE.md` records both statements. The rowing stroke's curves and timing come from Engstrom et al. (2023), MIT. `NOTICE.md` has the notices. Published values used as reference ranges are listed with citations in `docs/REFERENCES.md`, and the rowing stroke's in `docs/row/REFERENCES.md` at the repository root.

@@ -17,9 +17,11 @@ and no muscle on it should leave its neighbouring steps by more than 15 mm beyon
 errata row 34), and no point of a path by more than 15 mm beyond the same point on its knots' straight path (errata
 row 35). The knots, fixed in their bones, carry the pose's own pace; on stroke v2 the knee stops within a sample at
 legsFlat, so the knots alone depart up to 79 mm there. Row 34's figure sets a curve's worst point against its worst
-knot, so where one knot moves fast a switch on a slow part of the path hides under it. Point by point, each point
-is set against its own share of the knots' pace: a point on a straight span is its own chord point and reads zero,
-and a switch reads its jump less only what its own chord points move.
+knot, so where one knot moves fast a switch on a slow part of the path hides under it. Point by point, each point's
+step departure is set against its own chord point's as a vector: departure is linear, so their difference is the
+step departure of the point's offset from its chord point alone. A point on a straight span is its own chord point
+and reads zero, and a switch reads its whole jump whichever way its chord point moves (a difference of the two
+norms would let a switch hide by up to twice its chord point's own departure).
 """
 from dataclasses import dataclass
 
@@ -164,19 +166,20 @@ def knot_departures(model, G):
 
 
 def _steps(X):
-    """Per step around the cycle and per point (48, n), mm: how far the step leaves the mean of its two neighbouring
-    steps, as pathmodel.departure measures it before it takes the worst point. X (49, n, 3), the last sample the
-    first."""
+    """Per step around the cycle and per point (48, n, 3), mm: the vector by which the step leaves the mean of its two
+    neighbouring steps, as pathmodel.departure measures it before it takes the norm and the worst point. X (49, n, 3),
+    the last sample the first."""
     D = np.diff(X, axis=0)
-    return np.linalg.norm(D - (np.roll(D, 1, axis=0) + np.roll(D, -1, axis=0)) / 2, axis=-1) * 1e3
+    return (D - (np.roll(D, 1, axis=0) + np.roll(D, -1, axis=0)) / 2) * 1e3
 
 
 def chord_excess(model, P, G):
     """(54, 48) mm, around the cycle: for each curve and step, the most that any point of its path departs beyond the
     same point on its knots' straight path (the knots fixed in their bones, no wrap, each span resampled to the
-    curve's nseg intervals as pathmodel.trace resamples the path's), both seen from the curve's carrier bone. P: per
-    curve (49, n, 3), the last sample the first; G: the 48 poses. Errata row 34's measure taken point by point (row
-    35)."""
+    curve's nseg intervals as pathmodel.trace resamples the path's), both seen from the curve's carrier bone: the
+    norm of the difference of the two departure vectors, which is the departure of the point's offset from its chord
+    point. P: per curve (49, n, 3), the last sample the first; G: the 48 poses. Errata row 34's measure taken point
+    by point (row 35)."""
     out = np.zeros((len(P), len(G)))
     for ci, c in enumerate(model.curves):
         S = []
@@ -184,7 +187,8 @@ def chord_excess(model, P, G):
             K = [G[k][b][:3, :3] @ X + G[k][b][:3, 3] for b, X in c.knots]
             S.append(np.vstack([wrap.resample(K[j:j + 2], c.nseg)[:-1] for j in range(len(K) - 1)] + [K[-1][None]]))
         bone = carrier(model, ci)
-        out[ci] = (_steps(local(P[ci][:-1], G, bone)) - _steps(local(np.array(S), G, bone))).max(axis=1)
+        out[ci] = np.linalg.norm(_steps(local(P[ci][:-1], G, bone)) - _steps(local(np.array(S), G, bone)),
+                                 axis=-1).max(axis=1)
     return out
 
 

@@ -10,21 +10,37 @@ material, or derived from it, and carry their own terms. Those terms apply whate
 
 - `web/src/squat/assets/squat-anatomy.bin`
 - `web/src/squat/assets/squat-manifest.json`
+- the rowing anatomy data, `row-manifest.json`, `anatomy-body.bin` and
+  `row-motion.bin`, which `python -m row build` writes with a `LICENSE.md` beside
+  them
+- the rowing stage caches that data is built from, in
+  `pipeline/squat-anatomy/pipeline/row/`: `pathmodel.json`, `stroke.npz`,
+  `armik.npz`, `upper.npz`, `motion.npz` and `tables.json`
 
 Anatomical geometry derived from **BodyParts3D**, © The Database Center for
 Life Science (DBCLS), <https://lifesciencedb.jp/bp3d/>, licensed under
 [CC BY-SA 2.1 Japan](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en).
-The derived data in these two files is shared under the same licence; see
+The derived data in the two squat files is shared under the same licence; see
 `web/src/squat/assets/LICENSE.md`. The squat tool credits BodyParts3D on every
-screen that can show the anatomy.
+screen that can show the anatomy. The rowing data and its caches are shared under
+the same licence too; see `pipeline/squat-anatomy/pipeline/row/LICENSE.md`, the
+same text the build writes beside the three rowing files.
 
 The same applies to the pipeline that generates them, `pipeline/squat-anatomy/`.
 Its geometry-bearing stage outputs (`pipeline/v3/base.html`, `*.npy`, `*.npz`, `*.pkl`),
-and the rowing path model `pipeline/row/pathmodel.json`, whose via points are taken
-from the squat data, are BodyParts3D-derived and shared under CC BY-SA 2.1 JP. The source
+and the rowing caches listed above, built on the squat data, are BodyParts3D-derived
+and shared under CC BY-SA 2.1 JP. The source
 BodyParts3D STLs aren't committed; `scripts/fetch_stl.sh` fetches them from the public
 BodyParts3D repository. The pipeline's own code is covered by the root `LICENSE`,
 except `core/wrap.py` (see the next section).
+
+BodyParts3D now carries two licence statements. The database's licence page has
+said CC BY 4.0 since its update of 2025-02-27, while the OBJ files of the
+BodyParts3D 4.0 archive that `python -m row fetch skin` downloads still open with
+the grant "BodyParts3D, (c) The Database Center for Life Science licensed under CC
+Attribution-Share Alike 2.1 Japan". The data here was derived under
+CC BY-SA 2.1 JP and is kept under it; both statements are recorded in
+`pipeline/squat-anatomy/row/inputs.py`.
 
 ## OpenSim musculoskeletal models and code
 
@@ -90,11 +106,54 @@ its route to these models, states no licence of its own; the terms above are
 those of each model's distributing project. Each asks that the model's paper be
 cited, which the tool does in its Sources list.
 
+## Rowing biomechanics data (Engstrom et al. 2023) — MIT
+
+- `pipeline/squat-anatomy/pipeline/row/stroke.npz` and the caches built on it
+  (`armik.npz`, `upper.npz`, `motion.npz`, `tables.json`)
+- the rowing anatomy data built from them (see BodyParts3D above)
+
+The rowing stroke's timing, the shape of its joint curves and the erg's ankle and
+handle heights are read from the data of Engstrom, Anderson, Bez, Agresta & Telfer
+(2023), *PLOS ONE* 18(5): e0285676,
+[`Telfer/Rowing_Biomechanics`](https://github.com/Telfer/Rowing_Biomechanics) at
+commit `9d3ff4717065a45fe54d09cc081dc762d9bd5a61`. The data itself isn't
+committed: `python -m row fetch rowing` fetches it and checks every file's sha256
+(`pipeline/squat-anatomy/row/inputs.py`). The stroke is not a recording but a
+modelled pose: the coaching sequence shaped from measured curves (Engstrom et al.
+2023, 22 spm group mean, n = 11), with elite ends (Rios 2024).
+
+The dataset's licence, verbatim from its `LICENSE` at that commit:
+
+```text
+MIT License
+
+Copyright (c) 2023 Telfer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Published reference values
 
 Numbers used as targets and reference ranges are facts reported in the cited
 papers, listed with citations in `docs/squat/REFERENCES.md` and in the tool's
-Sources pane.
+Sources pane, and, for the rowing stroke, in `docs/row/REFERENCES.md` (generated
+by `python -m row references`).
 
 ## free-exercise-db — The Unlicense (public domain)
 

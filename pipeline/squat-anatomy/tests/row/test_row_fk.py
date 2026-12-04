@@ -111,20 +111,24 @@ def test_the_subtalar_freedom_is_zero_in_the_squat_and_turns_only_the_foot(sh, f
 
 def test_the_two_row_only_leg_parameters_are_zero_in_the_squat_and_change_none_of_its_frames(fitted):
     """Stroke v2 (spec-759-stroke-v2 §2.1, V5). The fit never sets the ankle hinge's yaw or the tibial rotation, and
-    at zero neither is applied: at each of the squat's 41 samples every frame is the same bytes with them absent or
-    zero, and the shank and talus are the bytes of the chain written without them."""
+    at zero neither is applied: at each of the squat's 41 samples every frame below the femur, where the two act
+    (the shank, the patella, the talus and the foot riding it), is the same bytes as the chain written here by hand
+    without them. The trunk and the femur are computed before either is read."""
     (model, coords, _), _ = fitted
     assert (model.ank_yaw, model.tib_rot) == (0.0, 0.0)
-    zero = replace(model, ank_yaw=0.0, tib_rot=0.0)
     for i in range(41):
         q = coords.q(i)
-        F, Z = fk.fk(model, q), fk.fk(zero, q)
-        assert all(np.array_equal(F[n], Z[n]) for n in fk.OUT), i
+        F = fk.fk(model, q)
         th, al = q['knee'], q['ankle']
         tib = F['femur_r'] @ fk._rt(fk.rm(model.knee_r(th)) @ model.knee_R0, model.knee_t(th))
+        pat = F['femur_r'] @ fk._rt(fk.rm(model.pat_r(th)) @ model.pat_R0, model.pat_t(th))
         tal = tib @ fk._rt(model.ank_R0 @ fk.rm(model.ank_axis * np.radians(al)),
                            model.talus_t(al if model.talus_by == 'ankle' else th))
-        assert np.array_equal(F['tibia_r'], tib) and np.array_equal(F['talus_r'], tal), i
+        cal = tal @ fk._rt(fk.rm(model.sub_r(al)) @ model.sub_R0, model.sub_t(al))
+        hand = dict(tibia_r=tib, patella_r=pat, talus_r=tal, calcn_r=cal,
+                    toes_r=cal @ fk.hinge(model, q.get('heel_lift', 0.0)) @ model.M0)
+        assert set(fk.OUT) - set(hand) == {'femur_r', 'pelvis_rest', 'thorax', *fk.LUMBAR}
+        assert [n for n in hand if not np.array_equal(F[n], hand[n])] == [], i
 
 
 def _hinge_axis(model, q, alpha):

@@ -1,0 +1,189 @@
+"""python -m row evidence and docs/row/REFERENCES.md (#759 AC1; spec-759 §7 V1; errata rows 38 and 39): the evidence
+has one row per Gate 1 target with its source and type, its observed figures are the tables stage's own definitions
+on the built manifest, only errata row 39's three rows miss, and stroke v2's own targets are reported with their
+sources, read from the caches. The committed REFERENCES.md is the generator's output, and every number it cites for
+stroke v2's targets is printed by the source it names."""
+import json
+import re
+
+import pytest
+
+from row import build, evidence, references, targets
+from row import paths as rowpaths
+from row.cli import main
+from row.model import stroke
+from row.stages import tables
+
+NUMBER = r'\d+(?:\.\d+)?'
+
+
+@pytest.fixture(scope='module')
+def text(paths, row_build):
+    return evidence.table(paths, row_build[0])
+
+
+def _table(text, heading):
+    """The body rows of the first Markdown table under ``heading``, each as its cells."""
+    lines = text.split(f'\n{heading}', 1)[1].split('\n\n', 2)[1].splitlines()
+    return [[c.strip() for c in re.split(r'(?<!\\)\|', ln)[1:-1]] for ln in lines[2:]]
+
+
+def test_one_row_per_gate1_target_each_with_its_source_and_type(text):
+    rows = _table(text, '## Gate 1')
+    assert [r[0] for r in rows] == [t['id'] for t in targets.TARGETS]
+    for r, t in zip(rows, targets.TARGETS):
+        assert r[1] == targets.GATE1[t['row']][0]
+        assert r[3] == ', '.join(t['refs']) and all(k in references.REFS for k in r[3].split(', '))
+        assert r[4] == t['type'] and r[4] in targets.TYPES
+        assert r[5] == evidence.PREDICTED[t['id']] and r[6] and r[7]
+
+
+def test_the_observed_figures_are_the_tables_stages_on_the_built_manifest(paths, row_build, stroke_setup):
+    """The built manifest's readout, timing and events are tables.json's, so the evidence's figures are the ones
+    the stage recorded."""
+    zs = tables.load(paths, rowpaths.caches(paths), 'stroke.npz')
+    stage = json.loads((rowpaths.caches(paths) / 'tables.json').read_text(encoding='utf-8'))
+    rows, figs, reported = evidence.gate1(row_build[1], zs, stroke_setup.epi)
+    assert figs == stage['figures'] and reported == stage['reported']
+    assert [(t['id'], x) for t, x, _ in rows] == [(t['id'], figs[t['id']]) for t in targets.TARGETS]
+
+
+def test_only_errata_row_39s_three_rows_miss(text):
+    """Stop rule 11 (errata row 39): the drive at 32 spm, the hip range and the layback against Concept2's 5–10°."""
+    rows = _table(text, '## Gate 1')
+    assert [r[0] for r in rows if r[7] != 'inside' and r[7] != 'reported, not graded'] == list(evidence.ALLOWED_MISSES)
+    assert all(r[7] == 'outside: an allowed miss (errata row 39)' for r in rows if r[0] in evidence.ALLOWED_MISSES)
+    assert [r[0] for r in rows if r[7] == 'reported, not graded'] == ['elbowRange', 'catchPosition26',
+                                                                       'catchPosition32', 'sequence']
+
+
+def test_the_bands_are_written_as_the_manifest_and_targets_state_them():
+    t = {x['id']: x for x in targets.TARGETS}
+    assert [evidence.band_text(t[k]) for k in ('trunkCatch', 'trunkCatchFit', 'elbowFinish', 'kneeClearance',
+                                               'trunkFinishCeiling', 'catchPosition26', 'ratio20', 'sequence')] == [
+        '−36 to −25°', '0 ± 3°', '124.7 ± 24.1°', '≥ 0 mm', '≤ 30°', '≈ 57 %, reported', '1.6 to 1.9', 'described']
+    shipped = build._target(t['handleHeight'])
+    assert 'tol' not in shipped and evidence.band_text(shipped) == evidence.band_text(t['handleHeight']) == '0 ± 8 cm'
+
+
+def test_the_rows_reported_beside_gate1_name_their_sources(text):
+    rows = {r[0]: r for r in _table(text, '## Reported beside Gate 1')}
+    drawn = 'not fitted: Gate 1 reads the drawn chain\'s end, 0.7101 m'
+    assert rows['Chain exit at the side cover\'s centre, plus the chain line\'s offset above it (third-party model)'][
+        1:] == ['0.6870 to 0.6949 m: the handle +6.13 to +5.34 cm above it', drawn, 'c2Model3d']
+    assert rows['Chain exit where the resting chain\'s line meets the housing (third-party model)'][1:] == [
+        '0.6545 to 0.6636 m: the handle +9.38 to +8.47 cm above it', drawn, 'c2Model3d']
+    assert rows['Chain exit at the forum\'s axle, set on the model\'s rail top (measured by a third party, Models B '
+                'and C; the rail: third-party model)'][1:] == [
+        '0.5868 m: the handle +16.15 cm above it', drawn, 'c2forum2017, c2Model3d']
+    crossing = 'Knee clearance where the handle passes over the knee, in the '
+    assert rows[crossing + 'drive'][1] == '311.0 mm at sample 13.94'
+    assert rows[crossing + 'recovery'][1] == '307.2 mm at sample 29.12'
+    assert rows['Knee clearance, least over the stroke'][1] == ('259.0 mm at sample 19, the handle 0.3644 m behind '
+                                                                'the knee centre')
+    assert rows['Shin, largest over the stroke'][1:] == ['89.02°', 'never past 90° toward the flywheel',
+                                                         'concept2Technique']
+    assert rows['Iliac-crest travel, fore and aft'][3] == rows['Shoulder range'][3] == 'engstromData'
+    assert '97.2±20.6°' in rows['Shoulder range'][2]
+    assert rows['Handle force, mean over the drive time'][1:] == ['0.4770 of the peak', '0.477, fitted', 'kleshnev2005']
+    assert rows['Handle force, mean over travel'][1].startswith('0.5470') and rows['Handle force, mean over travel'][
+        2].startswith('0.5775')
+
+
+def test_stroke_v2s_own_targets_are_reported_with_their_sources_from_the_caches(text):
+    """Errata row 38: T13 to T19 and T22 to T25, each with its keys (or "no published source"), not graded, the
+    model's figures read from the committed caches."""
+    rows = _table(text, '## Stroke v2')
+    assert [r[0] for r in rows] == [e['id'] for e in evidence.ALSO] == [f'T{i}' for i in (*range(13, 20), *range(22, 26))]
+    for r, e in zip(rows, evidence.ALSO):
+        assert r[1:3] == [e['quantity'], e['read']] and r[4] == e['reference']
+        assert r[5] == (', '.join(e['refs']) or 'no published source')
+        assert all(k in references.REFS for k in e['refs'])
+    model = {r[0]: r[3] for r in rows}
+    assert model['T13'] == '17.88° (sample 5)' and model['T14'] == '9.64 to 10.48°'
+    assert model['T15'] == '−7.8 mm' and model['T16'].startswith('−7.8 to +60.5 mm, the largest at sample 5')
+    assert model['T17'] == '10.6° (the amendment\'s reading at the joint model\'s yaw, 20°)'
+    assert model['T18'] == '3° external'
+    assert model['T19'].startswith('48 of 48 samples past its inner edge, by 0.005 to 0.074 mm; 0 of 48')
+    assert model['T22'] == 'trunkOpen, sample 12.16; the trunk there +8.39°, its line +0.00°'
+    assert model['T24'] == '27.80° between samples 16 and 17: 492°/s at 22 spm'
+    assert 'armsOut 30.40, bodyOver 33.18' in model['T25']
+
+
+def test_t17_sets_the_amendments_reading_at_the_models_yaw_against_sheehans_rotation(stroke_setup):
+    """Errata row 42 (5): like with like. Sheehan's external rotation is set against the hinge read on the tibia-only
+    distal line, the stroke v2 amendment's stand-in for Sheehan's tibial z axis, at the joint model's yaw: the
+    amendment's own reading, from its quote, as the caches do not hold that line. A yaw the amendment did not read is
+    an error, not a figure."""
+    assert stroke.ANKLE_YAW_DEG == stroke_setup.model.ank_yaw == 20.0
+    quote = dict(references.REFS['strokeV2']['quotes'])['V5, the yaw']
+    assert 'measured against the tibia-only distal line, our stand-in for Sheehan\'s tibial z axis' in quote
+    assert evidence.hinge_reading(20.0) == 10.6 and evidence.hinge_reading(0.0) == 30.7
+    with pytest.raises(ValueError, match='^the stroke v2 amendment records no hinge reading at yaw 15°$'):
+        evidence.hinge_reading(15.0)
+    t17 = next(e for e in evidence.ALSO if e['id'] == 'T17')
+    assert 'strokeV2' in t17['read'] and t17['refs'] == ('sheehan2010', 'fassbind2011')
+
+
+def test_every_number_in_a_reference_is_printed_by_its_sources():
+    """No number from memory: a stroke v2 reference cites only what its sources print (their citation, locator and
+    quotes); a row with no source says so."""
+    for e in evidence.ALSO:
+        if not e['refs']:
+            assert e['reference'].endswith('no published source'), e['id']
+            continue
+        printed = set()
+        for key in e['refs']:
+            r = references.REFS[key]
+            for s in (r['citation'], r['locator'], *(x for q in r['quotes'] for x in q)):
+                printed |= set(re.findall(NUMBER, s))
+        assert set(re.findall(NUMBER, e['reference'])) <= printed, e['id']
+
+
+def test_the_predicted_column_has_a_cell_for_every_target():
+    assert list(evidence.PREDICTED) == [t['id'] for t in targets.TARGETS]
+
+
+def test_the_committed_references_file_is_the_generators_output(paths):
+    assert (paths.repo / evidence.DOC).read_text(encoding='utf-8') == evidence.references_md()
+
+
+def test_references_names_every_source_target_and_stroke_v2_row_and_the_force_reading():
+    doc = evidence.references_md()
+    assert doc.startswith(evidence.GENERATED) and build.LABEL in doc and 'never EMG' in doc
+    assert all(f'\n### `{k}`\n' in doc for k in references.REFS)
+    assert all(f'\n| {t["id"]} | {targets.GATE1[t["row"]][0]} |' in doc for t in targets.TARGETS)
+    assert all(f'\n| {e["id"]} | {e["quantity"]} |' in doc for e in evidence.ALSO)
+    assert 'The paper does not say what this average is taken over.' in doc and 'The model takes it as a mean over ' \
+                                                                                 'the drive time' in doc
+    assert '- **Why over time:** ' in doc and 'which the paper does not define' in doc
+
+
+def test_the_printed_average_sits_under_the_work_equivalent_mean_in_every_column():
+    """REFERENCES.md's reason for the time-mean reading, checked on Kleshnev 2005's Table 1 as it is quoted: in all
+    six columns the average force is under power × 60 / rate / drive length."""
+    quotes = dict(references.REFS['kleshnev2005']['quotes'])
+    row = lambda n: [float(x) for x in re.findall(NUMBER, quotes[f'Table 1 row {n}'].split(')', 1)[1])]
+    rate, power, length, average = row(1), row(2), row(5), row(7)
+    assert len(rate) == len(power) == len(length) == len(average) == 6
+    assert all(a < p * 60 / r / d for r, p, d, a in zip(rate, power, length, average))
+
+
+def test_cli_evidence_prints_the_table(paths, row_build, text, capsys):
+    assert main(['evidence', '--data', str(row_build[0])]) == 0
+    assert capsys.readouterr().out == text
+
+
+def test_cli_evidence_without_a_built_folder_exits_3_and_writes_nothing(tmp_path, capsys):
+    assert main(['evidence', '--data', str(tmp_path / 'none')]) == 3
+    r = capsys.readouterr()
+    assert r.out == '' and len(r.err.splitlines()) == 1
+    assert r.err.startswith('row: missing file ') and r.err.endswith(' — check the path\n')
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_cli_references_writes_the_committed_file(paths, tmp_path, capsys):
+    out = tmp_path / 'docs' / 'REFERENCES.md'
+    assert main(['references', '--out', str(out)]) == 0
+    assert out.read_bytes() == (paths.repo / evidence.DOC).read_bytes()
+    assert len(capsys.readouterr().out.splitlines()) == 1

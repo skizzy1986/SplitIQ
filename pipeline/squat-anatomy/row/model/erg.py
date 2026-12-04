@@ -5,9 +5,12 @@ Every entry says how its value was reached and names its source by a key of row/
 the dimension is. The labels: published (Concept2's own figure); third-party model (read from a third-party 3D model
 of the RowErg whose overall length is within 2 % of Concept2's published length); modelled (this project's choice
 where neither gives a figure; the note says what it stands for); inferred (from the rowing data). check() refuses
-an entry without one of these or with a key the registry does not hold. The chain exit has no entry: its height
-is not published (Gate 1 research on #753), and whether it is measured or dropped is decided with the dataset's
-readouts. Minor differences from a real Concept2 are accepted (errata row 23).
+an entry without one of these or with a key the registry does not hold. The chain's exit is not published (Gate 1
+research on #753); it is read from the third-party model (errata row 40) and kept in CHAIN, beside ERG and not in it:
+stroke.npz stores ERG's values in ERG's key order and the arm and motion stages read them back by position, so a new
+key there would move the stroke's pin. The build merges both into the manifest's erg table. The exit's other readings,
+in CHAIN_BESIDE, are reported beside Gate 1 and never fitted or shipped. Minor differences from a real Concept2 are
+accepted (errata row 23).
 """
 from row import references
 
@@ -48,6 +51,38 @@ ERG = {
     'rail_len': dict(value=1.37, unit='m', status='published', ref='concept2Specs', note='monorail (137 cm)'),
     'flywheel_dx': dict(value=0.55, unit='m', status='modelled', ref='spike754',
                         note='where renders end the chain, ahead of the ankle (render only)'),
+}
+
+# The chain's exit (errata row 40): the model draws its chain at rest, handle on its holder, but no exit, sprocket or
+# flywheel; its frontmost link stands in for the exit. Fore and aft, the model's footrest boards' box centre is put on
+# the stroke's footplate centre, the boards' mid-length about the foot on the sole's plane as row/model/renders.py
+# places them (0.100224 m ahead of the heel-down ankle centre; tests/row/test_row_erg.py recomputes it).
+CHAIN = {
+    'chain_exit_x': dict(value=0.8958, unit='m', status='third-party model', ref='c2Model3d',
+                         note='where the chain leaves toward the flywheel, from the heel-down ankle centre along the '
+                              'rail: the model\'s drawn chain end, its frontmost link, 0.7956 m ahead of the model\'s '
+                              'footrest boards, whose centre is put on the stroke\'s footplate centre; the model draws '
+                              'no exit or sprocket'),
+    'chain_exit_y': dict(value=0.7101, unit='m', status='third-party model', ref='c2Model3d',
+                         note='height of the chain\'s exit above the floor: the model\'s drawn chain end, its '
+                              'frontmost link\'s centre; the model draws no exit or sprocket, and this is taken as the '
+                              'top of the sprocket the loaded chain runs level from'),
+}
+
+# The chain exit's other readings (errata rows 40 and 42), reported beside Gate 1's handle row against the handle's
+# height and never fitted: Gate 1 reads CHAIN's. Heights above the floor in CHAIN's axes and scale, as part C's
+# scripts read them from the model (dae_chain.py, dae_section.py; build-report-6c.md); a pair is a range. The forum's
+# axle (c2forum2017: 29.2 cm above the monorail's top, Models B and C) is set on rail_top_y.
+CHAIN_BESIDE = {
+    'cover_centre_y': dict(value=(0.6870, 0.6949), unit='m', status='third-party model', ref='c2Model3d',
+                           note='the side cover\'s centre taken as the axle (its box centre, then a circle fitted to '
+                                'its rim), plus the chain line\'s distance above it: the top of a sprocket that size, '
+                                'where a level chain leaves'),
+    'housing_entry_y': dict(value=(0.6545, 0.6636), unit='m', status='third-party model', ref='c2Model3d',
+                            note='where the resting chain\'s line crosses the housing\'s faces in the chain\'s plane; '
+                                 'the model draws no opening there'),
+    'rail_top_y': dict(value=0.2948, unit='m', status='third-party model', ref='c2Model3d',
+                       note='the monorail\'s top face, cut by its middle plane'),
 }
 
 

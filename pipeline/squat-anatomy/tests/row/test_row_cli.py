@@ -17,7 +17,9 @@ def _row(paths, *args, cwd=None, env=None):
 
 
 @pytest.mark.parametrize('args', [['--help'], ['spike', '--help'], ['fetch', '--help'], ['fixture', '--help'],
-                                  ['stage', '--help'], ['gate', '--help'], ['list', '--help'], ['renders', '--help']])
+                                  ['stage', '--help'], ['gate', '--help'], ['list', '--help'], ['renders', '--help'],
+                                  ['build', '--help'], ['verify', '--help'], ['rowfixture', '--help'],
+                                  ['evidence', '--help'], ['references', '--help']])
 def test_help(paths, args):
     r = _row(paths, *args)
     assert r.returncode == 0 and 'usage' in r.stdout
@@ -100,7 +102,7 @@ def test_a_missing_cache_names_the_stage_that_writes_it(paths, tmp_path):
     from row.stages._io import PRODUCER, cache
     from core.paths import MissingInputError
     assert PRODUCER == {'pathmodel.json': 'paths', 'stroke.npz': 'stroke', 'armik.npz': 'armik',
-                        'upper.npz': 'upper', 'motion.npz': 'motion'}
+                        'upper.npz': 'upper', 'motion.npz': 'motion', 'tables.json': 'tables'}
     with pytest.raises(MissingInputError) as e:
         cache(paths, tmp_path, 'stroke.npz')
     assert e.value.kind == 'cache' and str(e.value).endswith('stroke.npz — regenerate it with python -m row stage stroke')

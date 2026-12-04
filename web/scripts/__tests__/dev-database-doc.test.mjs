@@ -117,10 +117,11 @@ describe('DEV_DATABASE.md', () => {
     expect(runbook).toMatch(/agents never\s+run it or read/);
     expect(runbook).toMatch(/invite code stays spent/i);
     expect(runbook).toMatch(/nothing here is\s+ever run against production/);
-    // 033 is not applied yet, so it is not in the apply log.
-    expect(runbook).toMatch(/It is not applied yet/);
-    expect(section('Changes since the build')).not.toContain(
-      '033_purge_account'
-    );
+    // 033 was applied to dev on 4 Dec 2026: the runbook says so and the
+    // apply log has its row and record.
+    expect(runbook).toMatch(/`033_purge_account` is applied to dev/);
+    const changes = section('Changes since the build');
+    expect(changes).toContain('Migration `033_purge_account`');
+    expect(changes).toMatch(/### Apply record: 033/);
   });
 });

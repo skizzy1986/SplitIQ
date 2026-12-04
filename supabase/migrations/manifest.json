@@ -329,7 +329,7 @@
     {
       "file": "033_purge_account.sql",
       "status": "unapplied",
-      "reason": "SplitIQ dev only, never production (D32): testers never get a production account, so production has no tester to remove, and production stays unapplied by design (#795). This manifest tracks production. Refuses to apply unless 023's invite_codes and 024's sample_data_clear are present. Not applied to dev yet: the dev apply needs Scott's own yes (Gate 2, decision 14).",
+      "reason": "SplitIQ dev only, never production (D32): testers never get a production account, so production has no tester to remove, and production stays unapplied by design (#795). This manifest tracks production. Refuses to apply unless 023's invite_codes and 024's sample_data_clear are present. Applied to SplitIQ dev only (niytwgtsclzuhyggvbhd), version 20261204013209, 4 Dec 2026 9:32 AM Perth (AWST), on Scott's yes. Not applied to production.",
       "note": "purge_account(p_user_id, p_confirm_email, p_dry_run default true, p_allow_orphan default false): service_role only, SECURITY DEFINER, empty search_path. Deletes every row one account owns in the 20 per-user public tables, after an email confirmation, a ban check, a coverage guard and a cross-owner guard. Dry run by default; counts from GET DIAGNOSTICS; never reads sessions or strava_*. Writes no rows on apply (the self-test rolls back).",
       "issue": 795
     }

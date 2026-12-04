@@ -96,6 +96,7 @@ line for each new one: what, when (Perth time), who approved it, and the PR.
 | Migration `031_drop_set_my_rowing_cp` (drops leftover `set_my_rowing_cp`; 028's writers stay) | 29 Nov 2026, 2:41 AM | Scott, 2:38 AM | #849 |
 | Auth setting: minimum password length 8 (dashboard, Email provider; required characters unchanged), matching `invite-signup` and the app (#925, D6 as changed by Scott) | 4 Dec 2026, by 7:14 AM (set by Scott) | Scott, 4 Dec 2026 | #938 |
 | Edge function `invite-signup` v2 (leaked-password check, 8-character minimum; platform version 5), `verify_jwt` off, from `main` at `d45ccd8` | 4 Dec 2026, 8:54 AM | Scott, 4 Dec 2026 | #938 |
+| Migration `033_purge_account` (`purge_account`, service_role only, for removing a tester) | 4 Dec 2026, 9:32 AM | Scott, 4 Dec 2026 | #937 |
 
 Each migration ran its own self-test on apply. `INVITE_SIGNUP_ENABLED` is set
 to `true` on dev, so `invite-signup` takes sign-ups. Before it was set, the
@@ -230,6 +231,30 @@ Counts now (catalogue only, 29 Nov 2026): 25 public tables, all with row-level
 security on; 24 policies; 29 public functions. Tables and policies are
 unchanged from 028; 031 drops `set_my_rowing_cp` only.
 
+### Apply record: 033 (4 Dec 2026, 9:32 AM AWST)
+
+Applied to SplitIQ dev only (`niytwgtsclzuhyggvbhd`), never production. The
+Supabase connector's `apply_migration` did it (name `033_purge_account`,
+version `20261204013209`). It sent `033_purge_account.sql` byte for byte from
+`main` at `1d960c7` (#937): 37,834 bytes, md5 `3ce64138219b2acb49e78f1b873321a2`.
+Scott's yes came on 4 Dec 2026. No rows were read from `sessions`, `strava_*` or
+`backup_snapshots`, and no real rows were deleted. The SF033 self-test writes
+synthetic rows and rolls them back.
+
+Read-back, catalogue and counts only (row contents were not read):
+
+| Check | Before | After |
+|---|---|---|
+| `public.purge_account(uuid, text, boolean, boolean)` | absent | present: `prosecdef = true`, `search_path=""`, owner `postgres`; execute: `service_role` yes, `authenticated` no, `anon` no, `PUBLIC` no; definition md5 `e73dc5ee…` |
+| Migration listed | no | `033_purge_account`, `20261204013209` |
+| SF033 self-test | not run | ran inside the migration transaction and passed (the apply would have failed otherwise). A count-only check afterwards found 0 `sf033` users, 0 `sf033` invite rows, 0 `SF033` sessions and no `sf033_probe` table or `sf033_boom` function |
+| Security advisors | | nothing new; the findings listed are the ones already known |
+| Public tables, policies, functions | 25, 24, 29 | 25, 24, 30 (+1); row-level security off on 0 tables |
+
+Counts now (catalogue only, 4 Dec 2026): 25 public tables, all with row-level
+security on; 24 policies; 30 public functions.
+
+
 ## Vercel
 
 On the `splitiq` project, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are
@@ -273,9 +298,9 @@ How to remove one tester and everything they hold from dev
 purge its rows, then delete the user in the dashboard. Dev only: nothing here is
 ever run against production.
 
-**Before the first removal.** Migration `033_purge_account` must be applied to
-dev. It is not applied yet, and the apply needs Scott's own yes. Its first use, a
-two-account rehearsal, needs a separate yes. The JWT window on dev is not
+**Before the first removal.** Migration `033_purge_account` is applied to dev
+(4 Dec 2026, see "Apply record: 033"). Its first use, a two-account rehearsal,
+needs a separate yes. The JWT window on dev is not
 measured yet: `rehearse` measures it, and the figure goes here after the
 rehearsal.
 

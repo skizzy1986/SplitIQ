@@ -20,7 +20,8 @@ ninguna app de SplitIQ desde GitHub.
   **Añadir a la pantalla de inicio** o **Instalar aplicación**. El nombre
   instalado es SplitIQ Beta.
 - **iPhone (Safari):** abre el sitio, pulsa el botón Compartir y luego
-  **Añadir a pantalla de inicio**. El nombre instalado es SplitIQ Beta.
+  **Añadir a pantalla de inicio**. Puede que el iPhone sugiera el nombre
+  SplitIQ; puedes cambiarlo a SplitIQ Beta antes de pulsar **Añadir**.
 
 También puedes seguir usándolo en el navegador.
 

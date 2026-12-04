@@ -19,7 +19,8 @@ any SplitIQ app from GitHub.
 - **Android (Chrome):** open the site, then the Chrome menu, then **Add to
   Home screen** or **Install app**. The installed name is SplitIQ Beta.
 - **iPhone (Safari):** open the site, tap the Share button, then **Add to
-  Home Screen**. The installed name is SplitIQ Beta.
+  Home Screen**. iPhone may suggest the name SplitIQ; you can change it to
+  SplitIQ Beta before you tap **Add**.
 
 You can also just keep using it in the browser.
 

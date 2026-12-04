@@ -20,6 +20,12 @@ const CAUSE_TEXT = {
     message: 'Choose a longer password: at least {min} characters.',
     comment: 'Invite sign-up error. {min} is the minimum length.',
   }),
+  leaked_password: msg({
+    message:
+      "That password has appeared in a known data breach, so it isn't safe to use. Choose a different one.",
+    comment:
+      'Invite sign-up error, when the password is in a known data breach.',
+  }),
   consent_required: msg({
     message: 'Tick the box to carry on.',
     comment: 'Invite sign-up error, when the consent tick is empty.',

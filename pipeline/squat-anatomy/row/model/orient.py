@@ -152,14 +152,22 @@ def _rotation_at(T, x, samples):
     return T[a, :3, :3] @ Rot.from_rotvec(step.as_rotvec() * t).as_matrix()
 
 
-def orient(model, refs, ci, P, G, shape, samples=None):
-    """Quaternions (n, 4), xyzw, for curve ci's points P (n, 3) at the frames G, its path having ``shape``.
+def distance(refs, A, B, G, x, samples=None):
+    """How far (deg) the pose's rotation of bone B against bone A is from the squat's at fractional sample x."""
+    samples = _all(refs) if samples is None else samples
+    squat = _rotation_at(refs.T[A], x, samples).T @ _rotation_at(refs.T[B], x, samples)
+    return float(np.degrees(Rot.from_matrix(squat.T @ G[A][:3, :3].T @ G[B][:3, :3]).magnitude()))
+
+
+def carried(model, refs, ci, P, G, shape, samples=None, read=None):
+    """The squat's frames (n, 3, 3) carried to the pose for curve ci's points P (n, 3) at the frames G, its path
+    having ``shape``, before any is turned onto its tangent.
 
     Per span between knot bones A and B: the reference frames are the squat's at sample x = reference(...) (any
     sample when A is B: the span is rigid in its bone). D_A = R_A(pose) R_A(x)^T carries them by bone A, D_B by
     bone B, and point j takes slerp(D_A, D_B, f) at its fraction f along the span. A knot shared by two spans
-    takes the joint-crossing span's frame; if both cross, the earlier span's. Each frame is then turned the least
-    way onto the point's tangent."""
+    takes the joint-crossing span's frame; if both cross, the earlier span's. ``read``, a list, collects
+    (span, A, B, x) for each span that crosses a joint."""
     samples = _all(refs) if samples is None else samples
     c = model.curves[ci]
     bones = [b for b, _ in c.knots]
@@ -169,6 +177,8 @@ def orient(model, refs, ci, P, G, shape, samples=None):
     for k in sorted(range(spans), key=lambda k: bones[k] == bones[k + 1]):
         A, B = bones[k], bones[k + 1]
         x = 0.0 if A == B else reference(refs, ci, A, B, G, shape, samples)
+        if read is not None and A != B:
+            read.append((k, A, B, x))
         ref = Rot.from_quat(_frames_at(refs.Q[ci], x, samples)).as_matrix()
         DA = G[A][:3, :3] @ _rotation_at(refs.T[A], x, samples).T
         js = np.array([j for j in range(k * c.nseg, (k + 1) * c.nseg + 1) if not done[j]])
@@ -180,4 +190,17 @@ def orient(model, refs, ci, P, G, shape, samples=None):
             f = (js - k * c.nseg) / c.nseg
             M[js] = DA @ Rot.from_rotvec(turn[None] * f[:, None]).as_matrix() @ ref[js]
         done[js] = True
+    return M
+
+
+def turn(M, P):
+    """How far (deg) each carried frame's x axis is from its point's tangent: the least turn orient() makes.
+    least_turn() has nothing to turn about at 180, so a caller checks that no point comes near it."""
+    return np.degrees(np.arccos(np.clip(np.einsum('ij,ij->i', M[:, :, 0], tangent(P)), -1.0, 1.0)))
+
+
+def orient(model, refs, ci, P, G, shape, samples=None):
+    """Quaternions (n, 4), xyzw, for curve ci's points P (n, 3) at the frames G, its path having ``shape``: the
+    squat's frames carried to the pose (carried), each then turned the least way onto its point's tangent."""
+    M = carried(model, refs, ci, P, G, shape, samples)
     return Rot.from_matrix(np.einsum('jab,jbc->jac', least_turn(M[:, :, 0], tangent(P)), M)).as_quat()

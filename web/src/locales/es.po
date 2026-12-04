@@ -184,6 +184,11 @@ msgstr "SINCRONIZANDO REGISTRO DE ENTRENAMIENTO"
 msgid "That code and email did not work. Check them, or ask whoever invited you for a new code."
 msgstr "Ese código y ese correo no funcionaron. Revísalos, o pídele un código nuevo a quien te invitó."
 
+#. Invite sign-up error, when the password is in a known data breach.
+#: src/components/InviteSignupForm.jsx
+msgid "That password has appeared in a known data breach, so it isn't safe to use. Choose a different one."
+msgstr "Esa contraseña apareció en una filtración de datos conocida, así que no es segura. Elige otra."
+
 #. Login error. Only shown in Spanish; English shows the server message.
 #: src/utils/authError.js
 msgid "The server took too long to answer. Try again."
@@ -194,7 +199,7 @@ msgstr "El servidor tardó demasiado en responder. Inténtalo de nuevo."
 msgid "The two passwords don't match."
 msgstr "Las dos contraseñas no coinciden."
 
-#. Login error. Only shown in Spanish; English shows the server message.
+#. Login error when the account is banned. Shown in every language.
 #: src/utils/authError.js
 msgid "This account cannot sign in."
 msgstr "Esta cuenta no puede iniciar sesión."

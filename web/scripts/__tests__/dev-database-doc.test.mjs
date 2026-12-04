@@ -93,4 +93,34 @@ describe('DEV_DATABASE.md', () => {
     expect(log).toMatch(/29 public functions/);
     expect(log).toMatch(/applied to SplitIQ dev only/i);
   });
+
+  it('has the #795 "Removing a tester" runbook, in the spec order, record kept private', () => {
+    const runbook = section('Removing a tester');
+    expect(runbook).toContain('#795');
+    const steps = [
+      /1\. \*\*Storage and snapshot checks\.\*\*/,
+      /2\. \*\*Inspect\.\*\*/,
+      /3\. \*\*Ban\.\*\*/,
+      /4\. \*\*Wait out the JWT window\.\*\*/,
+      /5\. \*\*Purge\.\*\*/,
+      /6\. \*\*Delete the user\.\*\*/,
+      /7\. \*\*Verify\.\*\*/,
+    ].map((re) => runbook.search(re));
+    expect(steps.every((i) => i > -1)).toBe(true);
+    expect([...steps].sort((a, b) => a - b)).toEqual(steps);
+    expect(runbook).toContain('remove-tester.mjs');
+    expect(runbook).toContain('"876000h"');
+    expect(runbook).toContain('user_banned');
+    expect(runbook).toMatch(/--commit/);
+    expect(runbook).toMatch(/--orphan/);
+    expect(runbook).toMatch(/Never commit it to\s+this repo/);
+    expect(runbook).toMatch(/agents never\s+run it or read/);
+    expect(runbook).toMatch(/invite code stays spent/i);
+    expect(runbook).toMatch(/nothing here is\s+ever run against production/);
+    // 033 is not applied yet, so it is not in the apply log.
+    expect(runbook).toMatch(/It is not applied yet/);
+    expect(section('Changes since the build')).not.toContain(
+      '033_purge_account'
+    );
+  });
 });

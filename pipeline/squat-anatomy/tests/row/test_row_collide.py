@@ -59,6 +59,71 @@ def test_kill_fraction_with_and_without_exclusions():
     assert r['max_depth'] == pytest.approx(6, abs=0.3)
 
 
+class _Recording:
+    """A stand-in mesh that records how many points each contains() call is handed."""
+
+    def __init__(self, faces):
+        self.faces = np.zeros((faces, 3), int)
+        self.calls = []
+
+    def contains(self, P):
+        self.calls.append(len(P))
+        return P[:, 0] > 0
+
+
+def test_contains_hands_over_slices_that_fit_the_budget():
+    P = np.random.default_rng(3).normal(size=(1000, 3))
+    m = _Recording(faces=120)
+    got = collide.contains(m, P, pairs=12_000)                  # 12,000 pairs / (2 rays x 120 faces) = 50 points
+    assert m.calls == [50] * 20 and np.array_equal(got, P[:, 0] > 0)
+    m = _Recording(faces=120)
+    assert np.array_equal(collide.contains(m, P, pairs=None), P[:, 0] > 0) and m.calls == [1000]
+    m = _Recording(faces=120)
+    collide.contains(m, P[:7], pairs=10)                        # a budget under one point's share: one at a time
+    assert m.calls == [1] * 7
+    m = _Recording(faces=7128)                                  # the squat's femur: the default budget
+    collide.contains(m, P)
+    assert max(m.calls) * 2 * 7128 <= collide.CONTAINS_PAIRS and sum(m.calls) == 1000
+
+
+def test_contains_in_slices_is_contains_at_once():
+    (name, m, wt), = _sphere_parts()
+    P = np.random.default_rng(4).uniform(-0.06, 0.06, size=(800, 3))
+    whole = m.contains(P)
+    assert 0.2 < whole.mean() < 0.4                             # the sphere fills 0.30 of the box the points are drawn in
+    for pairs in (collide.CONTAINS_PAIRS, 2 * len(m.faces) * 37, 1):
+        assert np.array_equal(collide.contains(m, P, pairs), whole), pairs
+
+
+def _deepest_squat_sample(sh):
+    """The shipped squat at sample 40 as the leg judgement sees it: the curve-skinned vertices and the bone parts."""
+    from row.model import curveskin as cs
+    from row.spike import posing
+    F = {n: sh.T[n][40] for n in sh.fn}
+    F.update({k: sh.static[k] for k in ('calcn_r', 'toes_r')})
+    V = cs.skin_curve_set(cs.curves_at(sh, 40, 40, 0.0), sh.cv, cs.cm_arrays(sh), sh.meta['LQ'])
+    return V, collide.bone_parts(posing.pose_bones(sh, None, F))
+
+
+def test_sliced_and_unsliced_depths_are_the_same_on_real_bones(shipped):
+    """Every eighth vertex of the squat's deepest sample against every bone part: the depths and the parts they
+    are in, with contains() fed in slices and in one call. (All the vertices in one call is the slow test.)"""
+    V, parts = _deepest_squat_sample(shipped)
+    d, who = collide.depth(V[::8], parts)
+    d1, who1 = collide.depth(V[::8], parts, pairs=None)
+    assert np.array_equal(d, d1) and np.array_equal(who, who1)
+    assert (d > 0).sum() > 200 and d.max() > 0.015
+
+
+@pytest.mark.slow
+def test_sliced_and_unsliced_depths_are_the_same_array_on_the_squats_deepest_sample(shipped):
+    """All 21,394 vertices. The unsliced call is the one that peaks at 3.3 GB, which is why this is slow."""
+    V, parts = _deepest_squat_sample(shipped)
+    d, who = collide.depth(V, parts)
+    d1, who1 = collide.depth(V, parts, pairs=None)
+    assert np.array_equal(d, d1) and np.array_equal(who, who1)
+
+
 @pytest.mark.stl
 def test_sign_method_matches_contains_on_real_bones(paths):
     """Cross-check on the squat's own watertight bone parts: the open-part method against contains()."""

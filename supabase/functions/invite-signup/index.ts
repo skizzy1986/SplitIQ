@@ -16,9 +16,13 @@
 //
 // No email is sent: the account is created confirmed, so the tester signs in
 // straight away with the password they chose.
+//
+// Before the code is claimed, the password is checked against Have I Been
+// Pwned's range API (#925). Only the first 5 characters of its SHA-1 are sent;
+// an outage refuses the sign-up (fails closed) and costs no use of the code.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { captureFunctionError } from "../_shared/sentry.ts";
-import { type Claim, handleSignup, isProductionUrl } from "./logic.ts";
+import { type Claim, handleSignup, isProductionUrl, PWNED_TIMEOUT_MS, pwnedFetchError } from "./logic.ts";
 
 const FN = "invite-signup";
 
@@ -52,6 +56,35 @@ async function hmacHex(key: string, data: string): Promise<string> {
   );
   const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(data));
   return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// One try with a 3 s budget, no retry (#925, D3). Add-Padding pads the body with
+// made-up suffixes counted 0, so its size does not hint at the prefix. No custom
+// User-Agent, so the third party is not told which app is asking (D9). Every
+// error thrown here is cleaned: the fetch's own error names the URL.
+async function pwnedRange(prefix: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, {
+      headers: { "Add-Padding": "true" },
+      signal: AbortSignal.timeout(PWNED_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw pwnedFetchError(error);
+  }
+  if (res.status !== 200) {
+    try {
+      await res.body?.cancel();
+    } catch {
+      // Discarding a body we will not read; only the status is news.
+    }
+    throw new Error(`status ${res.status}`);
+  }
+  try {
+    return await res.text();
+  } catch (error) {
+    throw pwnedFetchError(error);
+  }
 }
 
 function callerAddress(req: Request): string {
@@ -89,6 +122,7 @@ Deno.serve(async (req: Request) => {
     const reply = await handleSignup(body, callerAddress(req), {
       enabled,
       ipHash: (ip) => hmacHex(serviceKey, ip),
+      pwnedRange,
       now: () => new Date(),
       claim: async (codeHash, email, ipHash): Promise<Claim> => {
         const { data, error } = await admin.rpc("invite_signup_claim", {

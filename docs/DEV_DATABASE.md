@@ -97,6 +97,7 @@ line for each new one: what, when (Perth time), who approved it, and the PR.
 | Auth setting: minimum password length 8 (dashboard, Email provider; required characters unchanged), matching `invite-signup` and the app (#925, D6 as changed by Scott) | 4 Dec 2026, by 7:14 AM (set by Scott) | Scott, 4 Dec 2026 | #938 |
 | Edge function `invite-signup` v2 (leaked-password check, 8-character minimum; platform version 5), `verify_jwt` off, from `main` at `d45ccd8` | 4 Dec 2026, 8:54 AM | Scott, 4 Dec 2026 | #938 |
 | Migration `033_purge_account` (`purge_account`, service_role only, for removing a tester) | 4 Dec 2026, 9:32 AM | Scott, 4 Dec 2026 | #937 |
+| Migration `034_strength_sync_owner_scope` (owner check in the strength session sync; same-owner workout → session and set → workout keys) | 4 Dec 2026, 10:24 AM | Scott, 4 Dec 2026 | #943 |
 
 Each migration ran its own self-test on apply. `INVITE_SIGNUP_ENABLED` is set
 to `true` on dev, so `invite-signup` takes sign-ups. Before it was set, the
@@ -254,6 +255,44 @@ Read-back, catalogue and counts only (row contents were not read):
 Counts now (catalogue only, 4 Dec 2026): 25 public tables, all with row-level
 security on; 24 policies; 30 public functions.
 
+### Apply record: 034 (4 Dec 2026, 10:24 AM AWST)
+
+Applied to SplitIQ dev only (`niytwgtsclzuhyggvbhd`), never production. The
+Supabase connector's `apply_migration` did it (name
+`034_strength_sync_owner_scope`, version `20261204022437`). It sent
+`034_strength_sync_owner_scope.sql` byte for byte from `main` at `0d39f81`
+(#943): 29,004 bytes, md5 `9df4d4a8993f948746a644c67c36b685`; the statement
+stored in `supabase_migrations.schema_migrations` has the same md5. Scott's yes
+came on 4 Dec 2026. No real rows were read or changed: the pre-check reads
+booleans only, and the SF034A and SF034B self-tests write synthetic rows and
+roll them back.
+
+Pre-flight, catalogue and booleans only: PostgreSQL 17 (`170012`); both function
+bodies were the ones 034 was written against (md5 `610f36f6…`, `5052f336…`);
+022's `sessions_user_date_label_key` and `sessions_no_strava` present; neither
+pre-check case existed; no other active connections.
+
+Read-back, catalogue and counts only (row contents were not read):
+
+| Check | Before | After |
+|---|---|---|
+| `fn_sync_strength_session(uuid)` body md5 | `610f36f6…` | `15227232…` (owner check on the session delete and the set aggregate) |
+| `trg_strength_workout_sync()` body md5 | `5052f336…` | `71f4531a…` (owner check on the session delete) |
+| Both functions: definer, search path, owner, ACL | true, `search_path=public`, `postgres`, `postgres` and `service_role` execute | unchanged |
+| Unique keys | `sessions_pkey`, `strength_workouts_pkey` | plus `sessions_id_user_id_key` and `strength_workouts_id_user_id_key`, both `UNIQUE (id, user_id)` |
+| Workout → session key | `strength_workouts_session_id_fkey`: `(session_id)` → `sessions(id)` `ON DELETE SET NULL` | `strength_workouts_session_owner_fkey`: `(session_id, user_id)` → `sessions(id, user_id)` `ON DELETE SET NULL (session_id)`; the old key is gone |
+| Set → workout key | `strength_sets_workout_id_fkey`: `(workout_id)` → `strength_workouts(id)` `ON DELETE CASCADE` | `strength_sets_workout_owner_fkey`: `(workout_id, user_id)` → `strength_workouts(id, user_id)` `ON DELETE CASCADE`; the old key is gone |
+| Migration listed | no | `034_strength_sync_owner_scope`, `20261204022437` |
+| SF034A, catalogue k1–k6, SF034B self-tests | not run | ran inside the migration transaction and passed (the apply would have failed otherwise). A count-only check afterwards found 0 `f0340000` workouts or sets and 0 `sf034` sessions |
+| Security advisors | | nothing new; the findings listed are the ones already known |
+| Performance advisors | | the two new keys are listed as unindexed foreign keys (INFO). `ss_workout_idx` on `strength_sets (workout_id)` already serves the set → workout lookup; `strength_workouts.session_id` had no index before 034 either |
+| Public tables, policies, functions | 25, 24, 30 | 25, 24, 30 (unchanged; `CREATE OR REPLACE` only) |
+
+Counts now (catalogue only, 4 Dec 2026): 25 public tables, all with row-level
+security on; 24 policies; 30 public functions. Next on dev: Scott re-runs
+`web/scripts/isolation-two-accounts.mjs`, which is the only check of the
+strength embed over PostgREST across the new keys.
+
 
 ## Vercel
 
@@ -299,7 +338,9 @@ purge its rows, then delete the user in the dashboard. Dev only: nothing here is
 ever run against production.
 
 **Before the first removal.** Migration `033_purge_account` is applied to dev
-(4 Dec 2026, see "Apply record: 033"). Its first use, a two-account rehearsal,
+(4 Dec 2026, see "Apply record: 033"). Migration `034_strength_sync_owner_scope`,
+which the rehearsal waits on (#935), is applied too (4 Dec 2026, see "Apply
+record: 034"). Its first use, a two-account rehearsal,
 needs a separate yes. The JWT window on dev is not
 measured yet: `rehearse` measures it, and the figure goes here after the
 rehearsal.

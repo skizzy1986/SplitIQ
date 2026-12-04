@@ -25,14 +25,15 @@ squat/                     the Python package: python -m squat build | stage <na
   stages/                  balance3, lengths3, phase3, upper3, ik3, ik4, regcur (see docs/ARCHITECTURE.md)
   build.py                 assemble the page (written by core/repack.py)
 row/                       the rowing dataset (#759) and the rowing spike (#754); see below
-  model/, stages/          the muscle-path model, its fit and its gate; stage paths (see docs/ARCHITECTURE.md §5)
+  model/, stages/          the muscle-path model, its fit and its gate (stage paths, docs/ARCHITECTURE.md §5); the stroke's poses (stage stroke)
+  targets.py, references.py  the Gate 1 acceptance table as data, and the one registry of its sources
   spike/                   the #754 feasibility spike
 tests/                     pytest: golden rebuild, per-stage byte pins, numbers, inputs, no-exec guard, core isolation, data-file writer, the row's gate
 pipeline/                  data only: fixed inputs and cached stage outputs (override with SQUAT_ROOT)
   T_global.npy             BodyParts3D (mm) -> model (m) transform
   ext/stl/                 the 14 BodyParts3D STLs the pipeline reads (scripts/fetch_stl.sh refetches)
   v3/                      stage inputs and cached outputs (see docs/ARCHITECTURE.md)
-  row/                     the row's committed caches: pathmodel.json (see docs/ARCHITECTURE.md §5)
+  row/                     the row's committed caches: pathmodel.json (see docs/ARCHITECTURE.md §5), stroke.npz, armik.npz, upper.npz, motion.npz
 harness/                   headless Chromium (SwiftShader) render + evaluation scripts
 samples/squat_test.mot     synthetic OpenCap-style file for the importer
 docs/                      ARCHITECTURE, ROADMAP, PROMPTS, CHANGELOG, REFERENCES
@@ -111,6 +112,31 @@ python -m row stage paths --workers 2      # fit, place, gate -> pipeline/row/pa
 `stage paths` writes nothing to `pipeline/row/` unless its own gate passes; a failed candidate goes to `out/row/pathmodel.failed.json` beside `gate.json`, and the fit and placement tables to `out/row/paths.json`. The committed file is pinned by sha256 (`row/stages/__init__.py`). On the machine that wrote it a re-run gives the same bytes, with or without `--workers`. On another CPU the cylinders may differ in directions the squat's 41 samples cannot see, so a re-run there is judged by its generated points (within 0.05 mm of the committed model's) and by passing its own gate, and the committed bytes still rule.
 
 The model file is untrusted data like the other downloads: read as XML text only (a file that declares a DTD is refused), never executed, never committed. Tests that need it carry the `osim_model` marker and skip without it (`ROW_STRICT_MODEL=1` makes a missing file fail); `python -m pytest -m slow tests/row/test_row_pathfit.py` refits three curves (~8 min).
+
+### The stroke (stage `stroke`)
+
+`pipeline/row/stroke.npz` holds the stroke's leg and trunk poses: 49 samples around the cycle from the catch (19 intervals of drive, 29 of recovery, the last sample the catch again), with the targets they follow, the events and the timing of six rates. The stroke is a modelled pose: the coaching sequence, shaped from measured curves, with elite ends (spec-759 errata rows 29 and 30, and its stroke v2 amendment). `row/model/stroke.py` has the method.
+
+- **Shape, measured.** Each joint keeps the shape and range of its measured curve: the group mean of 11 rowers at 22 strokes a minute (Engstrom et al. 2023), each waveform closed by taking out a straight ramp. The trunk line is one subject's.
+- **Sequence, coaching.** Only each curve's timing inside the drive and inside the recovery is re-mapped, so that the drive runs legs, body, arms and the recovery arms, body, legs, as Concept2's technique pages teach it. The pull starts as the trunk line passes vertical: "swing the back through the vertical position before finally adding the arm pull".
+- **Ends, elite.** The knee at the catch (136.5°) and the lean back at the finish (27.5°, on the hip-to-shoulder line) are Rios et al.'s (2024) means at 20 strokes a minute. The lean back is read on the solved pose, so the stroke is solved again until it holds within 0.05°.
+- **Girdle and legs, modelled.** The shoulder girdle follows the trunk line from the catch to the finish. Two row-only parameters of the joint model, zero in the squat, turn the ankle hinge's axis 20° about the tibia and the shank 3° outward on the femur, so that the knee tracks over the foot; the foot turns about its heel-to-toe axis inside the pinned OpenSim model's ±35° subtalar range, at most 17.88° of eversion.
+- **Pose, modelled.** A least-squares solve on the joint model fitted to the squat (`row/model/fk.py`): each foot straight along its own footrest with its sole level across it and its heel free to lift, the ischial tuberosities on the seat, each sample started from the one before, and a second lap that must give the first again.
+
+```bash
+python -m row fetch rowing                 # the Engstrom data, pinned commit + sha256 -> pipeline/ext/rowing/
+python -m row stage stroke                 # -> pipeline/row/stroke.npz (~30 s); exit 5 without the data or if it cannot give the coaching order, 6 if the lean back or the ankle cannot hold, 7 if a pose does not close or repeat
+```
+
+CI has no rowing data and never runs the stage: its tests read the committed cache, pinned by sha256, and check it against the joint model (`tests/row/test_row_stroke.py`). With the data, `tests/row/test_row_stages.py` re-runs the stage and compares.
+
+What the stroke gives, and where it parts from the data:
+
+- **The events fall in the coaching order, and the stage refuses a phase out of it.** On the cycle: `legsFlat` 0.164, `trunkOpen` 0.253, `finish` 0.396, `armsOut` 0.633, `bodyOver` 0.691. The measured waveforms keep neither phase's order: their trunk opens (0.260) before the legs are flat (0.286), and their body is over (0.619) before the arms are out (0.872). The measured rowers move arms and body together, and the elbow angle carries per-subject offsets (at the catch it reads from −28° to +39° across the 11 rowers, and five of them never read 15° at all).
+- **The shin is near vertical at the catch:** 89.02° from horizontal, its largest over the stroke, never past 90°.
+- **Drive time shortens a little with rate and recovery a lot:** `drive = 1.50647 − 0.019648 · spm`, a straight line through the three measured rates (21.9, 25.5 and 31.5); 24 and 28 strokes a minute are interpolated, 16, 20, 32 and 36 extrapolated. The stroke's shape is the 22 strokes-a-minute one at every rate.
+
+`row/targets.py` holds the Gate 1 acceptance table of #753 as data and `row/references.py` the one registry of its sources: a figure that its own table row does not print, or a source key that does not resolve, is refused by `tests/row/test_row_targets.py`. The erg's dimensions (`row/model/erg.py`) each say whether they are published, estimated or inferred and name a key of the same registry.
 
 ## Rowing spike (#754)
 

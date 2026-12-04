@@ -19,8 +19,8 @@ import { changePassword } from '../changePassword.js';
 
 const FORM = {
   current: 'old password',
-  next: 'new password 1',
-  confirm: 'new password 1',
+  next: 'new password number 1',
+  confirm: 'new password number 1',
 };
 
 beforeEach(() => {
@@ -39,7 +39,7 @@ describe('changePassword', () => {
       password: 'old password',
     });
     expect(mocks.updateUser).toHaveBeenCalledWith({
-      password: 'new password 1',
+      password: 'new password number 1',
     });
     // The check comes first.
     expect(mocks.signIn.mock.invocationCallOrder[0]).toBeLessThan(
@@ -62,9 +62,9 @@ describe('changePassword', () => {
     [
       'the same password',
       {
-        current: 'same password',
-        next: 'same password',
-        confirm: 'same password',
+        current: 'the same password',
+        next: 'the same password',
+        confirm: 'the same password',
       },
       'same',
     ],
@@ -75,6 +75,7 @@ describe('changePassword', () => {
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
 
+  // Pin the minimum at its boundary; moving it either way fails here.
   it('refuses a 7-character new password and accepts an 8-character one', async () => {
     const seven = 'abcdefg';
     const eight = 'abcdefgh';

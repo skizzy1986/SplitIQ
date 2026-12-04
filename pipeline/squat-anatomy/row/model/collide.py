@@ -4,12 +4,86 @@ Depth per bone part (split by part id): a watertight part uses trimesh's contain
 an open part uses the closest point and the sign of its face normal (normals oriented outward by signed volume).
 An AABB prefilter keeps it fast.
 """
+import contextlib
+import logging
+
 import numpy as np
 import trimesh
 
 from row.spike.thresholds import NOGO_DEEP_MM, NOGO_FRAC_PCT, T_PEN
 
 DEEP, NOGO_DEEP, NOGO_FRAC = T_PEN / 1e3, NOGO_DEEP_MM / 1e3, NOGO_FRAC_PCT / 100   # metres, fraction
+
+# trimesh's contains() casts two rays per point and builds its arrays over every ray-and-triangle pair its broad
+# phase keeps: 7.5 million for the squat's deepest sample against the femur, which made one judgement peak at
+# 3.3 GB. Each point is tested by its own two rays, so the points go in slices, each small enough that a call
+# stays under this many pairs even if every ray kept every face.
+CONTAINS_PAIRS = 1_000_000
+RECAST_SEED = 759                   # the fixed seed of _seeded
+# Open parts judged on a stricter normal side (spec-759 errata row 21): the parietal bone (thoraxR part 30) is an
+# open, thin plate, and the bare sign read a vertex 33.61 mm from it as inside, its offset nearly along the nearest
+# face (88 degrees from the normal), in the shipped squat's own upper body at one sample. Near these parts a vertex
+# is inside only when its offset lies within STRICT_SIDE_DEG of the face's inward normal.
+STRICT_SIDE = frozenset({'thoraxR:30'})
+STRICT_SIDE_DEG = 60.0
+
+
+@contextlib.contextmanager
+def _seeded():
+    """A point whose two rays disagree, neither in free space, trimesh casts again along a direction it draws from
+    its module's shared generator, seeded by the operating system (trimesh 5.2.0: ray/ray_util.py:105-118,
+    util.py:78-104, where random_generator() returns the module's _RANDOM_DEFAULT). Inside this block that
+    generator is a fresh one with a fixed seed, so such a point gets the same answer on every run; a point whose
+    rays agree is answered as before. The stroke's upper body has such points at every sample (the B2 report)."""
+    keep = trimesh.util._RANDOM_DEFAULT
+    trimesh.util._RANDOM_DEFAULT = np.random.default_rng(RECAST_SEED)
+    try:
+        yield
+    finally:
+        trimesh.util._RANDOM_DEFAULT = keep
+
+
+def contains(m, P, pairs=CONTAINS_PAIRS):
+    """Which of the points P (n, 3) lie inside the watertight mesh m: trimesh's contains(), fed in slices, each
+    with the re-cast direction fixed (``_seeded``). ``pairs=None`` hands all the points over in one call. Measured
+    on the shipped squat's deepest sample, the two give the same array for every bone part."""
+    if pairs is None:
+        with _seeded():
+            return m.contains(P)
+    step = max(1, pairs // (2 * len(m.faces)))
+    out = []
+    for a in range(0, len(P), step):
+        with _seeded():
+            out.append(m.contains(P[a:a + step]))
+    return np.concatenate(out)
+
+
+class _Recasts(logging.Handler):
+    """Counts the points trimesh's contains() cast again along a direction drawn at random (ray/ray_util.py:105-118
+    in trimesh 5.2.0): those whose two rays disagreed with neither in free space. trimesh logs each batch at debug
+    level, "detected %d broken contains test, attempted to fix"."""
+
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.points = 0
+
+    def emit(self, record):
+        if str(record.msg).startswith('detected %d broken contains test'):
+            self.points += int(record.args[0])
+
+
+@contextlib.contextmanager
+def recasts():
+    """Inside the block, count re-cast points (``.points`` of what it yields) from trimesh's own debug record."""
+    log, handler = trimesh.constants.log, _Recasts()
+    level = log.level
+    log.addHandler(handler)
+    log.setLevel(logging.DEBUG)
+    try:
+        yield handler
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(level)
 
 
 def bone_parts(bones):
@@ -30,9 +104,10 @@ def bone_parts(bones):
     return out
 
 
-def depth(V, parts, force_sign=False):
+def depth(V, parts, force_sign=False, pairs=CONTAINS_PAIRS):
     """Per-vertex penetration depth (m, 0 = outside every bone) and the part each deepest value is in.
-    force_sign: use the open-mesh method (closest point + face-normal sign) on watertight parts too (for checks)."""
+    force_sign: use the open-mesh method (closest point + face-normal sign) on watertight parts too (for checks).
+    pairs: the slice size of contains(); None tests each part's points in one call (for checks: it is the 3.3 GB)."""
     d = np.zeros(len(V))
     who = np.full(len(V), -1)
     for k, (name, m, wt) in enumerate(parts):
@@ -41,7 +116,7 @@ def depth(V, parts, force_sign=False):
         if not len(c):
             continue
         if wt and not force_sign:
-            inside = m.contains(V[c])
+            inside = contains(m, V[c], pairs)
             c = c[inside]
             if not len(c):
                 continue
@@ -49,7 +124,7 @@ def depth(V, parts, force_sign=False):
         else:
             cp, dist, fi = trimesh.proximity.closest_point(m, V[c])
             sgn = np.einsum('ij,ij->i', V[c] - cp, m.face_normals[fi])
-            keep = sgn < 0
+            keep = sgn < (-np.cos(np.radians(STRICT_SIDE_DEG)) * dist if name in STRICT_SIDE else 0)
             c, dist = c[keep], dist[keep]
         better = dist > d[c]
         d[c[better]] = dist[better]

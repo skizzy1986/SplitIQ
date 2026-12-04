@@ -9,7 +9,7 @@ proper names stay as they are (SplitIQ, Strava). Numbers use a decimal point.
 Placeholders in braces — `{count}`, `{0}` — must stay exactly as written; their order
 may change. To correct a line, reply with its **row** id and the new Spanish.
 
-## Dashboard (src/locales, 44 strings)
+## Dashboard (src/locales, 45 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -48,9 +48,10 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `bSUnKi` | STRENGTH | FUERZA | Splash word cycle, one discipline, all capitals · src/components/SplashScreen.jsx |
 | `eriCGy` | SYNCING TRAINING LOG | SINCRONIZANDO REGISTRO DE ENTRENAMIENTO | Splash-screen loading caption, all capitals · src/components/SplashScreen.jsx |
 | `cL49DG` | That code and email did not work. Check them, or ask whoever invited you for a new code. | Ese código y ese correo no funcionaron. Revísalos, o pídele un código nuevo a quien te invitó. | Invite sign-up error. Deliberately says nothing more specific. · src/components/InviteSignupForm.jsx |
+| `WXk7i8` | That password has appeared in a known data breach, so it isn't safe to use. Choose a different one. | Esa contraseña apareció en una filtración de datos conocida, así que no es segura. Elige otra. | Invite sign-up error, when the password is in a known data breach. · src/components/InviteSignupForm.jsx |
 | `14ONxy` | The server took too long to answer. Try again. | El servidor tardó demasiado en responder. Inténtalo de nuevo. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 | `9GoQzJ` | The two passwords don't match. | Las dos contraseñas no coinciden. | Invite sign-up error. · src/components/InviteSignupForm.jsx |
-| `6OobED` | This account cannot sign in. | Esta cuenta no puede iniciar sesión. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
+| `6OobED` | This account cannot sign in. | Esta cuenta no puede iniciar sesión. | Login error when the account is banned. Shown in every language. · src/utils/authError.js |
 | `CKSvw7` | Tick the box to carry on. | Marca la casilla para continuar. | Invite sign-up error, when the consent tick is empty. · src/components/InviteSignupForm.jsx |
 | `ecUA8p` | Today | Hoy | Mobile tab bar · src/constants/destinations.js |
 | `GYZVve` | Too many attempts. Wait a few minutes and try again. | Demasiados intentos. Espera unos minutos e inténtalo de nuevo. | Invite sign-up error. · Login error. Only shown in Spanish; English shows the server message. · src/components/InviteSignupForm.jsx · src/utils/authError.js |

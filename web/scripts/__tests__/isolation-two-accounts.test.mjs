@@ -1,0 +1,489 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hashCode } from '../mint-invite-code.mjs';
+import {
+  DEV_HOST,
+  DEV_PROJECT_REF,
+  PRODUCTION_PROJECT_REF,
+  assertSafeTarget,
+  headers,
+  projectRefFromUrl,
+  runIsolation,
+  sourceHasForbiddenRead,
+} from '../isolation-two-accounts.mjs';
+
+const SOURCE = readFileSync(
+  join(
+    dirname(fileURLToPath(import.meta.url)),
+    '../isolation-two-accounts.mjs'
+  ),
+  'utf8'
+);
+
+const DEV_URL = `https://${DEV_HOST}`;
+const ANON = 'sb_publishable_test';
+const SERVICE = 'sb_secret_test';
+const NOW = new Date('2026-12-02T10:15:00.000Z');
+const OWNED = ['sessions', 'strength_workouts', 'user_training_settings'];
+
+function reply(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => (body === undefined ? '' : JSON.stringify(body)),
+  };
+}
+
+function matches(row, params) {
+  for (const [k, v] of params) {
+    if (k === 'select') continue;
+    if (v.startsWith('eq.') && String(row[k]) !== v.slice(3)) return false;
+    if (v.startsWith('in.(')) {
+      const list = v.slice(4, -1).split(',');
+      if (!list.includes(String(row[k]))) return false;
+    }
+  }
+  return true;
+}
+
+// In-memory stand-in for the dev project: owner-only RLS on OWNED tables,
+// service key bypasses it. `opts` breaks one behaviour per test.
+function fakeSupabase(opts = {}) {
+  const tables = {
+    sessions: [],
+    strength_workouts: [],
+    strength_sets: [],
+    user_training_settings: [],
+    invite_codes: [],
+    anchors: [],
+    sample_data_rows: [],
+    templates: [],
+    workout_assignments: [],
+    exercise_prefs: [],
+  };
+  const users = [];
+  const calls = [];
+  let nextId = 1;
+
+  const fetch = vi.fn(async (input, init = {}) => {
+    const url = new globalThis.URL(input);
+    const method = init.method || 'GET';
+    const body = init.body ? JSON.parse(init.body) : null;
+    const h = init.headers || {};
+    calls.push({ url, method, body, headers: h });
+    const forced = opts.override?.({ url, method, body });
+    if (forced) return reply(forced.status, forced.body);
+
+    const path = url.pathname;
+    const params = [...url.searchParams];
+    const bearer = (h.Authorization || '').replace(/^Bearer /, '');
+    const isService = h.apikey === SERVICE && !bearer.startsWith('jwt.');
+    const caller = bearer.startsWith('jwt.') ? bearer.slice(4) : null;
+
+    if (path === '/functions/v1/invite-signup') {
+      if (!tables.invite_codes.some((r) => r.code_hash === hashCode(body.code)))
+        return reply(403, { ok: false, error: 'invalid_code' });
+      const id = `user-${users.length + 1}`;
+      users.push({ id, email: body.email, password: body.password });
+      // Dev seeds sample rows at sign-up (024, INVITE_SAMPLE_DATA on).
+      if (!opts.noSampleData) {
+        for (let i = 0; i < 3; i++) {
+          tables.sessions.push({
+            id: nextId++,
+            user_id: id,
+            date: `11/${i + 1}/26`,
+            label: `Sample ${i}`,
+          });
+          tables.strength_workouts.push({
+            id: nextId++,
+            user_id: id,
+            label: `Sample ${i}`,
+          });
+          tables.sample_data_rows.push({ id: nextId++, user_id: id });
+        }
+      }
+      return reply(200, { ok: true });
+    }
+    if (path === '/auth/v1/token') {
+      if (opts.failSignIn) return reply(400, { error: 'invalid_grant' });
+      const u = users.find(
+        (x) => x.email === body.email && x.password === body.password
+      );
+      return u
+        ? reply(200, { access_token: `jwt.${u.id}`, user: { id: u.id } })
+        : reply(400, { error: 'invalid_grant' });
+    }
+    if (path === '/auth/v1/admin/users') {
+      if (!isService) return reply(401, {});
+      const f = url.searchParams.get('filter') || '';
+      return reply(200, { users: users.filter((u) => u.email.includes(f)) });
+    }
+    const userPath = path.match(/^\/auth\/v1\/admin\/users\/(.+)$/);
+    if (userPath) {
+      if (!isService) return reply(401, {});
+      const i = users.findIndex((u) => u.id === userPath[1]);
+      if (i < 0) return reply(404, { error_code: 'user_not_found' });
+      if (method === 'DELETE' && !opts.keepUsers) users.splice(i, 1);
+      return reply(200, {});
+    }
+    if (path === '/rest/v1/rpc/clear_my_sample_data') return reply(200, {});
+    if (path === '/rest/v1/rpc/sample_data_clear') {
+      // PostgREST resolves a function by its argument names (024: p_user_id).
+      if (!body || !('p_user_id' in body)) {
+        return reply(404, { code: 'PGRST202' });
+      }
+      return isService
+        ? reply(200, {})
+        : reply(403, { code: '42501', message: 'permission denied' });
+    }
+
+    const rest = path.match(/^\/rest\/v1\/(.+)$/);
+    if (!rest) return reply(404, {});
+    let table = rest[1];
+    if (table === 'sessions_no_strava') {
+      if (!isService) return reply(401, { code: '42501' });
+      table = 'sessions';
+    }
+    const rows = tables[table];
+    if (!rows) return reply(404, { code: 'PGRST205' });
+    const owned = OWNED.includes(table) && !isService;
+    const visible = (r, leak) => !owned || leak || r.user_id === caller;
+
+    if (method === 'GET') {
+      return reply(
+        200,
+        rows.filter((r) => visible(r, opts.leakReads) && matches(r, params))
+      );
+    }
+    if (method === 'POST') {
+      const row = { user_id: caller, ...body };
+      if (owned && row.user_id !== caller && !opts.leakInsert) {
+        return reply(403, {
+          code: '42501',
+          message: `new row violates row-level security policy for table "${table}"`,
+        });
+      }
+      rows.push({ id: nextId++, ...row });
+      return reply(201);
+    }
+    if (method === 'PATCH') {
+      for (const r of rows) {
+        if (visible(r, opts.leakUpdate) && matches(r, params))
+          Object.assign(r, body);
+      }
+      return reply(204);
+    }
+    if (method === 'DELETE') {
+      tables[table] = rows.filter((r) => !matches(r, params));
+      return reply(204);
+    }
+    return reply(405, {});
+  });
+
+  return { fetch, tables, users, calls };
+}
+
+function install(opts) {
+  const fake = fakeSupabase(opts);
+  vi.stubGlobal('fetch', fake.fetch);
+  return fake;
+}
+
+const run = (extra = {}) =>
+  runIsolation({
+    url: DEV_URL,
+    anonKey: ANON,
+    serviceKey: SERVICE,
+    now: NOW,
+    ...extra,
+  });
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('assertSafeTarget', () => {
+  it('refuses the production project', () => {
+    expect(() =>
+      assertSafeTarget(`https://${PRODUCTION_PROJECT_REF}.supabase.co`)
+    ).toThrow(/refused/);
+  });
+
+  it('refuses anything that is not SplitIQ dev', () => {
+    expect(() => assertSafeTarget('https://example.supabase.co')).toThrow(
+      /not the SplitIQ dev project/
+    );
+    expect(() => assertSafeTarget('')).toThrow(/missing or invalid/);
+    expect(() => assertSafeTarget('not a url')).toThrow(/missing or invalid/);
+  });
+
+  it('refuses a lookalike host, plain http, a port or credentials', () => {
+    for (const url of [
+      `https://${DEV_PROJECT_REF}.evil.com`,
+      `https://${DEV_PROJECT_REF}.supabase.co.evil.com`,
+      `http://${DEV_HOST}`,
+      `https://${DEV_HOST}:8443`,
+      `https://user:pw@${DEV_HOST}`,
+    ]) {
+      expect(() => assertSafeTarget(url), url).toThrow(/refused/);
+    }
+  });
+
+  it('accepts only the dev project', () => {
+    expect(assertSafeTarget(`https://${DEV_PROJECT_REF}.supabase.co`)).toBe(
+      DEV_PROJECT_REF
+    );
+  });
+
+  it('never sends a key to a lookalike host', async () => {
+    const fake = install();
+    await expect(
+      run({ url: `https://${DEV_PROJECT_REF}.evil.com` })
+    ).rejects.toThrow(/refused/);
+    expect(fake.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('projectRefFromUrl', () => {
+  it('reads the project ref from a supabase host', () => {
+    expect(
+      projectRefFromUrl(`https://${PRODUCTION_PROJECT_REF}.supabase.co`)
+    ).toBe(PRODUCTION_PROJECT_REF);
+  });
+});
+
+describe('headers', () => {
+  it('sends an sb_ key in apikey only', () => {
+    expect(headers('sb_secret_x')).toEqual({
+      apikey: 'sb_secret_x',
+      'Content-Type': 'application/json',
+    });
+  });
+
+  it('sends a legacy JWT key as the bearer too', () => {
+    expect(headers('eyJlegacy').Authorization).toBe('Bearer eyJlegacy');
+  });
+
+  it('sends the user JWT as the bearer', () => {
+    const h = headers('sb_publishable_x', 'user.jwt');
+    expect(h.apikey).toBe('sb_publishable_x');
+    expect(h.Authorization).toBe('Bearer user.jwt');
+  });
+});
+
+describe('runIsolation against a correct RLS fake', () => {
+  it('also passes when dev seeds no sample data', async () => {
+    install({ noSampleData: true });
+    await expect(run()).resolves.toMatchObject({ ok: true });
+  });
+
+  it('passes every check and leaves nothing behind', async () => {
+    const fake = install();
+    const report = await run();
+    expect(report.ok).toBe(true);
+    const names = report.checks.map((c) => c.name);
+    expect(names).toContain('A does not see B strength_workouts');
+    expect(names).toContain('B does not see A strength_workouts');
+    expect(names).toContain('A cannot insert a sessions row owned by B');
+    expect(names).toContain('B sessions unchanged after A write attempts');
+    expect(names).toContain('A cannot change B user_training_settings');
+    for (const t of Object.values(fake.tables)) expect(t).toEqual([]);
+    expect(fake.users).toEqual([]);
+  });
+
+  it('writes sessions.date as unpadded M/D/YY and never names date_iso', async () => {
+    const fake = install();
+    await run();
+    const inserts = fake.calls.filter(
+      (c) => c.method === 'POST' && c.url.pathname === '/rest/v1/sessions'
+    );
+    expect(inserts.length).toBeGreaterThan(0);
+    for (const c of inserts) {
+      expect(c.body.date).toBe('11/29/26');
+      expect(c.body).not.toHaveProperty('date_iso');
+    }
+  });
+
+  it('never reads sessions, strava_* or backup_snapshots at run time', async () => {
+    const fake = install();
+    await run();
+    for (const c of fake.calls) {
+      const p = c.url.pathname;
+      expect(p).not.toMatch(/\/rest\/v1\/(strava_|backup_snapshots)/);
+      if (p === '/rest/v1/sessions') expect(c.method).not.toBe('GET');
+    }
+  });
+
+  it('keeps sb_ keys out of Authorization and uses user JWTs for assertions', async () => {
+    const fake = install();
+    await run();
+    for (const c of fake.calls) {
+      expect([ANON, SERVICE]).toContain(c.headers.apikey);
+      const auth = c.headers.Authorization;
+      if (auth) expect(auth).toMatch(/^Bearer jwt\./);
+      if (auth) expect(c.headers.apikey).toBe(ANON);
+    }
+  });
+});
+
+describe('runIsolation fails when isolation is broken', () => {
+  it('fails if A can insert a row owned by B', async () => {
+    install({ leakInsert: true });
+    await expect(run()).rejects.toThrow(
+      /A cannot insert a sessions row owned by B/
+    );
+  });
+
+  it('fails if the forged insert is refused for a non-RLS reason', async () => {
+    install({
+      override: ({ url, method, body }) =>
+        method === 'POST' &&
+        url.pathname === '/rest/v1/sessions' &&
+        body.label.endsWith('forged')
+          ? { status: 400, body: { code: '23514' } }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(/status=400 code=23514/);
+  });
+
+  it('fails if A can update B session', async () => {
+    install({ leakUpdate: true });
+    await expect(run()).rejects.toThrow(
+      /B sessions unchanged after A write attempts/
+    );
+  });
+
+  it('fails if A calling sample_data_clear for B is a 404, not a refusal', async () => {
+    install({
+      override: ({ url }) =>
+        url.pathname === '/rest/v1/rpc/sample_data_clear'
+          ? { status: 404, body: { code: 'PGRST202' } }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(/status=404 code=PGRST202/);
+  });
+
+  it('fails if A can read B strength_workouts', async () => {
+    install({ leakReads: true });
+    await expect(run()).rejects.toThrow(/reads only its own strength_workouts/);
+  });
+
+  it('fails if the settings PATCH is refused instead of filtered', async () => {
+    install({
+      override: ({ url, method }) =>
+        method === 'PATCH' && url.pathname === '/rest/v1/user_training_settings'
+          ? { status: 400, body: { code: '23514' } }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(
+      /A cannot change B user_training_settings/
+    );
+  });
+});
+
+describe('cleanup', () => {
+  it('deletes this run invite hashes by exact code_hash, URL-encoded', async () => {
+    const fake = install();
+    await run();
+    const del = fake.calls.find(
+      (c) => c.method === 'DELETE' && c.url.pathname === '/rest/v1/invite_codes'
+    );
+    expect(del.url.hash).toBe('');
+    const value = del.url.searchParams.get('code_hash');
+    expect(value).toMatch(/^in\.\([0-9a-f]{64},[0-9a-f]{64}\)$/);
+    expect(fake.tables.invite_codes).toEqual([]);
+  });
+
+  it('deletes the invite hash even when no account was created', async () => {
+    const fake = install({
+      override: ({ url }) =>
+        url.pathname === '/functions/v1/invite-signup'
+          ? { status: 500, body: { ok: false, error: 'boom' } }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(/invite-signup failed/);
+    expect(fake.tables.invite_codes).toEqual([]);
+    expect(
+      fake.calls.some(
+        (c) =>
+          c.method === 'DELETE' && c.url.pathname === '/rest/v1/invite_codes'
+      )
+    ).toBe(true);
+  });
+
+  it('finds and deletes an account whose sign-in failed', async () => {
+    const fake = install({ failSignIn: true });
+    await expect(run()).rejects.toThrow(/sign-in failed/);
+    const lookup = fake.calls.find(
+      (c) => c.url.pathname === '/auth/v1/admin/users'
+    );
+    expect(lookup.url.searchParams.get('filter')).toBe(
+      'isolation-20261202t101500z-a@example.invalid'
+    );
+    expect(fake.users).toEqual([]);
+  });
+
+  it('fails when an admin DELETE fails, keeping the original error too', async () => {
+    install({
+      leakInsert: true,
+      override: ({ url, method }) =>
+        method === 'DELETE' && url.pathname === '/rest/v1/anchors'
+          ? { status: 500, body: {} }
+          : null,
+    });
+    const err = await run().catch((e) => e);
+    expect(err).toBeInstanceOf(AggregateError);
+    expect(err.errors[0].message).toMatch(/A cannot insert/);
+    expect(err.errors[1].message).toMatch(/delete anchors \(500\)/);
+  });
+
+  it('fails when the clear_my_sample_data RPC fails', async () => {
+    install({
+      override: ({ url }) =>
+        url.pathname === '/rest/v1/rpc/clear_my_sample_data'
+          ? { status: 500, body: {} }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(
+      /cleanup failed: clear_my_sample_data a \(500\)/
+    );
+  });
+
+  it('fails when an auth user survives', async () => {
+    install({ keepUsers: true });
+    await expect(run()).rejects.toThrow(/leftover auth user user-1: 200/);
+  });
+
+  it('fails when rows are left behind', async () => {
+    install({
+      override: ({ url, method }) =>
+        method === 'GET' && url.pathname === '/rest/v1/strength_sets'
+          ? { status: 200, body: [{ user_id: 'user-1' }] }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(/leftover strength_sets: 1/);
+  });
+});
+
+describe('source guard', () => {
+  it('does not read sessions, strava_* or backup_snapshots', () => {
+    expect(sourceHasForbiddenRead(SOURCE)).toBe(false);
+    expect(SOURCE).toContain('sessions_no_strava');
+    expect(SOURCE).toContain('clear_my_sample_data');
+    expect(SOURCE).toMatch(
+      /no foreign key from sessions or strength_workouts/i
+    );
+  });
+
+  it('does not insert into the generated date_iso column', () => {
+    expect(SOURCE).not.toMatch(/date_iso:\s*date/);
+  });
+
+  it('scopes cleanup and never deletes strava_* rows', () => {
+    expect(SOURCE).toMatch(/#795's job/);
+    expect(SOURCE).toMatch(/must never delete strava_\* rows/);
+    expect(SOURCE).not.toMatch(/['"`]strava_/);
+  });
+});

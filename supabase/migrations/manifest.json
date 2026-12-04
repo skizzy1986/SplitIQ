@@ -325,6 +325,13 @@
       "reason": "Dev only until Scott says otherwise; this manifest tracks production. Dev only, never production; 031 never goes to production (#819 S4b). Applied to SplitIQ dev only (niytwgtsclzuhyggvbhd), version 20261128184158, 29 Nov 2026 2:41 AM Perth (AWST), on Scott's yes at 2:38 AM. Not applied to production.",
       "note": "Drops 025's set_my_rowing_cp(integer) only, with no cascade. Refuses to run unless that function and 028's save_my_cp and save_my_hr_anchor are present, so it cannot run on production, which never had 025. Writes no rows. The rollback recreates 025's function verbatim.",
       "issue": 819
+    },
+    {
+      "file": "033_purge_account.sql",
+      "status": "unapplied",
+      "reason": "SplitIQ dev only, never production (D32): testers never get a production account, so production has no tester to remove, and production stays unapplied by design (#795). This manifest tracks production. Refuses to apply unless 023's invite_codes and 024's sample_data_clear are present. Not applied to dev yet: the dev apply needs Scott's own yes (Gate 2, decision 14).",
+      "note": "purge_account(p_user_id, p_confirm_email, p_dry_run default true, p_allow_orphan default false): service_role only, SECURITY DEFINER, empty search_path. Deletes every row one account owns in the 20 per-user public tables, after an email confirmation, a ban check, a coverage guard and a cross-owner guard. Dry run by default; counts from GET DIAGNOSTICS; never reads sessions or strava_*. Writes no rows on apply (the self-test rolls back).",
+      "issue": 795
     }
   ],
   "liveOnly": [

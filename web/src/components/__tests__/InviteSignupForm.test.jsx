@@ -125,6 +125,45 @@ describe('InviteSignupForm', () => {
     expect(container.textContent).not.toContain('SECRETCODE12');
   });
 
+  // #925, D5: a breached password gets its own reason, not "choose a longer
+  // password", and the reason never echoes the password.
+  it('shows the leaked-password reason in English and in Spanish, without the password', async () => {
+    mocks.submit.mockResolvedValue({ ok: false, cause: 'leaked_password' });
+    const leaked = 'correcthorsebatterystaple';
+    const cases = [
+      [
+        'en',
+        "That password has appeared in a known data breach, so it isn't safe to use. Choose a different one.",
+      ],
+      [
+        'es',
+        'Esa contraseña apareció en una filtración de datos conocida, así que no es segura. Elige otra.',
+      ],
+    ];
+    for (const [lang, text] of cases) {
+      if (lang === 'es') {
+        i18n.load('es', es);
+        i18n.activate('es');
+      }
+      const { container, unmount } = render(
+        <InviteSignupForm onBack={() => {}} />
+      );
+      fill(container, {
+        code: 'ABCD-EFGH',
+        email: 'a@b.co',
+        password: leaked,
+        confirm: leaked,
+      });
+      await act(async () => {
+        fireEvent.submit(container.querySelector('form'));
+      });
+      const alert = screen.getByRole('alert');
+      expect(alert.textContent).toBe(text);
+      expect(container.textContent).not.toContain(leaked);
+      unmount();
+    }
+  });
+
   it('goes back to sign in from the link, and after an account that could not sign in', async () => {
     const onBack = vi.fn();
     const { container } = render(<InviteSignupForm onBack={onBack} />);

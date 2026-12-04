@@ -2,22 +2,26 @@
 
 Exit codes: 0 ok (a spike NO-GO verdict included: the report is the product); 2 usage; 3 a missing fixed input or
 cache, or a shipped squat bin that is not the golden data; 4 a missing STL; 5 missing or bad rowing data, skin
-or model file; 6 a gate, threshold or self-check failed (the report is written first).
+or model file; 6 a gate, threshold or self-check failed (the report is written first); 7 a solve did not converge.
 """
 import argparse
 import sys
 from pathlib import Path
 
 from row.fetch import RowDataError
+from row.model.armrow import IkNotConverged
 from row.model.engstrom import EngstromDataError
 from row.model.gate import GateError
+from row.model.motion import MotionRefused
 from row.model.pathfit import PlacementError
 from row.model.pathmodel import PathModelError
 from row.model.squatdata import ShippedDataError
+from row.model.stroke import PoseSolveError, StrokeRefused
+from row.model.upper import UpperRefused
 from core.paths import MissingInputError, display
 from squat.paths import Paths
 
-EXIT_MISSING, EXIT_STL, EXIT_DATA, EXIT_REFUSED = 3, 4, 5, 6
+EXIT_MISSING, EXIT_STL, EXIT_DATA, EXIT_REFUSED, EXIT_SOLVE = 3, 4, 5, 6, 7
 STEPS = ('all', 'fk', 'rig', 'upper', 'poses', 'skin', 'render', 'report')
 FIXTURE_DIR = 'web/src/anatomy/utils/__tests__/fixtures/cycle'
 
@@ -45,6 +49,8 @@ def _parser():
     f.add_argument('--from-dir', type=Path, help='copy from a local mirror instead of the network (same sha checks)')
     x = sub.add_parser('fixture', help='write the skinning fixture the web runtime is tested against (#757)')
     x.add_argument('--out', type=Path, help=f'default: {FIXTURE_DIR}')
+    r = sub.add_parser('renders', help='draw the stroke from the committed caches: PNGs, GLBs and renders.json')
+    r.add_argument('--out', type=Path, help='default: out/row/renders')
     return p
 
 
@@ -74,6 +80,29 @@ def _gate(args, paths):
     print('\n'.join(gate.lines(report)))
     if not report['ok']:
         raise gate.GateError(report)
+    return 0
+
+
+def _renders(args, paths):
+    import numpy as np
+
+    from row import paths as rowpaths
+    from row.model import renders
+    from row.model.squatdata import load_shipped
+    from row.stages._io import cache
+    from squat.context import Context
+    try:
+        renders.require_matplotlib()
+    except renders.RendersUnavailable as e:
+        print(f'row: {e}', file=sys.stderr)
+        return EXIT_MISSING
+    z = {}
+    for name in ('stroke.npz', 'motion.npz', 'upper.npz'):
+        with np.load(cache(paths, rowpaths.caches(paths), name)) as f:
+            z[name] = {k: f[k] for k in f.files}
+    out = args.out or rowpaths.out(paths) / 'renders'
+    entries = renders.run(load_shipped(paths), Context(paths), z['stroke.npz'], z['motion.npz'], z['upper.npz'], out)
+    print(f'{len(entries)} files and {renders.JSON} in {display(out)}')
     return 0
 
 
@@ -108,6 +137,8 @@ def _run(args, paths, parser):
         return _gate(args, paths)
     if args.cmd == 'list':
         return _list(paths)
+    if args.cmd == 'renders':
+        return _renders(args, paths)
     if args.cmd == 'fixture':
         from row.skinfixture import write_fixture
         for f in write_fixture(args.out or paths.repo / FIXTURE_DIR):
@@ -139,6 +170,9 @@ def main(argv=None):
     except (ShippedDataError, PathModelError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_MISSING
-    except (PlacementError, GateError) as e:
+    except (PlacementError, GateError, StrokeRefused, UpperRefused, MotionRefused) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_REFUSED
+    except (PoseSolveError, IkNotConverged) as e:
+        print(f'row: {e}', file=sys.stderr)
+        return EXIT_SOLVE

@@ -201,9 +201,13 @@ describe('034: guards and keys', () => {
   });
 
   it('locks the tables, then pre-checks with booleans only, before any change', () => {
+    // All three in one statement: a later upgrade from a weaker lock could
+    // deadlock with a reader of strength_set_metrics and fail the apply.
     const lock = at(
-      'lock table public.sessions, public.strength_workouts in access exclusive mode;'
+      'lock table public.sessions, public.strength_workouts, public.strength_sets in access exclusive mode;'
     );
+    expect(sql).not.toMatch(/share row exclusive/);
+    expect([...sql.matchAll(/\block table /g)]).toHaveLength(1);
     const pre = sql.slice(
       sql.indexOf('do $$', lock),
       sql.indexOf('end $$;', lock)
@@ -314,6 +318,24 @@ describe('034: self-tests', () => {
   });
 });
 
+describe('034 self-tests', () => {
+  // Each case must still raise when its property breaks; a case whose raise
+  // was deleted would pass on a broken apply.
+  const ids = [
+    ...['a1', 'a2', 'a3', 'a4'],
+    ...['k1', 'k2', 'k3', 'k4', 'k5', 'k6'],
+    ...['b1', 'b2', 'b3', 'b4', 'b5', 'b6'],
+  ];
+  for (const id of ids) {
+    it(`case ${id} raises an exception when it fails`, () => {
+      expect(sql).toContain(`raise exception '034 self-test ${id}:`);
+    });
+  }
+  it('never downgrades a failure to a notice', () => {
+    expect(sql).not.toMatch(/raise (notice|warning|info|log)\b/);
+  });
+});
+
 describe('034 rollback', () => {
   it('header: NOT auto-applied, re-opens #935', () => {
     const head = rollbackRaw.split('\nbegin;')[0];
@@ -330,6 +352,27 @@ describe('034 rollback', () => {
     expect(
       rollback.indexOf('strength_workouts_session_owner_fkey')
     ).toBeLessThan(rollback.indexOf('create or replace function'));
+  });
+
+  it('its guards abort, and it takes every lock at once', () => {
+    const guard = rollback.slice(
+      rollback.indexOf('do $$'),
+      rollback.indexOf('end $$;')
+    );
+    expect(guard).toContain(
+      "raise exception '034 rollback: 034''s same-owner keys are not on this project"
+    );
+    expect(guard).toContain(
+      "raise exception '034 rollback: the sync functions are not 034''s bodies"
+    );
+    // A guard short-circuited to always-false would let the rollback run on
+    // bodies it was not written against.
+    expect(guard).not.toMatch(/\b(false|true)\b/);
+    expect(rollback).not.toMatch(/raise (notice|warning|info|log)\b/);
+    expect([...rollback.matchAll(/\block table /g)]).toHaveLength(1);
+    expect(rollback).toContain(
+      'lock table public.sessions, public.strength_workouts, public.strength_sets in access exclusive mode;'
+    );
   });
 
   it('re-adds the old keys before dropping 034’s, foreign keys before unique keys', () => {

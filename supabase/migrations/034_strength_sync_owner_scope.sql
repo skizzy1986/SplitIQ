@@ -22,9 +22,10 @@
 --      at run time); public.sessions_no_strava exists; and md5(prosrc) of both
 --      functions is exactly the definition this file was written against (the
 --      022 body and the 007 body, as live on dev on 4 Dec 2026).
---   2. Locks sessions and strength_workouts (ACCESS EXCLUSIVE, which adding a
---      unique key takes anyway) and strength_sets against writes, so no row
---      changes between the pre-check and the new keys.
+--   2. Locks sessions, strength_workouts and strength_sets ACCESS EXCLUSIVE
+--      in one statement (the key changes take that lock on each anyway), so
+--      no row changes between the pre-check and the new keys, and no lock is
+--      upgraded mid-file, which could deadlock with a reader of the sets.
 --   3. Pre-check, true or false only: every linked workout's session is its
 --      owner's own (read through sessions_no_strava), and every set has its
 --      workout's owner. Otherwise it stops with a fixed message and names no
@@ -99,8 +100,7 @@ begin
   end if;
 end $$;
 
-lock table public.sessions, public.strength_workouts in access exclusive mode;
-lock table public.strength_sets in share row exclusive mode;
+lock table public.sessions, public.strength_workouts, public.strength_sets in access exclusive mode;
 
 -- Pre-check (Gate 2, decision 6): booleans only, so a failure names no row.
 do $$

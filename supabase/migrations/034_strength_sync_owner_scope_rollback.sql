@@ -46,8 +46,7 @@ begin
   end if;
 end $$;
 
-lock table public.sessions, public.strength_workouts in access exclusive mode;
-lock table public.strength_sets in share row exclusive mode;
+lock table public.sessions, public.strength_workouts, public.strength_sets in access exclusive mode;
 
 alter table public.strength_workouts
   add constraint strength_workouts_session_id_fkey

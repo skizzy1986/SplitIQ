@@ -95,9 +95,11 @@ line for each new one: what, when (Perth time), who approved it, and the PR.
 | Migration `028_anchor_provenance` (`save_my_cp`, `save_my_hr_anchor`, provenance columns and a lock on `anchors`) | 28 Nov 2026, 9:02 AM | Scott, 9:00 AM | #840 |
 | Migration `031_drop_set_my_rowing_cp` (drops leftover `set_my_rowing_cp`; 028's writers stay) | 29 Nov 2026, 2:41 AM | Scott, 2:38 AM | #849 |
 | Auth setting: minimum password length 8 (dashboard, Email provider; required characters unchanged), matching `invite-signup` and the app (#925, D6 as changed by Scott) | 4 Dec 2026, by 7:14 AM (set by Scott) | Scott, 4 Dec 2026 | #938 |
+| Edge function `invite-signup` v2 (leaked-password check, 8-character minimum; platform version 5), `verify_jwt` off, from `main` at `d45ccd8` | 4 Dec 2026, 8:54 AM | Scott, 4 Dec 2026 | #938 |
 
-Each migration ran its own self-test on apply. `INVITE_SIGNUP_ENABLED` is not
-set yet, so `invite-signup` answers `disabled` until it is. These are on dev
+Each migration ran its own self-test on apply. `INVITE_SIGNUP_ENABLED` is set
+to `true` on dev, so `invite-signup` takes sign-ups. Before it was set, the
+function answered `disabled`. These are on dev
 only; production has none of them (023, 024, 025, 026, 031 and `invite-signup` never go there,
 D32; 027 and 028 are dev only so far and go to production only on Scott's separate yes, after 022).
 

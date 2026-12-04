@@ -76,9 +76,15 @@ supabase functions deploy invite-signup --no-verify-jwt --project-ref niytwgtscl
 `--no-verify-jwt` is needed because the caller has no session yet. The function
 makes its own checks (see above).
 
-v2 (#925: leaked-password check, 8-character minimum): _not yet deployed. Deploy
-to dev only on Scott's yes, from the Gate 3 head, after the web build that knows
-`leaked_password`; record the date, time and version here._
+v2 (#925: leaked-password check, 8-character minimum): deployed to dev on
+4 Dec 2026 at 8:54 AM Perth, on Scott's yes, from `main` at `d45ccd8` (#938).
+That was the platform's version 5, with `verify_jwt` still off. Smoke checks
+used a made-up code and a placeholder email:
+- a 7-character password got `weak_password`;
+- `password123` got `leaked_password`;
+- a random password got `invalid`, because the made-up code was refused.
+
+The random-password check added one attempt to the rate-limit ledger.
 
 ## Minting a code
 

@@ -24,3 +24,13 @@ export function isTestersBuild(env = import.meta.env) {
     return false;
   }
 }
+
+// Home-screen label (#794). User-facing name is "SplitIQ Beta" on a testers
+// build; the official app stays "SplitIQ". Internal identifiers above stay
+// as they are.
+export const PWA_NAME = 'SplitIQ';
+export const PWA_NAME_BETA = 'SplitIQ Beta';
+
+export function pwaDisplayName(env = import.meta.env) {
+  return isTestersBuild(env) ? PWA_NAME_BETA : PWA_NAME;
+}

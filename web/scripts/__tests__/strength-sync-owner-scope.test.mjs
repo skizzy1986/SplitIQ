@@ -406,9 +406,13 @@ describe('034 rollback', () => {
     expect(guard).toContain(
       "end if; if (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.fn_sync_strength_session(uuid)')) is distinct from '152272324ee2b8f26330dcd2e52b509c' or (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.trg_strength_workout_sync()')) is distinct from '71f4531a2278d0fba0e0b0907a0365d9' then raise exception"
     );
-    expect(guard).toMatch(
-      /^do \$\$ begin if to_regclass\('public\.strength_workouts'\) is null or not exists/
-    );
+    // The keys condition is pinned whole too, so "and false" or "and 1=0"
+    // after either not exists (...) fails here.
+    expect(
+      guard.startsWith(
+        "do $$ begin if to_regclass('public.strength_workouts') is null or not exists (select 1 from pg_catalog.pg_constraint where conrelid = 'public.strength_workouts'::regclass and conname = 'strength_workouts_session_owner_fkey') or not exists (select 1 from pg_catalog.pg_constraint where conrelid = 'public.strength_sets'::regclass and conname = 'strength_sets_workout_owner_fkey') then raise exception '034 rollback: 034''s same-owner keys are not on this project"
+      )
+    ).toBe(true);
     expect(rollback).not.toMatch(/raise (notice|warning|info|log)\b/);
     expect([...rollback.matchAll(/\block table /g)]).toHaveLength(1);
     expect(rollback).toContain(

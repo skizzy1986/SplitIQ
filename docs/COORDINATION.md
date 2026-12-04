@@ -5,7 +5,7 @@ before starting work. The official decision log is the private ops repo's
 `docs/ROADMAP.md` (D30 to D36). `VISION.md` still wins where docs disagree;
 see the VISION.md rule below.
 
-Last updated: 2 December 2026, 22:13 Perth (UTC+8). Re-query GitHub
+Last updated: 3 December 2026, 01:15 Perth (UTC+8). Re-query GitHub
 before treating the status section as live.
 
 ## Roadmap order (D31)
@@ -90,6 +90,47 @@ ruling on #744 (at most one target per interval).
 - **Lane turn:** #747a work outside those four files can go ahead after
   Gate 2. The wiring into them waits for its turn in the one-PR PM5 lane
   (Handoff rules below). The Gate 2 spec says where that turn falls.
+
+## Orchestrator role on SplitIQ dev (D39)
+
+Recorded 2 December 2026, Perth (UTC+8). Scott gave the Orchestrator bot access
+to SplitIQ dev, "with a clearly delineated role". It was one of the four items
+gating the first tester invites ([#788](https://github.com/skizzy1986/SplitIQ/issues/788)).
+Once testers sign up, dev holds real people's rows, so the role is written down
+before the first invite.
+
+- **Who:** the Orchestrator only. The other bots get no database connection.
+- **Where:** SplitIQ dev (`niytwgtsclzuhyggvbhd`) only, never production.
+  - The Supabase connector is scoped to the project
+    (`https://mcp.supabase.com/mcp?project_ref=niytwgtsclzuhyggvbhd&features=database,debugging,docs`).
+  - Project scoping turns the account tools off, so production cannot be
+    reached through it.
+  - Scott sets this up on the bots' platform; Claude Code cannot see or change
+    it.
+- **Allowed without asking:**
+  - catalogue queries (`pg_catalog`, `information_schema`), tables, migrations,
+    the security and performance advisors, and logs;
+  - count-only queries on tables other than `sessions`, `strava_*` and
+    `backup_snapshots`. A result never holds a `user_id`, an email or a row value.
+- **Allowed only with Scott's explicit yes, given each time:**
+  - Applying a migration file that is merged on `main`. Send it byte for byte
+    with `apply_migration`, named after the file stem.
+  - Then do the read-back, and add an apply record to `docs/DEV_DATABASE.md`.
+- **Never:**
+  - read tester rows, or copy any of their contents into an issue, PR, prompt
+    or log (this includes emails from `auth.users`);
+  - read `sessions`, a `strava_*` table or `backup_snapshots` in any form;
+  - insert, update or delete rows, including invite codes, sample data and
+    anchors;
+  - run DDL through `execute_sql`;
+  - deploy edge functions, or change secrets or Auth settings;
+  - ban, purge or delete a user (the #795 runbook is Scott's);
+  - touch production.
+- **How this is enforced:** the project scope is mechanical. Everything else is a
+  rule. The connector runs as a privileged Postgres role, so row-level security
+  does not limit it, and a read-only connector would still read every row.
+- **Claude Code** keeps its own lane: it applies the migrations it builds, on
+  Scott's yes, as before.
 
 ## #819 lane call (decision 14)
 

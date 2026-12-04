@@ -200,6 +200,17 @@ describe('034: guards and keys', () => {
     }
   });
 
+  it('md5 guards test the live body directly, with nothing short-circuiting them', () => {
+    for (const [fn, sig] of [
+      ['610f36f6b796e136052d2f416ffee23c', 'fn_sync_strength_session(uuid)'],
+      ['5052f3366d5327e36ca5243c91e1fa84', 'trg_strength_workout_sync()'],
+    ]) {
+      expect(sql).toContain(
+        `end if; if (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.${sig}')) is distinct from '${fn}' then raise exception '034: `
+      );
+    }
+  });
+
   it('locks the tables, then pre-checks with booleans only, before any change', () => {
     // All three in one statement: a later upgrade from a weaker lock could
     // deadlock with a reader of strength_set_metrics and fail the apply.
@@ -318,19 +329,44 @@ describe('034: self-tests', () => {
   });
 });
 
-describe('034 self-tests', () => {
-  // Each case must still raise when its property breaks; a case whose raise
-  // was deleted would pass on a broken apply.
-  const ids = [
-    ...['a1', 'a2', 'a3', 'a4'],
-    ...['k1', 'k2', 'k3', 'k4', 'k5', 'k6'],
-    ...['b1', 'b2', 'b3', 'b4', 'b5', 'b6'],
-  ];
-  for (const id of ids) {
-    it(`case ${id} raises an exception when it fails`, () => {
-      expect(sql).toContain(`raise exception '034 self-test ${id}:`);
+describe('034: each self-test case raises', () => {
+  // Every raise is pinned, not just one per case: a case with several asserts
+  // whose one raise was deleted would pass on a broken apply. Adding or
+  // removing an assert means updating this count on purpose.
+  const raises = {
+    a0: 1,
+    a1: 2,
+    a2: 1,
+    a3: 1,
+    a4: 2,
+    k1: 1,
+    k2: 1,
+    k3: 1,
+    k4: 1,
+    k5: 2,
+    k6: 2,
+    b1: 2,
+    b2: 1,
+    b3: 4,
+    b4: 2,
+    b5: 1,
+    b6: 1,
+  };
+  for (const [id, n] of Object.entries(raises)) {
+    it(`case ${id} has its ${n} raise${n > 1 ? 's' : ''}`, () => {
+      const found =
+        sql.split(`raise exception '034 self-test ${id}:`).length - 1;
+      expect(found).toBe(n);
     });
   }
+  it('has no case this test does not know', () => {
+    const ids = new Set(
+      [...sql.matchAll(/raise exception '034 self-test ([a-z]\d+):/g)].map(
+        (m) => m[1]
+      )
+    );
+    expect([...ids].sort()).toEqual(Object.keys(raises).sort());
+  });
   it('never downgrades a failure to a notice', () => {
     expect(sql).not.toMatch(/raise (notice|warning|info|log)\b/);
   });
@@ -365,9 +401,14 @@ describe('034 rollback', () => {
     expect(guard).toContain(
       "raise exception '034 rollback: the sync functions are not 034''s bodies"
     );
-    // A guard short-circuited to always-false would let the rollback run on
-    // bodies it was not written against.
-    expect(guard).not.toMatch(/\b(false|true)\b/);
+    // The whole md5 condition is pinned, so a guard short-circuited to
+    // always-false (`if false and ...`, `if 1=0 and ...`) fails here.
+    expect(guard).toContain(
+      "end if; if (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.fn_sync_strength_session(uuid)')) is distinct from '152272324ee2b8f26330dcd2e52b509c' or (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.trg_strength_workout_sync()')) is distinct from '71f4531a2278d0fba0e0b0907a0365d9' then raise exception"
+    );
+    expect(guard).toMatch(
+      /^do \$\$ begin if to_regclass\('public\.strength_workouts'\) is null or not exists/
+    );
     expect(rollback).not.toMatch(/raise (notice|warning|info|log)\b/);
     expect([...rollback.matchAll(/\block table /g)]).toHaveLength(1);
     expect(rollback).toContain(

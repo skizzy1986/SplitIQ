@@ -14,6 +14,11 @@
 // sessions / strength rows for the two ids, then deletes the auth users, then
 // asserts nothing is left (exit non-zero otherwise).
 //
+// Same-owner links (#935): needs migration 034 on dev. One account cannot
+// link a strength workout to the other's session, or add a set to the
+// other's workout (the foreign key refuses it: 23503, which PostgREST returns
+// as 409), and the lift-history embed (useLiftHistory) still resolves.
+//
 // Cleanup scope: only the tables this script and sample_data_load write.
 // Purging a whole account (coach_log, vitals, strava_* and the rest) is
 // #795's job. This script must never delete strava_* rows.
@@ -172,9 +177,16 @@ async function inviteSignup(base, anonKey, { email, password, code }) {
   }
 }
 
+// The select web/src/hooks/useLiftHistory.js sends (the test pins the copy).
+export const LIFT_HISTORY_SELECT =
+  'workout_date, strength_sets(exercise_name, weight_kg, reps, is_warmup, completed, hold_seconds)';
+
 const inList = (values) => `in.(${values.join(',')})`;
 const query = (params) => new globalThis.URLSearchParams(params).toString();
 const rejectedByRls = (res) => res.status === 403 && res.data?.code === '42501';
+const refusedByForeignKey = (res) =>
+  res.status === 409 && res.data?.code === '23503';
+const outcome = (res) => `status=${res.status} code=${res.data?.code ?? ''}`;
 
 export async function runIsolation({
   url,
@@ -442,6 +454,90 @@ export async function runIsolation({
       'A cannot call sample_data_clear for B',
       rejectedByRls(privileged),
       `status=${privileged.status} code=${privileged.data?.code ?? ''}`
+    );
+
+    // Same-owner links (#935).
+    const aRow = rows.find((r) => r.user_id === a.userId);
+    const ownWorkout = async (account) => {
+      const res = await asUser(
+        account,
+        `/rest/v1/strength_workouts?select=id&label=eq.${encodeURIComponent(label)}`
+      );
+      const found = Array.isArray(res.data) ? res.data : [];
+      check(
+        `${account.tag} finds its own isolation workout`,
+        res.ok && found.length === 1,
+        res.ok ? `count=${found.length}` : String(res.status)
+      );
+      return found[0];
+    };
+    const aWorkout = await ownWorkout(a);
+    const bWorkout = await ownWorkout(b);
+
+    const linkNew = await asUser(b, '/rest/v1/strength_workouts', {
+      method: 'POST',
+      prefer: 'return=minimal',
+      body: { label: `${label} link`, user_id: b.userId, session_id: aRow.id },
+    });
+    check(
+      'B cannot link a new workout to A session',
+      refusedByForeignKey(linkNew),
+      outcome(linkNew)
+    );
+    const linkOwn = await asUser(
+      b,
+      `/rest/v1/strength_workouts?id=eq.${bWorkout.id}`,
+      {
+        method: 'PATCH',
+        prefer: 'return=minimal',
+        body: { session_id: aRow.id },
+      }
+    );
+    check(
+      'B cannot link its own workout to A session',
+      refusedByForeignKey(linkOwn),
+      outcome(linkOwn)
+    );
+    const setOnA = await asUser(b, '/rest/v1/strength_sets', {
+      method: 'POST',
+      prefer: 'return=minimal',
+      body: {
+        user_id: b.userId,
+        workout_id: aWorkout.id,
+        exercise_name: 'Isolation',
+        set_index: 1,
+      },
+    });
+    check(
+      'B cannot add a set to A workout',
+      refusedByForeignKey(setOnA),
+      outcome(setOnA)
+    );
+    const aAfter = await admin(
+      `/rest/v1/sessions_no_strava?select=id,user_id&id=eq.${aRow.id}`
+    );
+    check(
+      'A session unchanged after B link attempts',
+      aAfter.ok &&
+        Array.isArray(aAfter.data) &&
+        aAfter.data.length === 1 &&
+        aAfter.data[0].user_id === a.userId,
+      aAfter.ok ? `count=${aAfter.data?.length}` : String(aAfter.status)
+    );
+
+    // One key per pair, so PostgREST can still pick the relationship
+    // (an ambiguous embed is PGRST201). supabase-js strips the spaces.
+    const liftSelect = encodeURIComponent(
+      LIFT_HISTORY_SELECT.replace(/\s+/g, '')
+    );
+    const embed = await asUser(
+      a,
+      `/rest/v1/strength_workouts?select=${liftSelect}&order=workout_date.asc`
+    );
+    check(
+      'lift-history embed resolves',
+      embed.status === 200 && Array.isArray(embed.data),
+      outcome(embed)
     );
 
     report.ok = report.checks.every((c) => c.pass);

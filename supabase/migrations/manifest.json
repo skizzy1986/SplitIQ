@@ -332,6 +332,13 @@
       "reason": "SplitIQ dev only, never production (D32): testers never get a production account, so production has no tester to remove, and production stays unapplied by design (#795). This manifest tracks production. Refuses to apply unless 023's invite_codes and 024's sample_data_clear are present. Applied to SplitIQ dev only (niytwgtsclzuhyggvbhd), version 20261204013209, 4 Dec 2026 9:32 AM Perth (AWST), on Scott's yes. Not applied to production.",
       "note": "purge_account(p_user_id, p_confirm_email, p_dry_run default true, p_allow_orphan default false): service_role only, SECURITY DEFINER, empty search_path. Deletes every row one account owns in the 20 per-user public tables, after an email confirmation, a ban check, a coverage guard and a cross-owner guard. Dry run by default; counts from GET DIAGNOSTICS; never reads sessions or strava_*. Writes no rows on apply (the self-test rolls back).",
       "issue": 795
+    },
+    {
+      "file": "034_strength_sync_owner_scope.sql",
+      "status": "unapplied",
+      "reason": "Not applied to either project yet; this manifest tracks production. Dev first (SplitIQ dev, niytwgtsclzuhyggvbhd) on Scott's yes; production only on his separate yes, after 022 (#790).",
+      "note": "Scopes every sessions write in fn_sync_strength_session and trg_strength_workout_sync to the workout owner (and the Log row aggregate to the owner's sets), then replaces the two link keys with same-owner ones: strength_workouts (session_id, user_id) -> sessions (id, user_id) ON DELETE SET NULL (session_id), and strength_sets (workout_id, user_id) -> strength_workouts (id, user_id) ON DELETE CASCADE, on new UNIQUE (id, user_id) keys. Guards: PostgreSQL 15+, 022 applied, strict md5 of both live bodies, and a boolean pre-check. Grants unchanged. Writes no rows on apply (the self-tests roll back).",
+      "issue": 935
     }
   ],
   "liveOnly": [

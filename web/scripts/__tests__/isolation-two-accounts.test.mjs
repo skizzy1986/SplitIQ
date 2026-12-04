@@ -6,6 +6,7 @@ import { hashCode } from '../mint-invite-code.mjs';
 import {
   DEV_HOST,
   DEV_PROJECT_REF,
+  LIFT_HISTORY_SELECT,
   PRODUCTION_PROJECT_REF,
   assertSafeTarget,
   headers,
@@ -18,6 +19,13 @@ const SOURCE = readFileSync(
   join(
     dirname(fileURLToPath(import.meta.url)),
     '../isolation-two-accounts.mjs'
+  ),
+  'utf8'
+);
+const LIFT_HISTORY_HOOK = readFileSync(
+  join(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../src/hooks/useLiftHistory.js'
   ),
   'utf8'
 );
@@ -49,7 +57,8 @@ function matches(row, params) {
 }
 
 // In-memory stand-in for the dev project: owner-only RLS on OWNED tables,
-// service key bypasses it. `opts` breaks one behaviour per test.
+// service key bypasses it, and 034's same-owner keys on workout -> session and
+// set -> workout (23503, returned as 409). `opts` breaks one behaviour per test.
 function fakeSupabase(opts = {}) {
   const tables = {
     sessions: [],
@@ -150,6 +159,22 @@ function fakeSupabase(opts = {}) {
     if (!rows) return reply(404, { code: 'PGRST205' });
     const owned = OWNED.includes(table) && !isService;
     const visible = (r, leak) => !owned || leak || r.user_id === caller;
+    // 034: a link must point at a row with the same owner (RLS is not checked).
+    const crossOwner = (row) => {
+      if (opts.leakLink) return false;
+      const target =
+        table === 'strength_workouts' && row.session_id != null
+          ? tables.sessions.find((s) => s.id === row.session_id)
+          : table === 'strength_sets' && row.workout_id != null
+            ? tables.strength_workouts.find((w) => w.id === row.workout_id)
+            : undefined;
+      return target !== undefined && target.user_id !== row.user_id;
+    };
+    const fkRefused = () =>
+      reply(409, {
+        code: '23503',
+        message: `insert or update on table "${table}" violates foreign key constraint`,
+      });
 
     if (method === 'GET') {
       return reply(
@@ -165,10 +190,15 @@ function fakeSupabase(opts = {}) {
           message: `new row violates row-level security policy for table "${table}"`,
         });
       }
+      if (crossOwner(row)) return fkRefused();
       rows.push({ id: nextId++, ...row });
       return reply(201);
     }
     if (method === 'PATCH') {
+      const hit = rows.filter(
+        (r) => visible(r, opts.leakUpdate) && matches(r, params)
+      );
+      if (hit.some((r) => crossOwner({ ...r, ...body }))) return fkRefused();
       for (const r of rows) {
         if (visible(r, opts.leakUpdate) && matches(r, params))
           Object.assign(r, body);
@@ -289,6 +319,11 @@ describe('runIsolation against a correct RLS fake', () => {
     expect(names).toContain('A cannot insert a sessions row owned by B');
     expect(names).toContain('B sessions unchanged after A write attempts');
     expect(names).toContain('A cannot change B user_training_settings');
+    expect(names).toContain('B cannot link a new workout to A session');
+    expect(names).toContain('B cannot link its own workout to A session');
+    expect(names).toContain('B cannot add a set to A workout');
+    expect(names).toContain('A session unchanged after B link attempts');
+    expect(names).toContain('lift-history embed resolves');
     for (const t of Object.values(fake.tables)) expect(t).toEqual([]);
     expect(fake.users).toEqual([]);
   });
@@ -368,6 +403,49 @@ describe('runIsolation fails when isolation is broken', () => {
   it('fails if A can read B strength_workouts', async () => {
     install({ leakReads: true });
     await expect(run()).rejects.toThrow(/reads only its own strength_workouts/);
+  });
+
+  it('fails if B can link to A session or A workout (no same-owner key)', async () => {
+    install({ leakLink: true });
+    await expect(run()).rejects.toThrow(
+      /B cannot link a new workout to A session \(status=201/
+    );
+  });
+
+  it('fails if the link is refused for a reason other than the foreign key', async () => {
+    install({
+      override: ({ url, method }) =>
+        method === 'PATCH' && url.pathname === '/rest/v1/strength_workouts'
+          ? { status: 403, body: { code: '42501' } }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(
+      /B cannot link its own workout to A session \(status=403 code=42501\)/
+    );
+  });
+
+  it('fails if the set link is not refused', async () => {
+    install({
+      override: ({ url, method }) =>
+        method === 'POST' && url.pathname === '/rest/v1/strength_sets'
+          ? { status: 201 }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(/B cannot add a set to A workout/);
+  });
+
+  it('fails if the lift-history embed is ambiguous', async () => {
+    install({
+      override: ({ url, method }) =>
+        method === 'GET' &&
+        url.pathname === '/rest/v1/strength_workouts' &&
+        (url.searchParams.get('select') || '').includes('strength_sets(')
+          ? { status: 300, body: { code: 'PGRST201' } }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(
+      /lift-history embed resolves \(status=300 code=PGRST201\)/
+    );
   });
 
   it('fails if the settings PATCH is refused instead of filtered', async () => {
@@ -475,6 +553,10 @@ describe('source guard', () => {
     expect(SOURCE).toMatch(
       /no foreign key from sessions or strength_workouts/i
     );
+  });
+
+  it('probes the same lift-history select the app sends', () => {
+    expect(LIFT_HISTORY_HOOK).toContain(`'${LIFT_HISTORY_SELECT}'`);
   });
 
   it('does not insert into the generated date_iso column', () => {

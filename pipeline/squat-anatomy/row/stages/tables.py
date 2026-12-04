@@ -39,15 +39,50 @@ def timing(zs):
     return line, rates, events
 
 
-def figures(ro, zs, line, events, exit_y):
+def knee_centre_x(zs, epi):
+    """The knee centre's fore-aft place (m) at the 49 samples: the femoral epicondyle centre (``epi``, femur-local,
+    stroke.Setup.epi: the point the kinetics take as the knee) on the stroke cache's frames."""
+    F = zs['frames'][:, stroke.FRAMES.index('femur_r')]
+    return F[:, 0, :3] @ epi + F[:, 0, 3]
+
+
+def crossings(ro, knee_x):
+    """Where the handle passes over the knee, in the drive and then in the recovery, as Gate 1 reads the clearance
+    ("above the knees at both crossings"): for each, its place in samples (2 dp) and the knee clearance there (mm, 1
+    dp). The handle's centre x (the readout's, as written) less the knee centre's (``knee_x``, 49) changes sign
+    between two neighbouring samples where the handle passes over the knee: from ahead of it to behind it in the
+    drive (samples 0 to 19), and back in the recovery (19 to 48). The place is where that difference, linear between
+    the two samples, is zero; the clearance there is the two samples' kneeClear, linear to the same place. A phase
+    with no crossing or more than one, or without a leg bone under the handle at both of its crossing's samples, is
+    refused."""
+    d = np.array([r['handle'][0] for r in ro], float) - knee_x
+    out = []
+    for phase, lo, hi in (('drive', 0, stroke.DRIVE), ('recovery', stroke.DRIVE, stroke.NS - 1)):
+        ks = [k for k in range(lo, hi) if (d[k] > 0) != (d[k + 1] > 0)]
+        if len(ks) != 1:
+            raise kinetics.KineticsError(f'the handle passes over the knee {len(ks)} times in the {phase}, not once')
+        k = ks[0]
+        c0, c1 = ro[k]['kneeClear'], ro[k + 1]['kneeClear']
+        if c0 is None or c1 is None:
+            raise kinetics.KineticsError(f'no leg bone under the handle where it passes over the knee in the {phase} '
+                                         f'(samples {k} and {k + 1})')
+        f = float(d[k] / (d[k] - d[k + 1]))
+        out.append((round(k + f, 2), round(c0 + f * (c1 - c0), 1)))
+    return out
+
+
+def figures(ro, zs, line, events, exit_y, knee_x):
     """The model's figure for each Gate 1 target id (targets.TARGETS), and the also-reported figures: from the
     readout as written where it has them, so they are the manifest's own numbers, and from the stroke cache's timing
-    line and rates."""
+    line and rates. kneeClearance is the lesser clearance where the handle passes over the knee (crossings(), on
+    ``knee_x``, the knee centre's x at the 49 samples); beside it are reported both crossings and the least clearance
+    over every sample with a leg bone under the handle (the reading spec-759 §7 V1 predicted), with the handle's x
+    less the knee centre's there (m, + ahead)."""
     col = lambda key: np.array([r[key] for r in ro[:-1]], float)
     D = stroke.DRIVE
     trunk, hip, elbow, knee = col('trunk'), col('hip'), col('elbow'), col('knee')
-    clear = [(r['kneeClear'], k) for k, r in enumerate(ro[:-1]) if r['kneeClear'] is not None]
-    least = min(clear)
+    (drive_at, drive_mm), (recovery_at, recovery_mm) = crossings(ro, knee_x)
+    least = min((r['kneeClear'], k) for k, r in enumerate(ro[:-1]) if r['kneeClear'] is not None)
     a, b = line['a'], line['b']
     # the measured rows are engstrom.RATE_TRIALS' in order, each target named by its trial's nominal rate
     catch = {'catchPosition' + trial.split()[1].split('.')[0]: 100 * (1 - (a + b * spm) * spm / 60)
@@ -58,12 +93,16 @@ def figures(ro, zs, line, events, exit_y):
         trunkFinishCoaching=trunk[D], trunkFinishCeiling=trunk[D], trunkFinish=trunk[D],
         shinCatch=ro[0]['shin'], kneeCatch=knee[0], kneeFinish=knee[D], hipRange=round(np.ptp(hip), 2),
         elbowCatch=elbow[0], elbowFinish=elbow[D], elbowRange=round(np.ptp(elbow), 2),
-        handleHeight=round(100 * (ro[0]['handle'][1] - exit_y), 2), kneeClearance=least[0],
+        handleHeight=round(100 * (ro[0]['handle'][1] - exit_y), 2), kneeClearance=min(drive_mm, recovery_mm),
         drive20=float(rate[20][1]), recovery20=float(rate[20][2]), ratio20=float(rate[20][4]),
         drive32=float(rate[32][1]), recovery32=float(rate[32][2]), ratio32=float(rate[32][4]),
         strokeLength=round(np.ptp([r['handle'][0] for r in ro[:-1]]), 4),
         sequence=[name for name, _ in events], **catch)
-    reported = dict(kneeClearanceSample=least[1], shinLargest=max(col('shin')),
+    reported = dict(kneeClearanceDrive=dict(mm=drive_mm, sample=drive_at),
+                    kneeClearanceRecovery=dict(mm=recovery_mm, sample=recovery_at),
+                    kneeClearanceLeast=dict(mm=least[0], sample=least[1],
+                                            fromKnee=round(float(ro[least[1]]['handle'][0] - knee_x[least[1]]), 4)),
+                    shinLargest=max(col('shin')),
                     crestTravel=round(np.ptp(col('crest')), 4), shoulderRange=round(np.ptp(col('shoulder')), 2),
                     shoulderRangeMeasured=round(float(zs['shoulder_range']), 2))
     return {k: (float(v) if isinstance(v, (float, np.floating)) else v) for k, v in out.items()}, reported
@@ -124,12 +163,16 @@ def compute(sh, ctx, zs, za, zm, log=print):
     ro = readouts.cycle(zs['frames'], stroke.FRAMES, zs['q'], setup, info, za['handle_x'], handle_y, seat[:, 0],
                         exit_xy, legs, value['handle_r'], m['F'] / kinetics.F_PEAK)
     line, rates, events = timing(zs)
-    figs, reported = figures(ro, zs, line, events, exit_xy[1])
+    figs, reported = figures(ro, zs, line, events, exit_xy[1], knee_centre_x(zs, setup.epi))
     for ln in grade(figs):
         log(ln)
-    log('knee clearance: least %.1f mm at sample %d; also reported: %s' % (
-        figs['kneeClearance'], reported['kneeClearanceSample'],
-        ', '.join(f'{k} {v}' for k, v in reported.items() if k != 'kneeClearanceSample')))
+    drive, recovery, least = (reported[k] for k in ('kneeClearanceDrive', 'kneeClearanceRecovery',
+                                                    'kneeClearanceLeast'))
+    log('knee clearance where the handle passes over the knee: %.1f mm in the drive (sample %.2f), %.1f mm in the '
+        'recovery (sample %.2f); least over the stroke %.1f mm at sample %d, the handle %+.4f m from the knee centre; '
+        'also reported: %s' % (drive['mm'], drive['sample'], recovery['mm'], recovery['sample'], least['mm'],
+                               least['sample'], least['fromKnee'],
+                               ', '.join(f'{k} {v}' for k, v in reported.items() if not k.startswith('kneeClearance'))))
     lengths = {str(int(i)): [round(float(x), 1) for x in row] for row, i in zip(zm['mlen'], zm['mlen_ids'])
                if names[int(i)] not in NOLEN}
     force = dict(form=SHAPE, a=fit['a'], b=fit['b'], peakAt=kinetics.PEAK_AT, meanOverPeak=kinetics.MEAN_OVER_PEAK,

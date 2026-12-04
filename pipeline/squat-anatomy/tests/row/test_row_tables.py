@@ -1,8 +1,8 @@
-"""Stage tables (spec-759 §2.11; errata rows 40 and 41): the handle force from its three cited quantities, the
+"""Stage tables (spec-759 §2.11; errata rows 40 to 42): the handle force from its three cited quantities, the
 quasi-static moments, the activation and the readout. All of it is modelled. The force's constants are checked
 against their quotes in row/references.py, the leg and trunk expressions against the squat's own, the moments against
-a hand calculation, and the committed tables.json for its shape, its rounding and the two timings errata row 41 ties
-to the literature (research L, quoted in row/references.py)."""
+a hand calculation, and the committed tables.json for its shape, its rounding, the knee clearance at the two
+crossings and the two timings errata row 41 ties to the literature (research L, quoted in row/references.py)."""
 import json
 import re
 
@@ -14,6 +14,7 @@ from row import references, targets
 from row.model import activation, erg, kinetics, stroke
 from row.model import motion as motion_model
 from row.model.squatdata import frame_stack
+from row.stages import tables as stage
 from squat.inputs import STL_BUILD
 from squat.model import activation as squat_activation
 from squat.model.kinetics import BW, G
@@ -72,6 +73,26 @@ def test_the_force_peaks_where_its_source_puts_it_and_its_drive_time_mean_is_fit
     assert abs(kinetics.travel_mean(a, b) - (f[0] / 2 + f[1:-1].sum() + f[-1] / 2) * (x[1] - x[0])) < 1e-8
     assert kinetics.expected_travel_mean() == kinetics.POWER_W * 60 / kinetics.RATE_SPM / kinetics.DRIVE_LENGTH_M / \
         kinetics.MAX_FORCE_N
+
+
+def test_a_force_that_cannot_be_fitted_is_refused_in_one_line(monkeypatch):
+    """Errata row 42 (3): scipy's brentq raises a ValueError when the bracket's two ends do not differ in sign and a
+    RuntimeError when it does not converge (scipy/optimize/_zerosmodule.c); fit() refuses either as a one-line
+    KineticsError, which the CLI maps to exit 6 (test_row_stages.py). A handle that travels the whole drive in its
+    first interval leaves the force's drive-time mean under 0.477 of its peak for every a in the bracket."""
+    s = kinetics.travel(np.r_[0.5, np.full(DRIVE, -0.7), np.zeros(29)])
+    assert s.tolist() == [0.0] + [1.0] * DRIVE
+    with pytest.raises(kinetics.KineticsError, match=r'^the handle force cannot be fitted: no a from 0\.1 to 10 '
+                                                     r'.*\(f\(a\) and f\(b\) must have different signs\)$') as e:
+        kinetics.fit(s)
+    assert '\n' not in str(e.value)
+
+    def stalls(*args, **kwargs):
+        raise RuntimeError('Failed to converge after 100 iterations.')
+    monkeypatch.setattr(kinetics.optimize, 'brentq', stalls)
+    with pytest.raises(kinetics.KineticsError, match=r'\(Failed to converge after 100 iterations\.\)$') as e:
+        kinetics.fit(np.linspace(0.0, 1.0, DRIVE + 1))
+    assert '\n' not in str(e.value)
 
 
 def test_the_travel_starts_once_the_handle_comes_back_past_the_catch():
@@ -280,9 +301,73 @@ def test_the_figures_are_the_readouts_own_numbers(tables):
     assert (f['trunkCatch'], f['kneeCatch'], f['kneeFinish'], f['elbowFinish']) == (
         ro[0]['trunk'], ro[0]['knee'], ro[DRIVE]['knee'], ro[DRIVE]['elbow'])
     assert f['handleHeight'] == round(100 * (ro[0]['handle'][1] - erg.CHAIN['chain_exit_y']['value']), 2)
-    assert f['kneeClearance'] == min(r['kneeClear'] for r in ro if r['kneeClear'] is not None)
+    assert f['kneeClearance'] == min(tables['reported'][k]['mm'] for k in ('kneeClearanceDrive',
+                                                                          'kneeClearanceRecovery'))
     text = json.dumps(tables)                            # errata row 41: the moments stay in the stage's log
     assert not any(f'"{key}"' in text for key in kinetics.MOMENTS)
+
+
+def _crossing_readout():
+    """A readout and knee line for crossings(): the handle 0.3 m ahead of the knee centre at samples 0 to 9 and 38 to
+    48, 0.1 m behind it from 10 to 37; a leg bone under it from 9 to 38."""
+    x = np.r_[np.full(10, 0.3), np.full(28, -0.1), np.full(11, 0.3)]
+    clear = {9: 300.0, 10: 320.0, 37: 290.0, 38: 330.0}
+    ro = [dict(handle=[float(v), 0.7483], kneeClear=clear.get(k, 250.0 if 10 < k < 37 else None))
+          for k, v in enumerate(x)]
+    return ro, np.zeros(49)
+
+
+def test_a_crossing_is_where_the_handle_passes_the_knee_centre_linear_between_samples():
+    """Errata row 42 (2), crossings(): in the drive the handle passes from 0.3 m ahead of the knee centre to 0.1 m
+    behind it between samples 9 and 10, three quarters of the way (9.75); in the recovery back between 37 and 38, a
+    quarter of the way (37.25). The clearance there is the two samples', linear to the same place. A phase that passes
+    the knee other than once, or without a leg bone under the handle at its crossing's two samples, is refused in one
+    line."""
+    ro, knee_x = _crossing_readout()
+    assert stage.crossings(ro, knee_x) == [(9.75, 315.0), (37.25, 300.0)]
+    ro[5]['handle'][0] = -0.1
+    with pytest.raises(kinetics.KineticsError, match=r'^the handle passes over the knee 3 times in the drive, not '
+                                                     r'once$'):
+        stage.crossings(ro, knee_x)
+    ro, knee_x = _crossing_readout()
+    for r in ro[38:]:
+        r['handle'][0] = -0.1
+    with pytest.raises(kinetics.KineticsError, match=r'^the handle passes over the knee 0 times in the recovery, '
+                                                     r'not once$'):
+        stage.crossings(ro, knee_x)
+    ro, knee_x = _crossing_readout()
+    ro[10]['kneeClear'] = None
+    with pytest.raises(kinetics.KineticsError, match=r'^no leg bone under the handle where it passes over the knee '
+                                                     r'in the drive \(samples 9 and 10\)$'):
+        stage.crossings(ro, knee_x)
+
+
+def test_the_knee_clearance_is_read_where_the_handle_passes_over_the_knee(tables, stroke_cache, stroke_setup):
+    """Errata row 42 (2): Gate 1 reads the clearance "above the knees at both crossings", as targets.py's convention
+    does. The handle's x passes the knee centre's (the epicondyle centre on the cached frames) once in the drive and
+    once in the recovery, each read linearly between its two samples; kneeClearance is the lesser. Beside them, the
+    least over every sample with a leg bone under the handle (spec-759 §7 V1's reading), the handle behind the knee."""
+    ro, f, rep = tables['readout'], tables['figures'], tables['reported']
+    assert 'at both crossings' in next(t for t in targets.TARGETS if t['id'] == 'kneeClearance')['convention']
+    knee_x = stage.knee_centre_x(stroke_cache, stroke_setup.epi)
+    for k in (0, DRIVE, 33):
+        F = dict(zip(stroke.FRAMES, stroke_cache['frames'][k]))
+        assert knee_x[k] == pytest.approx((F['femur_r'][:3, :3] @ stroke_setup.epi + F['femur_r'][:3, 3])[0], abs=1e-12)
+    d = np.array([r['handle'][0] for r in ro]) - knee_x
+    for key, lo, hi, ahead in (('kneeClearanceDrive', 0, DRIVE, True), ('kneeClearanceRecovery', DRIVE, 48, False)):
+        c = rep[key]
+        k = int(c['sample'])
+        assert [j for j in range(lo, hi) if (d[j] > 0) != (d[j + 1] > 0)] == [k] and (d[k] > 0) == ahead, key
+        t = d[k] / (d[k] - d[k + 1])
+        c0, c1 = ro[k]['kneeClear'], ro[k + 1]['kneeClear']
+        assert c['sample'] == round(k + t, 2) and c['mm'] == round(c0 + t * (c1 - c0), 1), key
+        assert min(c0, c1) <= c['mm'] <= max(c0, c1), key
+    assert f['kneeClearance'] == min(rep['kneeClearanceDrive']['mm'], rep['kneeClearanceRecovery']['mm']) > 0
+    least = rep['kneeClearanceLeast']
+    assert (least['mm'], least['sample']) == min((r['kneeClear'], k) for k, r in enumerate(ro[:-1])
+                                                 if r['kneeClear'] is not None)
+    assert least['mm'] < f['kneeClearance'] and least['fromKnee'] == round(
+        ro[least['sample']]['handle'][0] - knee_x[least['sample']], 4) < 0
 
 
 def _peak(tables, names, n):
@@ -309,9 +394,10 @@ def test_the_knee_extensors_peak_in_the_first_half_of_the_drive(tables, names):
 
 
 def test_the_elbow_flexors_pull_late_in_the_drive_and_rest_in_the_recovery(tables, names):
-    """Errata row 41 (ii): the elbow flexors peak in the drive, after the knee extensors' peak, and their recovery
-    level is under their drive mean. elliottIsbs: the biceps' onset follows the force's, within the drive;
-    shaharudin2014, fixed ergometer: brachioradialis in the second half of the drive."""
+    """Errata row 41 (ii), as row 42 (4) reads it: the elbow flexors peak in the drive, after the knee extensors'
+    peak, and their largest value in the recovery is under their drive mean. elliottIsbs: the biceps' onset follows
+    the force's, within the drive; shaharudin2014, fixed ergometer: brachioradialis in the second half of the
+    drive."""
     assert 'activation onset occurred following force initiation' in _quote(
         'elliottIsbs', 'the biceps brachii and the arms (Results, Discussion and Conclusion)')
     fixed = _quote('shaharudin2014', 'the fixed ergometer (Results)')
@@ -320,7 +406,7 @@ def test_the_elbow_flexors_pull_late_in_the_drive_and_rest_in_the_recovery(table
     knee = max(_peak(tables, names, n)[1] for n in KNEE_EXTENSORS)
     for n in ELBOW_FLEXORS:
         a, k = _peak(tables, names, n)
-        assert knee < k <= DRIVE and a[DRIVE + 1:].mean() < a[:DRIVE + 1].mean(), n
+        assert knee < k <= DRIVE and a[DRIVE + 1:].max() < a[:DRIVE + 1].mean(), n
 
 
 def test_the_timing_and_the_force_are_the_stroke_caches_and_the_fit(tables, stroke_cache):

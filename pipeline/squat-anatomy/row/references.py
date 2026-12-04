@@ -592,7 +592,8 @@ REFS = {
     'elliottIsbs': dict(
         citation='Elliott, Schneider, Zebas & Layne, Electromyographic responses and force application associated '
                  'with two land rowing modes, International Symposium on Biomechanics in Sports (ISBS); its year is '
-                 'not printed in the text this project read',
+                 'not printed in the text this project read (no open licence: the archive states that its authors can '
+                 'retain copyright, granting ISBS the right of first publication; cited for facts only)',
         locator='ISBS Conference Proceedings Archive: ojs.ub.uni-konstanz.de/cpa/article/view/2625/2467; the PDF\'s '
                 'text layer (an OCR, garbled in places; Figure 1 unreadable) read by the slice\'s research L on '
                 '2026-12-04 (research-L-knee-demand.md), for the activation\'s knee and elbow demands (errata row 41)',
@@ -609,7 +610,9 @@ REFS = {
              'minimally to initiate force at the beginning of the rowing motion."'),
         )),
     'shaharudin2014': dict(
-        citation='Shaharudin, Zanotto & Agrawal (2014), J Sports Sci Med 13: 793–800',
+        citation='Shaharudin, Zanotto & Agrawal (2014), J Sports Sci Med 13: 793–800 (© Journal of Sports Science and '
+                 'Medicine, as the article prints it; the journal\'s site names CC BY-NC-ND 4.0 and allows personal, '
+                 'non-commercial use; cited for facts only)',
         locator='jssm.org/13-4-793.p_d_f (PMC4234948); the text read by the slice\'s research L on 2026-12-04 '
                 '(research-L-knee-demand.md), its Figure 1\'s EMG curves not viewed, for the activation\'s elbow '
                 'demand (errata row 41)',
@@ -643,6 +646,15 @@ REFS = {
                        'are minor differences to the concept 2 i can live with it'),
             ('row 23, the grip', 'set hands as wide as possible while fully gripping the handle'),
             ('row 23, the feet', 'a straighter foot angle seems better'),
+        )),
+    'strokeV2': dict(
+        citation='The stroke v2 amendment to spec-759 (spec-759-stroke-v2.md), approved by the owner at the slice\'s '
+                 'second Gate 2 (2026-12-02), this project\'s own record',
+        locator='the amendment\'s V5, "Bounds, read first-hand", from its probe p1; tests/row/test_row_fk.py holds the '
+                'committed hinge\'s axis to p1\'s at yaw 20', read='FULL TEXT',
+        quotes=(
+            ('V5, the yaw', 'Our hinge reads 30.7° at yaw 0 and 10.6° at yaw 20, measured against the tibia-only '
+                            'distal line, our stand-in for Sheehan\'s tibial z axis (quoted in §3).'),
         )),
 }
 

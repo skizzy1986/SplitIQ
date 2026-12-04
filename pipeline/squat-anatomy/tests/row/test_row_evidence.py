@@ -11,6 +11,7 @@ import pytest
 from row import build, evidence, references, targets
 from row import paths as rowpaths
 from row.cli import main
+from row.model import stroke
 from row.stages import tables
 
 NUMBER = r'\d+(?:\.\d+)?'
@@ -37,12 +38,12 @@ def test_one_row_per_gate1_target_each_with_its_source_and_type(text):
         assert r[5] == evidence.PREDICTED[t['id']] and r[6] and r[7]
 
 
-def test_the_observed_figures_are_the_tables_stages_on_the_built_manifest(paths, row_build):
+def test_the_observed_figures_are_the_tables_stages_on_the_built_manifest(paths, row_build, stroke_setup):
     """The built manifest's readout, timing and events are tables.json's, so the evidence's figures are the ones
     the stage recorded."""
     zs = tables.load(paths, rowpaths.caches(paths), 'stroke.npz')
     stage = json.loads((rowpaths.caches(paths) / 'tables.json').read_text(encoding='utf-8'))
-    rows, figs, reported = evidence.gate1(row_build[1], zs)
+    rows, figs, reported = evidence.gate1(row_build[1], zs, stroke_setup.epi)
     assert figs == stage['figures'] and reported == stage['reported']
     assert [(t['id'], x) for t, x, _ in rows] == [(t['id'], figs[t['id']]) for t in targets.TARGETS]
 
@@ -67,7 +68,19 @@ def test_the_bands_are_written_as_the_manifest_and_targets_state_them():
 
 def test_the_rows_reported_beside_gate1_name_their_sources(text):
     rows = {r[0]: r for r in _table(text, '## Reported beside Gate 1')}
-    assert rows['Knee clearance, the sample where it is least'][1] == 'sample 19'
+    drawn = 'not fitted: Gate 1 reads the drawn chain\'s end, 0.7101 m'
+    assert rows['Chain exit at the side cover\'s centre, plus the chain line\'s offset above it (third-party model)'][
+        1:] == ['0.6870 to 0.6949 m: the handle +6.13 to +5.34 cm above it', drawn, 'c2Model3d']
+    assert rows['Chain exit where the resting chain\'s line meets the housing (third-party model)'][1:] == [
+        '0.6545 to 0.6636 m: the handle +9.38 to +8.47 cm above it', drawn, 'c2Model3d']
+    assert rows['Chain exit at the forum\'s axle, set on the model\'s rail top (measured by a third party, Models B '
+                'and C; the rail: third-party model)'][1:] == [
+        '0.5868 m: the handle +16.15 cm above it', drawn, 'c2forum2017, c2Model3d']
+    crossing = 'Knee clearance where the handle passes over the knee, in the '
+    assert rows[crossing + 'drive'][1] == '311.0 mm at sample 13.94'
+    assert rows[crossing + 'recovery'][1] == '307.2 mm at sample 29.12'
+    assert rows['Knee clearance, least over the stroke'][1] == ('259.0 mm at sample 19, the handle 0.3644 m behind '
+                                                                'the knee centre')
     assert rows['Shin, largest over the stroke'][1:] == ['89.02°', 'never past 90° toward the flywheel',
                                                          'concept2Technique']
     assert rows['Iliac-crest travel, fore and aft'][3] == rows['Shoulder range'][3] == 'engstromData'
@@ -89,11 +102,27 @@ def test_stroke_v2s_own_targets_are_reported_with_their_sources_from_the_caches(
     model = {r[0]: r[3] for r in rows}
     assert model['T13'] == '17.88° (sample 5)' and model['T14'] == '9.64 to 10.48°'
     assert model['T15'] == '−7.8 mm' and model['T16'].startswith('−7.8 to +60.5 mm, the largest at sample 5')
-    assert model['T17'] == '20°' and model['T18'] == '3° external'
+    assert model['T17'] == '10.6° (the amendment\'s reading at the joint model\'s yaw, 20°)'
+    assert model['T18'] == '3° external'
     assert model['T19'].startswith('48 of 48 samples past its inner edge, by 0.005 to 0.074 mm; 0 of 48')
     assert model['T22'] == 'trunkOpen, sample 12.16; the trunk there +8.39°, its line +0.00°'
     assert model['T24'] == '27.80° between samples 16 and 17: 492°/s at 22 spm'
     assert 'armsOut 30.40, bodyOver 33.18' in model['T25']
+
+
+def test_t17_sets_the_amendments_reading_at_the_models_yaw_against_sheehans_rotation(stroke_setup):
+    """Errata row 42 (5): like with like. Sheehan's external rotation is set against the hinge read on the tibia-only
+    distal line, the stroke v2 amendment's stand-in for Sheehan's tibial z axis, at the joint model's yaw: the
+    amendment's own reading, from its quote, as the caches do not hold that line. A yaw the amendment did not read is
+    an error, not a figure."""
+    assert stroke.ANKLE_YAW_DEG == stroke_setup.model.ank_yaw == 20.0
+    quote = dict(references.REFS['strokeV2']['quotes'])['V5, the yaw']
+    assert 'measured against the tibia-only distal line, our stand-in for Sheehan\'s tibial z axis' in quote
+    assert evidence.hinge_reading(20.0) == 10.6 and evidence.hinge_reading(0.0) == 30.7
+    with pytest.raises(ValueError, match='^the stroke v2 amendment records no hinge reading at yaw 15°$'):
+        evidence.hinge_reading(15.0)
+    t17 = next(e for e in evidence.ALSO if e['id'] == 'T17')
+    assert 'strokeV2' in t17['read'] and t17['refs'] == ('sheehan2010', 'fassbind2011')
 
 
 def test_every_number_in_a_reference_is_printed_by_its_sources():

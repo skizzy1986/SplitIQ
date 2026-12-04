@@ -5,19 +5,22 @@ The evidence reads a folder python -m row build wrote, through core.datafile (so
 committed caches; no observed figure is typed. The Gate 1 rows are the built manifest's targets, observed through
 tables.figures on the manifest's own readout, timing, events and erg table, so they are the shipped numbers. The
 rows reported beside them, stroke v2's own targets among them (errata row 38: reported, not graded), are read from
-the caches the build read. The Predicted column restates the stroke v2 build's figures (errata row 39), and Gate 1's
-only allowed misses are that row's three.
+the caches the build read, but for the chain exit's other readings (row/model/erg.py's CHAIN_BESIDE) and T17's
+figure (the stroke v2 amendment's, from its quote; errata row 42). The Predicted column restates the stroke v2
+build's figures (errata row 39), and Gate 1's only allowed misses are that row's three.
 
 REFERENCES.md holds the values the stroke is checked against and where each comes from: the Gate 1 table and its
 targets (row/targets.py), stroke v2's own targets (ALSO), the handle force's reading (row/model/kinetics.py), the erg
 table (row/model/erg.py) and every source (row/references.py). It is references_md()'s output byte for byte
-(tests/row/test_row_evidence.py), and it holds no figure of the model's: those are the evidence's.
+(tests/row/test_row_evidence.py), and it holds no figure of the model's but the one the stroke v2 amendment's quote
+records (strokeV2, T17's): those are the evidence's.
 
 The stroke is a modelled pose: the coaching sequence shaped from measured curves (Engstrom et al. 2023, 22 spm group
 mean, n = 11), with elite ends (Rios 2024); its force and its activation are modelled estimates, never EMG.
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -47,7 +50,8 @@ PREDICTED = dict(
     hipRange='77.76°, a predicted miss (V6)', elbowCatch='7.69°', elbowFinish='123.35°', elbowRange='not predicted',
     handleHeight='straight by construction; the handle at 0.748 m, inferred from one subject (before the chain line '
                  'was read: errata row 40)',
-    kneeClearance='≥ 281 mm, read with the handle\'s radius alone', drive20='1.113 s (extrapolated)',
+    kneeClearance='≥ 281 mm, read with the handle\'s radius alone and over the leg bones (spec-759 §7 V1), not at '
+                  'the crossings', drive20='1.113 s (extrapolated)',
     recovery20='1.887 s (extrapolated)', ratio20='1.69 (extrapolated)', drive32='0.878 s, a predicted miss',
     recovery32='0.997 s', ratio32='1.14',
     catchPosition22='60.8 %', catchPosition26='57.3 %', catchPosition32='53.4 %', strokeLength='1.3566 m',
@@ -71,9 +75,10 @@ ALSO = (
     dict(id='T16', quantity='Knee offset, whole stroke', read='the same, at the 48 samples',
          reference='reported only (#911): no published source', refs=()),
     dict(id='T17', quantity='Ankle hinge\'s yaw',
-         read='the joint model\'s turn of the hinge\'s axis about the tibia\'s long axis, its lateral end forward '
-              '(row/model/fk.py); the amendment also reads the hinge against the tibia\'s distal line on the mesh, '
-              'which the caches do not hold',
+         read='the hinge against the tibia-only distal line in the transverse plane, the amendment\'s stand-in for '
+              'Sheehan\'s tibial z axis, at the joint model\'s yaw (row/model/fk.py): the amendment\'s own reading '
+              '(strokeV2), as the caches do not hold that line; tests/row/test_row_fk.py holds the committed hinge\'s '
+              'axis to the amendment\'s at that yaw',
          reference='external rotation in the transverse plane 15.8 ± 12.2° (Sheehan 2010, as Fassbind 2011\'s Table 3 '
                    'gives it)', refs=('sheehan2010', 'fassbind2011')),
     dict(id='T18', quantity='Tibial rotation',
@@ -169,14 +174,47 @@ def load(paths, data_dir):
     return manifest, hashlib.sha256(path.read_bytes()).hexdigest(), zs, tj
 
 
-def gate1(manifest, zs):
+def gate1(manifest, zs, epi):
     """[(target as the manifest writes it, the model's figure, the verdict)] in the manifest's order, and the
-    figures tables.figures reports beside them: the stage's own definitions, on the built manifest."""
+    figures tables.figures reports beside them: the stage's own definitions, on the built manifest. ``epi``: the
+    knee point (stroke.Setup.epi), where the knee clearance's crossings are read."""
     meta = manifest['meta']
     st = meta['stroke']
     figs, reported = tables.figures(meta['readout'], zs, st['timing'], list(st['events'].items()),
-                                    meta['erg']['chain_exit_y']['value'])
+                                    meta['erg']['chain_exit_y']['value'], tables.knee_centre_x(zs, epi))
     return [(t, figs[t['id']], verdict(t, figs[t['id']])) for t in st['targets']], figs, reported
+
+
+# The chain exit's other readings, by their erg.CHAIN_BESIDE keys, and what each is
+CHAIN_READINGS = (('cover_centre_y', 'Chain exit at the side cover\'s centre, plus the chain line\'s offset above it'),
+                  ('housing_entry_y', 'Chain exit where the resting chain\'s line meets the housing'))
+
+
+def chain_beside(handle_y):
+    """The chain exit's other readings (errata rows 40 and 42), beside Gate 1 row 7 and never fitted: [(what it is,
+    its label, its heights (m; two are a range), the handle's height above each (cm, as tables.figures reads
+    handleHeight: the readout's handle height less it, 2 dp), its sources)]. erg.CHAIN_BESIDE's readings of the
+    third-party model, then the forum's axle: its height above the rail (row/targets.py, handleHeight's c2forum2017
+    entry) set on the model's rail top."""
+    beside = erg.check(dict(erg.CHAIN_BESIDE))
+    out = [(what, beside[k]['status'], [float(h) for h in np.atleast_1d(beside[k]['value'])], (beside[k]['ref'],))
+           for k, what in CHAIN_READINGS]
+    shown = next(t for t in targets.TARGETS if t['id'] == 'handleHeight')['shown']
+    forum = next(e for e in shown if e['ref'] == 'c2forum2017')
+    rail = beside['rail_top_y']
+    out.append(('Chain exit at the forum\'s axle, set on the model\'s rail top',
+                f'measured by a third party, Models B and C; the rail: {rail["status"]}',
+                [round(rail['value'] + forum['value'] / 100, 4)], (forum['ref'], rail['ref'])))
+    return [(what, label, hs, [round(100 * (handle_y - h), 2) for h in hs], refs) for what, label, hs, refs in out]
+
+
+def hinge_reading(yaw):
+    """The stroke v2 amendment's reading of the ankle hinge against the tibia-only distal line (°) at the joint
+    model's ``yaw``, from its quote (strokeV2): the caches do not hold that line."""
+    m = re.search(rf'([\d.]+)° at yaw {_n(yaw)}\b', _quote('strokeV2', 'V5, the yaw'))
+    if m is None:
+        raise ValueError(f'the stroke v2 amendment records no hinge reading at yaw {_n(yaw)}°')
+    return float(m.group(1))
 
 
 def model(paths, zs):
@@ -230,7 +268,8 @@ def stroke_v2(st, zs, readout):
         T14=f'{_f(mid.min(), 2)} to {_f(mid.max(), 2)}°',
         T15=f'{_f(off[0], 1, True)} mm',
         T16=f'{_f(off.min(), 1, True)} to {_f(off.max(), 1, True)} mm, the largest at sample {int(np.argmax(off))}',
-        T17=f'{_n(st.model.ank_yaw)}°',
+        T17=f'{_n(hinge_reading(st.model.ank_yaw))}° (the amendment\'s reading at the joint model\'s yaw, '
+            f'{_n(st.model.ank_yaw)}°)',
         T18=f'{_n(st.model.tib_rot)}° external',
         T19=f'{past(inner, "inner")}; {past(outer, "outer")}; the talus moves {_f(1e3 * np.ptp(talz), 2)} mm across',
         T22=f'trunkOpen, sample {_f(start, 2)}; the trunk there {_f(trunk, 2, True)}°, its line {_f(line, 2, True)}°',
@@ -248,9 +287,9 @@ def _quote(key, label):
 def table(paths, data_dir):
     """The evidence as Markdown: Gate 1, one row per target; what is reported beside it; stroke v2's own targets."""
     manifest, sha, zs, tj = load(paths, data_dir)
-    rows, _, rep = gate1(manifest, zs)
-    meta = manifest['meta']
     st, lengths = model(paths, zs)
+    rows, _, rep = gate1(manifest, zs, st.epi)
+    meta = manifest['meta']
     v2 = stroke_v2(st, zs, meta['readout'])
     row_of = {t['id']: t['row'] for t in targets.TARGETS}
     shin = next(t for t in meta['stroke']['targets'] if t['id'] == 'shinCatch')
@@ -261,8 +300,9 @@ def table(paths, data_dir):
            f'The stroke is a {build.LABEL}; its force and its activation are modelled estimates. Observed: tables.figures '
            'on the built manifest\'s readout, timing, events and erg table, with the stroke cache\'s trunk-line target, '
            'measured timing and shoulder range. Predicted: spec-759 §7 V1, as errata row 39 restates it from the stroke '
-           'v2 build. Below Gate 1: what tables.figures reports beside it, the handle force\'s two means (tables.json) '
-           'and stroke v2\'s own targets, read from the committed caches.', '',
+           'v2 build. Below Gate 1: the chain exit\'s other readings (row/model/erg.py), what tables.figures reports '
+           'beside it, the handle force\'s two means (tables.json) and stroke v2\'s own targets, read from the '
+           'committed caches.', '',
            '## Gate 1 (#753): one row per target', '',
            _row('Target', 'Quantity', 'Expected', 'Source', 'Type', 'Predicted', 'Observed', 'Verdict'),
            '|---|---|---|---|---|---|---|---|']
@@ -270,9 +310,23 @@ def table(paths, data_dir):
         seen = ', '.join(x) if isinstance(x, list) else _n(x) + _unit(t['unit'])
         out.append(_row(t['id'], targets.GATE1[row_of[t['id']]][0], band_text(t), ', '.join(t['refs']), t['type'],
                         PREDICTED[t['id']], seen, v))
+    span = lambda xs, f: ' to '.join(f(x) for x in xs)
+    exit_y = meta['erg']['chain_exit_y']['value']
+    chain = [_row(f'{what} ({label})', f'{span(hs, lambda h: _f(h, 4))} m: the handle '
+                  f'{span(up, lambda u: _f(u, 2, True))} cm above it',
+                  f'not fitted: Gate 1 reads the drawn chain\'s end, {_f(exit_y, 4)} m', ', '.join(refs))
+             for what, label, hs, up, refs in chain_beside(meta['readout'][0]['handle'][1])]
+    least = rep['kneeClearanceLeast']
+    knee = [_row(f'Knee clearance where the handle passes over the knee, in the {phase}',
+                 f'{_f(rep[key]["mm"], 1)} mm at sample {_f(rep[key]["sample"], 2)}',
+                 'the lesser of the two crossings is Gate 1\'s kneeClearance', '—')
+            for phase, key in (('drive', 'kneeClearanceDrive'), ('recovery', 'kneeClearanceRecovery'))]
+    knee.append(_row('Knee clearance, least over the stroke', f'{_f(least["mm"], 1)} mm at sample {least["sample"]}, '
+                     f'the handle {_f(abs(least["fromKnee"]), 4)} m '
+                     f'{"behind" if least["fromKnee"] < 0 else "ahead of"} the knee centre',
+                     'spec-759 §7 V1\'s reading, over every sample with a leg bone under the handle', '—'))
     out += ['', '## Reported beside Gate 1, not graded', '', _row('Quantity', 'Model', 'Against', 'Source'),
-            '|---|---|---|---|',
-            _row('Knee clearance, the sample where it is least', f'sample {rep["kneeClearanceSample"]}', '—', '—'),
+            '|---|---|---|---|', *chain, *knee,
             _row('Shin, largest over the stroke', f'{_n(rep["shinLargest"])}°',
                  f'never past {_n(shin["value"])}° toward the flywheel', 'concept2Technique'),
             _row('Iliac-crest travel, fore and aft', f'{_n(rep["crestTravel"])} m',

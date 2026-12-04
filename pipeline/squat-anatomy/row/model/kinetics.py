@@ -56,8 +56,8 @@ DEMANDS = dict(H='Mhip', A='Mank', L='Mlum', S='Msho')      # from the moments; 
 
 
 class KineticsError(ValueError):
-    """The handle's travel or a demand cannot be modelled as asked, or the force's source is not recorded (CLI exit
-    6, one line)."""
+    """The handle's travel, its force's fit, its passage over the knee or a demand cannot be modelled as asked, or the
+    force's source is not recorded (CLI exit 6, one line)."""
 
 
 def check_sources():
@@ -107,9 +107,15 @@ def expected_travel_mean():
 
 def fit(s):
     """(a, b) for the drive's travel s (20,): b from PEAK_AT, a by Brent's method so that the drive-time mean is
-    MEAN_OVER_PEAK (scipy's brentq raises a ValueError when the bracket's two ends do not differ in sign)."""
+    MEAN_OVER_PEAK. scipy's brentq raises a ValueError when the bracket's two ends do not differ in sign and a
+    RuntimeError when it does not converge in its iterations (scipy/optimize/_zerosmodule.c); either is a KineticsError
+    here, one line."""
     b = shape_b()
-    a = optimize.brentq(lambda a: time_mean(s, a, b) - MEAN_OVER_PEAK, *A_BRACKET, xtol=1e-14)
+    try:
+        a = optimize.brentq(lambda a: time_mean(s, a, b) - MEAN_OVER_PEAK, *A_BRACKET, xtol=1e-14)
+    except (ValueError, RuntimeError) as e:
+        raise KineticsError(f'the handle force cannot be fitted: no a from {A_BRACKET[0]:g} to {A_BRACKET[1]:g} makes '
+                            f'its mean over the drive time {MEAN_OVER_PEAK} of its peak ({e})') from e
     return float(a), b
 
 

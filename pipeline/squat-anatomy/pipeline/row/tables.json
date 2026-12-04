@@ -5957,7 +5957,7 @@
   "handleHeight": 3.82,
   "hipRange": 77.76,
   "kneeCatch": 136.5,
-  "kneeClearance": 259.0,
+  "kneeClearance": 307.2,
   "kneeFinish": 4.64,
   "ratio20": 1.6941707795989922,
   "ratio32": 1.1361615674392596,
@@ -8977,7 +8977,19 @@
  ],
  "reported": {
   "crestTravel": 0.5257,
-  "kneeClearanceSample": 19,
+  "kneeClearanceDrive": {
+   "mm": 311.0,
+   "sample": 13.94
+  },
+  "kneeClearanceLeast": {
+   "fromKnee": -0.3644,
+   "mm": 259.0,
+   "sample": 19
+  },
+  "kneeClearanceRecovery": {
+   "mm": 307.2,
+   "sample": 29.12
+  },
   "shinLargest": 89.02,
   "shoulderRange": 156.63,
   "shoulderRangeMeasured": 94.33

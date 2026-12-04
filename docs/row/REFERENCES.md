@@ -67,7 +67,7 @@ The leg alignment and the arms' timing the stroke v2 amendment set (spec-759-str
 | T14 | Eversion, mid-stroke | the same, over samples 9 to 38 | within the sitting mean, 11.1° | menadue2006 |
 | T15 | Knee offset at the catch | the epicondyle centre's z less the hip-to-talus line's at the knee's height, on the cached frames, + lateral | 0 ± 10 mm, a band the amendment infers from the condyles' breadth: no published source | no published source |
 | T16 | Knee offset, whole stroke | the same, at the 48 samples | reported only (#911): no published source | no published source |
-| T17 | Ankle hinge's yaw | the joint model's turn of the hinge's axis about the tibia's long axis, its lateral end forward (row/model/fk.py); the amendment also reads the hinge against the tibia's distal line on the mesh, which the caches do not hold | external rotation in the transverse plane 15.8 ± 12.2° (Sheehan 2010, as Fassbind 2011's Table 3 gives it) | sheehan2010, fassbind2011 |
+| T17 | Ankle hinge's yaw | the hinge against the tibia-only distal line in the transverse plane, the amendment's stand-in for Sheehan's tibial z axis, at the joint model's yaw (row/model/fk.py): the amendment's own reading (strokeV2), as the caches do not hold that line; tests/row/test_row_fk.py holds the committed hinge's axis to the amendment's at that yaw | external rotation in the transverse plane 15.8 ± 12.2° (Sheehan 2010, as Fassbind 2011's Table 3 gives it) | sheehan2010, fassbind2011 |
 | T18 | Tibial rotation | the joint model's turn of the shank and foot on the femur about the tibia-to-talus line, + external | internal rotation 3.14° ± 0.85° over 0–8° of flexion (Chen 2014); total rotation 28 ± 8 at 30°/3 Nm (Almquist 2011) | chen2014, almquist2011 |
 | T19 | Foot on its board | the talus origin's z on the cached frames against the board's inner and outer edges, at the 48 samples | the feet straight on their footrests: "a straighter foot angle seems better" | errata759, c2Model3d |
 | T22 | The pull's start | trunkOpen on the cached targets, where stroke.pull starts the arms' window; the trunk there (hip centre to shoulder centre) from the readout and its line (iliac crest to acromion) from the targets, both linear between samples | at trunkOpen: "Start the drive by pressing with your legs, and then swing the back through the vertical position before finally adding the arm pull." | concept2Technique, britishRowing, fisaL3Technique |
@@ -516,7 +516,7 @@ Each key, its citation, where it is found, how much of it was read, and what thi
 
 ### `elliottIsbs`
 
-- Citation: Elliott, Schneider, Zebas & Layne, Electromyographic responses and force application associated with two land rowing modes, International Symposium on Biomechanics in Sports (ISBS); its year is not printed in the text this project read
+- Citation: Elliott, Schneider, Zebas & Layne, Electromyographic responses and force application associated with two land rowing modes, International Symposium on Biomechanics in Sports (ISBS); its year is not printed in the text this project read (no open licence: the archive states that its authors can retain copyright, granting ISBS the right of first publication; cited for facts only)
 - Where: ISBS Conference Proceedings Archive: ojs.ub.uni-konstanz.de/cpa/article/view/2625/2467; the PDF's text layer (an OCR, garbled in places; Figure 1 unreadable) read by the slice's research L on 2026-12-04 (research-L-knee-demand.md), for the activation's knee and elbow demands (errata row 41)
 - Read: FULL TEXT
 - Quoted:
@@ -526,7 +526,7 @@ Each key, its citation, where it is found, how much of it was read, and what thi
 
 ### `shaharudin2014`
 
-- Citation: Shaharudin, Zanotto & Agrawal (2014), J Sports Sci Med 13: 793–800
+- Citation: Shaharudin, Zanotto & Agrawal (2014), J Sports Sci Med 13: 793–800 (© Journal of Sports Science and Medicine, as the article prints it; the journal's site names CC BY-NC-ND 4.0 and allows personal, non-commercial use; cited for facts only)
 - Where: jssm.org/13-4-793.p_d_f (PMC4234948); the text read by the slice's research L on 2026-12-04 (research-L-knee-demand.md), its Figure 1's EMG curves not viewed, for the activation's elbow demand (errata row 41)
 - Read: FULL TEXT
 - Quoted:
@@ -557,3 +557,11 @@ Each key, its citation, where it is found, how much of it was read, and what thi
   - row 23: i only want the model to row with correct form to the machine that the rower sits on. if there are minor differences to the concept 2 i can live with it
   - row 23, the grip: set hands as wide as possible while fully gripping the handle
   - row 23, the feet: a straighter foot angle seems better
+
+### `strokeV2`
+
+- Citation: The stroke v2 amendment to spec-759 (spec-759-stroke-v2.md), approved by the owner at the slice's second Gate 2 (2026-12-02), this project's own record
+- Where: the amendment's V5, "Bounds, read first-hand", from its probe p1; tests/row/test_row_fk.py holds the committed hinge's axis to p1's at yaw 20
+- Read: FULL TEXT
+- Quoted:
+  - V5, the yaw: Our hinge reads 30.7° at yaw 0 and 10.6° at yaw 20, measured against the tibia-only distal line, our stand-in for Sheehan's tibial z axis (quoted in §3).

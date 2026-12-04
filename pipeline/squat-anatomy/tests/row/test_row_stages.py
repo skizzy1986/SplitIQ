@@ -268,6 +268,22 @@ def test_tables_without_the_handle_forces_source_write_nothing_and_say_so(tmp_pa
     assert out == '' and err == 'row: the handle-force source is not recorded\n' and not (tmp_path / 'out').exists()
 
 
+def test_tables_with_a_force_that_cannot_be_fitted_write_nothing_and_say_so(tmp_path, monkeypatch, capsys):
+    """Errata row 42 (3): a failed fit of the handle force exits 6 with one line. The squat and its context are not
+    loaded; compute fits a drive whose handle travels in its first interval (tests/row/test_row_tables.py)."""
+    import numpy as np
+
+    from row.model import kinetics
+    from row.stages import tables
+    monkeypatch.setattr(tables, 'load_shipped', lambda paths: None)
+    monkeypatch.setattr(tables, 'Context', lambda paths: None)
+    monkeypatch.setattr(tables, 'compute', lambda *args: kinetics.fit(np.r_[0.0, np.ones(19)]))
+    assert main(['stage', 'tables', '--out-dir', str(tmp_path / 'out')]) == 6
+    out, err = capsys.readouterr()
+    assert out == '' and err.startswith('row: the handle force cannot be fitted: ') and err.count('\n') == 1
+    assert not (tmp_path / 'out').exists()
+
+
 @pytest.mark.slow
 def test_stage_motion_rewrites_its_cache(paths, tmp_path):
     """About 10 minutes, nothing fetched: the bake from the committed caches, the legs judged at every sample, and

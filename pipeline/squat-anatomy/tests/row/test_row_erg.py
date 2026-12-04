@@ -99,6 +99,29 @@ def test_the_chain_exit_is_the_third_party_models_drawn_chain_end_beside_the_tab
     assert erg.CHAIN['chain_exit_x']['value'] == round(float(centre[0]) + ahead, 4)
 
 
+def test_the_chain_exits_other_readings_are_kept_beside_it_as_their_quotes_give_them(row_build):
+    """Errata rows 40 and 42: the cover-centre reading, where the resting chain's line meets the housing, and the
+    model's rail top the forum's axle is set on, kept in CHAIN_BESIDE: reported beside Gate 1, never fitted, not in the
+    manifest's erg table. The cover-centre range is the quote's to its 3 dp, and the rail top plus the forum's 29.2 cm
+    is the quote's axle on the model's rail."""
+    assert erg.check(erg.CHAIN_BESIDE) is erg.CHAIN_BESIDE
+    assert list(erg.CHAIN_BESIDE) == ['cover_centre_y', 'housing_entry_y', 'rail_top_y']
+    assert not set(erg.CHAIN_BESIDE) & {*erg.ERG, *erg.CHAIN, *row_build[1]['meta']['erg']}
+    for key, e in erg.CHAIN_BESIDE.items():
+        assert set(e) == {'value', 'unit', 'status', 'ref', 'note'} and e['note'].strip(), key
+        assert (e['status'], e['ref'], e['unit']) == ('third-party model', 'c2Model3d', 'm'), key
+    for key in ('cover_centre_y', 'housing_entry_y'):
+        lo, hi = erg.CHAIN_BESIDE[key]['value']
+        assert lo < hi < erg.CHAIN['chain_exit_y']['value'], key
+    q = dict(references.REFS['c2Model3d']['quotes'])['beside the chain exit, not fitted']
+    cover = re.search(r'the cover-centre reading \(([\d.]+)–([\d.]+) m\)', q).groups()
+    assert tuple(round(x, 3) for x in erg.CHAIN_BESIDE['cover_centre_y']['value']) == tuple(float(x) for x in cover)
+    forum = re.search(r'\(([\d.]+) cm\) above monorail top', dict(references.REFS['c2forum2017']['quotes'])[
+        'axle height']).group(1)
+    on_rail = re.search(r'([\d.]+) m on the model\'s rail', q).group(1)
+    assert round(erg.CHAIN_BESIDE['rail_top_y']['value'] + float(forum) / 100, 4) == float(on_rail)
+
+
 def test_a_modelled_value_is_keyed_to_this_projects_own_record():
     assert {k for k, e in erg.ERG.items() if e['ref'] == 'spike754'} == {
         'ischial_tissue', 'footrest_len', 'ankle_x', 'handle_r', 'flywheel_dx'}

@@ -42,5 +42,5 @@ PINS = {
     'armik.npz': '3584c0befa67cd8d8b14ea0a09cd254cc3dbe152184bef7b8ac71e1fdf3d0c73',
     'upper.npz': '6c1ac4f110f268378871b2a740b0aa15a6e3af5481681f5464505af81dcc8db0',
     'motion.npz': 'e07bfb8502087a148805f329e5ee31b2f38c5a2dbe44fe620f710a56c5b0d321',
-    'tables.json': '5b36fb4747e2d18a8c398c85677ffa55faa88968a5cd353066b4d281d98e2df9',
+    'tables.json': '89e7fbacfb6a3c46dc961ebbef15e06acb6af0fd7b3c6872d79226d67e0d8192',
 }

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { THEME } from '../constants/theme.js';
 import { FONT } from '../constants/type.js';
@@ -10,6 +10,7 @@ import { PM5_ERROR_MESSAGES } from '../constants/pm5ErrorMessages.js';
 import IntervalBuilder from './IntervalBuilder.jsx';
 import SplitTable from './SplitTable.jsx';
 import CueMuteButton from './CueMuteButton.jsx';
+import IntervalProgress from './IntervalProgress.jsx';
 import { useWorkoutCues } from '../hooks/useWorkoutCues.js';
 import {
   bandForInterval,
@@ -26,6 +27,8 @@ import { simAvailable } from './sim/simFlag.js';
 import {
   createSplitTracker,
   currentSplitOf,
+  progressOf,
+  tickRest,
   trackSample,
 } from './pm5Splits.js';
 
@@ -110,6 +113,34 @@ export function LiveErgSessionView({
     setSeen(metrics);
     setTracker(trackSample(tracker, metrics, workout));
   }
+  // A phone-timed rest (#881: the PM5 in Just Row never sends one) counts
+  // down on the phone's clock, which a render may not read: the effect starts
+  // it at once, ticks it each second and hands over to the next interval at
+  // zero. Stopped when the rest ends or the screen unmounts.
+  const [clock, setClock] = useState(null);
+  const phoneRest =
+    tracker.phase === 'rest' &&
+    tracker.source === 'phone' &&
+    tracker.restS != null;
+  useEffect(() => {
+    if (!phoneRest) return undefined;
+    const tick = () => {
+      const now = Date.now();
+      setClock(now);
+      setTracker((prev) => tickRest(prev, now));
+    };
+    let id = null;
+    // The seconds are counted from the first tick, so the last one lands on
+    // zero rather than a beat after it.
+    const start = setTimeout(() => {
+      tick();
+      id = setInterval(tick, 1000);
+    }, 0);
+    return () => {
+      clearTimeout(start);
+      clearInterval(id);
+    };
+  }, [phoneRest]);
 
   const changeWorkout = (next) => {
     setWorkout(next);
@@ -124,6 +155,37 @@ export function LiveErgSessionView({
   const verdict =
     phase === 'work' && watts != null ? classifyBand(watts, band) : null;
   const current = currentSplitOf(tracker, workout);
+  const progress = progressOf(tracker, workout, clock);
+  const nextNo = tracker.intervalNo;
+  const nextWatts = iv?.watts;
+  const nextRate = iv?.rate;
+  let restLine = t({
+    message: 'Rest',
+    comment:
+      'Live erg: the rest between intervals, when no next one is planned',
+  });
+  if (iv && termsMode === 'plain') {
+    restLine = t({
+      message: `Rest · next: Interval ${nextNo} · ${nextWatts} W · ${nextRate} strokes/min`,
+      comment: 'Live erg: the rest, then the next interval and its targets',
+    });
+  } else if (iv) {
+    restLine = t({
+      message: `Rest · next: Interval ${nextNo} · ${nextWatts} W · ${nextRate} spm`,
+      comment:
+        'Live erg: the rest, then the next interval and its targets; spm stays as is',
+    });
+  }
+  const doneLine =
+    termsMode === 'plain'
+      ? t({
+          message: 'Workout done',
+          comment: 'Live erg: every planned interval is rowed (plain words)',
+        })
+      : t({
+          message: 'Piece done',
+          comment: 'Live erg: every planned interval is rowed (rowing words)',
+        });
   useWorkoutCues({ metrics, tracker, workout, storage });
 
   return (
@@ -231,17 +293,13 @@ export function LiveErgSessionView({
             }}
           >
             {phase === 'rest' && (
-              <div style={{ ...bodyStyle, fontWeight: 700 }}>
-                {term('rest', termsMode)}
-                {iv
-                  ? ` \u00b7 next: ${term('interval', termsMode)} ${tracker.intervalNo} \u00b7 ${iv.watts} W \u00b7 ${iv.rate} ${term('spm', termsMode)}`
-                  : ''}
-              </div>
+              <>
+                <div style={{ ...bodyStyle, fontWeight: 700 }}>{restLine}</div>
+                {progress && <IntervalProgress {...progress} />}
+              </>
             )}
             {phase === 'done' && (
-              <div style={{ ...bodyStyle, fontWeight: 700 }}>
-                {term('piece', termsMode)} done
-              </div>
+              <div style={{ ...bodyStyle, fontWeight: 700 }}>{doneLine}</div>
             )}
             {phase === 'work' && (
               <>
@@ -276,6 +334,7 @@ export function LiveErgSessionView({
                     {term('splitPace', termsMode)}
                   </span>
                 </div>
+                {progress && <IntervalProgress {...progress} />}
                 {verdict && (
                   <div
                     data-testid="live-erg-band"

@@ -9,6 +9,7 @@ import {
   shareUrl,
 } from './utils/squatHash.js';
 import { SQUAT_MOVEMENT } from '../movements/squat/movement.js';
+import { REP_TIMELINE } from '../tool/timeline/rep.js';
 import ToolApp from '../tool/ToolApp.jsx';
 
 export const PAGE_TITLE = SQUAT_MOVEMENT.page.title;
@@ -35,6 +36,7 @@ export default function SquatApp({ loadScene } = {}) {
       capabilities={capabilities}
       createWorker={createAnatomyWorker}
       summarise={summariseRep}
+      timeline={REP_TIMELINE}
       grammar={GRAMMAR}
       loadScene={loadScene}
     />

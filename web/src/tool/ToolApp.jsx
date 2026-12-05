@@ -5,7 +5,6 @@ import { FONT } from '../constants/type.js';
 import { RADIUS, SPACE } from '../constants/tokens.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { useAnatomyData } from './hooks/useAnatomyData.js';
-import { REP_TIMELINE } from './timeline/rep.js';
 import { useMediaQuery } from './hooks/useMediaQuery.js';
 import { useHashState } from './hooks/useHashState.js';
 import { useAnatomyViewState } from './hooks/useAnatomyViewState.js';
@@ -16,7 +15,6 @@ import { camToPose } from './utils/hashGrammar.js';
 import { activationOf, bandOf, peakBandOf } from './utils/activation.js';
 import { focusKey, regionMuscles, topActivated } from './utils/strainFocus.js';
 import { useStrainAnnouncement } from './hooks/useStrainAnnouncement.js';
-import { loadSceneModule } from '../anatomy/scene/loadScene.js';
 import ToolHeader, { HEADER_HEIGHT } from './components/ToolHeader.jsx';
 import ToolStage from './components/ToolStage.jsx';
 import StageControls from './components/StageControls.jsx';
@@ -306,16 +304,18 @@ function MuscleSection({
 
 // The page every movement tool shares (#758): the movement's config and the
 // seams its wrapper binds (the manifest URL, the capabilities, the worker, the
-// summary, the hash grammar) come in as props; the shell imports no movement.
-// `loadScene` is the seam to the three.js chunk; tests pass a fake scene.
+// summary, the timeline, the hash grammar) come in as props; the shell imports
+// no movement. `loadScene` is the seam to the three.js chunk: tests pass a
+// fake scene, and left undefined useAnatomyScene loads the real one.
 export default function ToolApp({
   movement,
   manifestUrl,
   capabilities,
   createWorker,
   summarise,
+  timeline,
   grammar,
-  loadScene = loadSceneModule,
+  loadScene,
 }) {
   const wide = useMediaQuery(WIDE_QUERY);
   const { preference, resolved, setPreference } = useTheme();
@@ -340,7 +340,7 @@ export default function ToolApp({
       heat: hash.heat,
     },
     movement,
-    REP_TIMELINE
+    timeline
   );
   // A link's camera and layers stay in the address bar only while the screen
   // still shows them: the user changing one clears its key, so the next time

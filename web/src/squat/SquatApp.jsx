@@ -135,14 +135,14 @@ function PhaseStrip({ onOpen, wide }) {
             color: THEME.text,
           }}
         >
-          The rep in five phases
+          {movement.copy.phasesTitle}
         </h2>
         <button
           type="button"
           onClick={() => onOpen('phases')}
           style={{ ...secondaryButton, padding: '6px 12px' }}
         >
-          Cues and faults
+          {movement.copy.phasesOpen}
         </button>
       </div>
       <ol
@@ -243,7 +243,7 @@ function MuscleSection({
         color: THEME.text,
       }}
     >
-      Every muscle in the lift
+      {movement.copy.musclesTitle}
     </h2>
   );
 
@@ -268,8 +268,8 @@ function MuscleSection({
             }}
           >
             {failed
-              ? 'The muscle list needs the model data, which could not be loaded. Retry above, or reload the page.'
-              : 'Loading the muscle list…'}
+              ? movement.copy.musclesFailed
+              : movement.copy.musclesLoading}
           </p>
         </div>
       </section>
@@ -613,8 +613,7 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
                 color: THEME.textSubtle,
               }}
             >
-              Reference rep: 85 kg lifter, 100 kg bar (about 80–85% 1RM),
-              touch-and-go.
+              {movement.copy.referenceRep}
             </p>
             {/* On desktop these live in the rail's footer; the phone bar
                 keeps to the model's own tools, so they sit here. */}
@@ -625,14 +624,14 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
                   onClick={() => openGuide('phases')}
                   style={primaryButton}
                 >
-                  Coaching guide
+                  {movement.copy.guideTitle}
                 </button>
                 <button
                   type="button"
                   onClick={() => openGuide('metrics')}
                   style={secondaryButton}
                 >
-                  Metrics and targets
+                  {movement.copy.metricsTitle}
                 </button>
               </div>
             )}
@@ -678,15 +677,13 @@ export default function SquatApp({ loadScene = loadSceneModule } = {}) {
               color: THEME.textSubtle,
             }}
           >
-            Every value on this page comes from a modelled reference rep, not a
-            recording. Muscle activation is estimated from joint moments, not
-            measured.{' '}
+            {movement.copy.modelledNote}{' '}
             <button
               type="button"
               onClick={() => openGuide('method')}
               style={{ ...linkButton, ...touchLink }}
             >
-              Method and limits
+              {movement.copy.methodOpen}
             </button>
           </p>
         </div>

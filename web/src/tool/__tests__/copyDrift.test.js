@@ -14,9 +14,9 @@ import { parse } from 'espree';
 // A literal with no letter passes: punctuation (' / ', ' · ', '…') and the
 // {' '} spacers carry no words to translate or to get wrong.
 const SRC = join(process.cwd(), 'src');
-const FOLDERS = ['tool'];
+const FOLDERS = ['tool', 'squat'];
 // The files the guard must find, so it cannot pass by finding nothing.
-const FLOOR = 19;
+const FLOOR = 20;
 
 const LETTER = /\p{L}/u;
 const VISIBLE = new Set([

@@ -132,7 +132,7 @@ function PhaseStrip({ movement, onOpen, wide }) {
           padding: 0,
           display: 'grid',
           gridTemplateColumns: wide
-            ? 'repeat(5, minmax(0, 1fr))'
+            ? `repeat(${movement.phases.length}, minmax(0, 1fr))`
             : 'minmax(0, 1fr)',
           gap: SPACE.sm,
         }}
@@ -521,7 +521,7 @@ export default function ToolApp({
       />
       <main style={{ flex: 1, width: '100%' }}>
         <div
-          data-testid="squat-hero"
+          data-testid={`${movement.id}-hero`}
           style={
             wide
               ? {

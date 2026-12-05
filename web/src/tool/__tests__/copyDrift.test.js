@@ -16,7 +16,7 @@ import { parse } from 'espree';
 const SRC = join(process.cwd(), 'src');
 const FOLDERS = ['tool', 'squat'];
 // The files the guard must find, so it cannot pass by finding nothing.
-const FLOOR = 20;
+const FLOOR = 21;
 
 const LETTER = /\p{L}/u;
 const VISIBLE = new Set([

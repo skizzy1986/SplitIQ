@@ -173,6 +173,28 @@ describe('AC 3: a start panel per chip, behaviour unchanged', () => {
     );
   });
 
+  it("shows today's planned strength session on the Strength chip, not on Erg", async () => {
+    const user = userEvent.setup();
+    mocks.sessions = [
+      planned(TODAY, 'Upper Strength', {
+        label: 'Squat day',
+        coach_note: 'Last set at 8',
+      }),
+    ];
+    renderTrain();
+    const panel = () => screen.getByTestId('train-start-panel').textContent;
+    expect(screen.getByRole('button', { name: 'Strength' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(panel()).toMatch(
+      /^TODAY · PLANNEDSquat dayLast set at 8Strength session/
+    );
+    await user.click(screen.getByRole('button', { name: 'Erg' }));
+    expect(panel()).toMatch(/^Erg session/);
+    expect(panel()).not.toMatch(/Squat day|Last set at 8/);
+  });
+
   it('every start button is at least 44 px tall', async () => {
     const user = userEvent.setup();
     window.localStorage.setItem(LIVE_ERG_FLAG_KEY, LIVE_ERG_FLAG_ON);
@@ -260,6 +282,13 @@ describe('AC 5: an honest empty-plan cue', () => {
     /se generar/i,
     /vatios?/i,
     /programa/i,
+    // AC 5: never says a plan, a week or a programme is coming.
+    /programme/i,
+    /\bweek\b/i,
+    /\bcoming\b/i,
+    /on (its|the) way/i,
+    /semana/i,
+    /en camino|llegar/i,
   ];
   const scan = (text) => [
     ...FORBIDDEN.filter((re) => re.test(text)).map(String),
@@ -307,6 +336,16 @@ describe('AC 5: an honest empty-plan cue', () => {
     expect(seen[1]).toMatch(/Mantén un esfuerzo/);
     expect(seen[3]).toMatch(/entre 133 y 143 bpm/);
     expect(seen.flatMap(scan)).toEqual([]);
+  });
+
+  it('the scan catches a programme, a week or anything coming', () => {
+    for (const text of [
+      'Your programme is coming soon.',
+      'A week of sessions is on its way.',
+      'Tu programa llegará pronto.',
+      'Una semana de sesiones está en camino.',
+    ])
+      expect(scan(text).length).toBeGreaterThan(0);
   });
 });
 
@@ -363,5 +402,78 @@ describe('AC 6: movement tools are findable', () => {
     expect(files).toHaveLength(9);
     expect(imports).toBeGreaterThan(40);
     expect(bad).toEqual([]);
+  });
+});
+
+describe('AC 12: the landing in Colombian Spanish', () => {
+  it('reads the chips, start panel, week strip, Up next and tools from the catalogue', async () => {
+    const user = userEvent.setup();
+    inSpanish();
+    mocks.sessions = [
+      planned(TODAY, 'Upper Strength', {
+        label: 'Día de sentadilla',
+        coach_note: 'Última serie a 8',
+      }),
+      planned('2026-12-04', 'Threshold', { label: 'Umbral' }),
+      {
+        id: 98,
+        date_iso: TODAY,
+        type: 'erg',
+        label: 'Hecho hoy',
+        status: 'completed',
+      },
+    ];
+    renderTrain();
+
+    const chips = screen.getByRole('group', { name: 'Elige un deporte' });
+    const [erg, strength] = within(chips).getAllByRole('button');
+    expect(erg).toHaveAccessibleName('Ergómetro');
+    expect(strength).toHaveAccessibleName('Fuerza');
+    expect(strength).toHaveAttribute('aria-pressed', 'true');
+
+    const panel = () => screen.getByTestId('train-start-panel').textContent;
+    expect(panel()).toMatch(
+      /^HOY · PLANIFICADADía de sentadillaÚltima serie a 8Sesión de fuerza/
+    );
+    await user.click(erg);
+    expect(panel()).toMatch(/^Sesión de ergómetro/);
+
+    const days = within(
+      screen.getByRole('list', { name: 'ESTA SEMANA' })
+    ).getAllByRole('listitem');
+    expect(days).toHaveLength(7);
+    expect(days[0]).toHaveTextContent('Hecho');
+    expect(days[1]).toHaveTextContent('Nada planificado');
+    expect(days[2]).toHaveTextContent('Planificado');
+
+    const rows = within(
+      screen.getByRole('list', { name: 'PRÓXIMAS' })
+    ).getAllByRole('listitem');
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/^Hoy.*Día de sentadilla/),
+      expect.stringMatching(/Umbral/),
+    ]);
+
+    expect(screen.getByText('HERRAMIENTAS')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /Sentadilla/ });
+    expect(link).toHaveAttribute('href', '/squat');
+    expect(link).toHaveTextContent('Referencia modelada, no una medición tuya');
+
+    expect(document.body.textContent).not.toMatch(
+      /TODAY|PLANNED|THIS WEEK|UP NEXT|TOOLS|Choose a sport|Squat\b|Modelled|Nothing planned/
+    );
+  });
+
+  it('reads the empty-plan cue from the catalogue', () => {
+    inSpanish();
+    renderTrain();
+    const cue = screen.getByTestId('empty-plan-cue');
+    expect(cue).toHaveTextContent('Nada planificado');
+    expect(cue).toHaveTextContent(
+      'El trabajo de base suave es remar a un ritmo constante que podrías mantener durante mucho tiempo.'
+    );
+    expect(cue).toHaveTextContent(
+      'Mantén un esfuerzo tan suave que puedas hablar en oraciones completas.'
+    );
   });
 });

@@ -55,9 +55,24 @@ describe('isoOf and todayIso', () => {
     expect(isoOf(null)).toBe('');
   });
 
-  it('reads the local calendar day', () => {
+  it('reads the local calendar day, in Perth even when CI runs in UTC', () => {
     expect(todayIso(new Date(2026, 11, 2, 23, 59))).toBe('2026-12-02');
     expect(todayIso(new Date(2026, 11, 3, 0, 1))).toBe('2026-12-03');
+    // Pin the zone, so a UTC day can't pass on a UTC runner: 16:30Z on
+    // 2 Dec is 00:30 on 3 Dec in Perth (UTC+8, no DST).
+    const tz = globalThis.process.env.TZ;
+    globalThis.process.env.TZ = 'Australia/Perth';
+    try {
+      expect(todayIso(new Date(Date.UTC(2026, 11, 2, 16, 30)))).toBe(
+        '2026-12-03'
+      );
+      expect(todayIso(new Date(Date.UTC(2026, 11, 2, 15, 59)))).toBe(
+        '2026-12-02'
+      );
+    } finally {
+      if (tz === undefined) delete globalThis.process.env.TZ;
+      else globalThis.process.env.TZ = tz;
+    }
   });
 });
 

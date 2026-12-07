@@ -61,7 +61,14 @@ describe('useEasyBand (#869 AC 5)', () => {
   });
 
   it('is null while the anchors are still loading or failed', () => {
-    mocks.anchors = { isSuccess: false, anchors: {} };
+    // Real values with isSuccess false (a failed refetch keeps the old
+    // data), so only the isSuccess guard keeps the band away.
+    const rows = { max_hr: { value: '190' }, resting_hr: { value: '50' } };
+    mocks.anchors = { isSuccess: false, anchors: rows };
     expect(band()).toBeNull();
+    mocks.anchors = { isSuccess: false, isLoading: true, anchors: undefined };
+    expect(band()).toBeNull();
+    mocks.anchors = anchors(rows);
+    expect(band()).toEqual({ low: 133, high: 143 });
   });
 });

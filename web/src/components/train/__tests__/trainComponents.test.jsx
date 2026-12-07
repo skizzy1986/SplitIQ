@@ -118,6 +118,21 @@ describe('StartPanel', () => {
     expect(within(panel).getByText('Sample data')).toBeInTheDocument();
   });
 
+  it('titles a planned session by its type when it has no label', () => {
+    render(
+      <StartPanel
+        planned={{ id: 2, label: null, type: 'Upper Strength' }}
+        plannedEyebrow="TODAY · PLANNED"
+        entries={ENTRIES.slice(0, 1)}
+        onStart={() => {}}
+        locale="en"
+      />
+    );
+    expect(screen.getByTestId('train-start-panel').textContent).toMatch(
+      /^TODAY · PLANNEDUpper StrengthErg session/
+    );
+  });
+
   it('shows no planned block when nothing is planned', () => {
     render(
       <StartPanel

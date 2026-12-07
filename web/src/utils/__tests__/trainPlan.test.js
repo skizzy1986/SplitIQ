@@ -20,7 +20,7 @@ const row = (iso, type = 'Z2 Aerobic', status = 'planned', extra = {}) => ({
   ...extra,
 });
 
-describe('modalityOf (#869 §1)', () => {
+describe('modalityOf (#869 §1, as changed 7 Dec)', () => {
   it.each([
     ['erg', 'erg'],
     ['Erg', 'erg'],
@@ -34,8 +34,14 @@ describe('modalityOf (#869 §1)', () => {
     ['strength', 'strength'],
     ['Rest', 'rest'],
     ['Test', 'test'],
-    ['Combined', 'other'],
+    ['Combined', 'strength'],
+    ['combined', 'strength'],
     ['Cycling', 'other'],
+    ['bike', 'other'],
+    ['Bike', 'other'],
+    ['ride', 'other'],
+    ['mobility', 'rest'],
+    ['Mobility', 'rest'],
     ['Kayak tempo', 'erg'],
     ['', 'erg'],
     [null, 'erg'],
@@ -149,6 +155,19 @@ describe('plannedToday', () => {
     expect(plannedToday(rows, TODAY, 'rest')).toBeNull();
     expect(plannedToday([], TODAY, 'erg')).toBeNull();
   });
+
+  it('does not offer a bike or mobility session as the Erg start', () => {
+    const rows = [row(TODAY, 'bike'), row(TODAY, 'mobility')];
+    expect(plannedToday(rows, TODAY, 'erg')).toBeNull();
+    expect(plannedToday(rows, TODAY, 'rest').type).toBe('mobility');
+    expect(plannedToday(rows, TODAY, 'other').type).toBe('bike');
+  });
+
+  it('offers a Combined strength day on the Strength chip', () => {
+    const rows = [row(TODAY, 'Combined')];
+    expect(plannedToday(rows, TODAY, 'strength').type).toBe('Combined');
+    expect(plannedToday(rows, TODAY, 'other')).toBeNull();
+  });
 });
 
 describe('weekDays', () => {
@@ -197,6 +216,9 @@ describe('defaultChip', () => {
     expect(defaultChip([row(TODAY, 'Lower Strength')], TODAY)).toBe('strength');
     expect(defaultChip([row(TODAY, 'Threshold')], TODAY)).toBe('erg');
     expect(defaultChip([row(TODAY, 'Rest')], TODAY)).toBe('erg');
+    expect(defaultChip([row(TODAY, 'Combined')], TODAY)).toBe('strength');
+    expect(defaultChip([row(TODAY, 'bike')], TODAY)).toBe('erg');
+    expect(defaultChip([row(TODAY, 'mobility')], TODAY)).toBe('erg');
     expect(defaultChip([row('2026-12-03', 'Upper Strength')], TODAY)).toBe(
       'erg'
     );

@@ -8,19 +8,23 @@ import { toISODate, toLogDate } from './dateFormat.js';
 // sessionLog.js (its own comment keeps it out of the shell chunk) or
 // MobileToday.jsx. Dates are compared as ISO YYYY-MM-DD text.
 
-// A planned row's sport. `strength` for any type containing "strength";
-// `rest` and `test` by name; `Combined` and `Cycling` are `other`; anything
-// else is `erg`. That covers the types the app already rows (`erg`, `row`,
-// `Z2 Aerobic`, `Threshold`, `VO₂ Intervals`, `Sharpener`) and is the
-// default for a type nobody has seen yet.
+// A planned row's sport, following the app's own taxonomy (normType in
+// utils/formatting.js, the cycling list in utils/sessionLog.js). `strength`
+// for any type containing "strength", and for `Combined`, which is how the
+// app names a strength day with no upper or lower in its label. `rest` for
+// `rest` and `mobility`. `test` by name. `other` for `cycling`, `bike` and
+// `ride`. Anything else is `erg`: the types the app already rows (`erg`,
+// `row`, `Z2 Aerobic`, `Threshold`, `VO₂ Intervals`, `Sharpener`) and the
+// default for a type nobody has seen yet. The owner's decision of 7 Dec 2026
+// changes spec §1 on `Combined`, `bike`, `ride` and `mobility` (#869).
 export function modalityOf(type) {
   const t = String(type ?? '')
     .trim()
     .toLowerCase();
-  if (t.includes('strength')) return 'strength';
-  if (t === 'rest') return 'rest';
+  if (t.includes('strength') || t === 'combined') return 'strength';
+  if (t === 'rest' || t === 'mobility') return 'rest';
   if (t === 'test') return 'test';
-  if (t === 'combined' || t === 'cycling') return 'other';
+  if (t === 'cycling' || t === 'bike' || t === 'ride') return 'other';
   return 'erg';
 }
 

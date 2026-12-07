@@ -1,6 +1,7 @@
 import React from 'react';
 import { THEME } from '../../constants/theme.js';
 import { LAYER, TYPE } from '../../constants/tokens.js';
+import { FONT } from '../../constants/type.js';
 import { DESTINATIONS } from '../../constants/destinations.js';
 import { useLingui } from '@lingui/react';
 import Icon from '../Icon.jsx';
@@ -48,6 +49,7 @@ export default function BottomTabBar({ activeTab, onTabChange }) {
               background: 'transparent',
               cursor: 'pointer',
               padding: 0,
+              fontFamily: FONT.sans,
               color: on ? THEME.accent : THEME.textSubtle,
             }}
           >

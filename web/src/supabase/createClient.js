@@ -13,7 +13,7 @@ import { FunctionsClient } from '@supabase/functions-js';
 // they already accept. Bump this when @supabase/auth-js, @supabase/postgrest-js
 // and @supabase/functions-js are bumped in package.json (#860): those are the
 // packages this facade imports, and they release together at one version.
-const SUPABASE_JS_VERSION = '2.119.0';
+const SUPABASE_JS_VERSION = '2.120.0';
 
 const DEFAULT_AUTH_OPTIONS = {
   autoRefreshToken: true,

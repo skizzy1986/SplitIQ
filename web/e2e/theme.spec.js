@@ -66,6 +66,7 @@ for (const [name, width] of [
         .getByRole('button', { name: 'Back to Today', exact: true })
         .click();
       await page.getByRole('button', { name: 'Train', exact: true }).click();
+      await page.getByRole('button', { name: 'Strength', exact: true }).click();
       await page.getByRole('button', { name: /Strength session/ }).click();
     }
     const logger = page.locator('.slog');

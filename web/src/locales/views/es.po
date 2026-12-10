@@ -551,6 +551,11 @@ msgstr "Verificando la conexión con Strava…"
 msgid "Choose a longer new password: at least {min} characters."
 msgstr "Elige una contraseña nueva más larga: mínimo {min} caracteres."
 
+#. Screen reader name of the Erg and Strength choice
+#: src/views/mobile/MobileTrain.jsx
+msgid "Choose a sport"
+msgstr "Elige un deporte"
+
 #. Title of the list of nearby rowing monitors; PM5 is the monitor: keep it
 #: src/components/PM5Picker.jsx
 msgid "Choose your PM5"
@@ -828,6 +833,11 @@ msgstr "DISTANCIA"
 msgid "Do you have a heart-rate strap?"
 msgstr "¿Tienes una banda de frecuencia cardíaca?"
 
+#. A day with a session done
+#: src/views/mobile/MobileTrain.jsx
+msgid "Done"
+msgstr "Hecho"
+
 #. Button that closes the summary, all capitals
 #: src/views/ErgLiveView.jsx
 msgid "DONE"
@@ -870,6 +880,10 @@ msgstr "fácil · hablas en oraciones (UT2)"
 msgid "Easy (UT2)"
 msgstr "Fácil (UT2)"
 
+#: src/views/mobile/MobileTrain.jsx
+msgid "Easy base work is steady rowing you could keep going for a long time."
+msgstr "El trabajo de base suave es remar a un ritmo constante que podrías mantener durante mucho tiempo."
+
 #: src/components/session/RangeSummary.jsx
 #: src/components/session/SessionSummary.jsx
 msgid "Elapsed"
@@ -909,6 +923,7 @@ msgstr "Escribe un año de cuatro dígitos, por ejemplo 1985."
 #: src/App.jsx
 #: src/views/mobile/MobileProgress.jsx
 #: src/views/mobile/MobileSessionLog.jsx
+#: src/views/mobile/MobileTrain.jsx
 msgid "Erg"
 msgstr "Ergómetro"
 
@@ -1125,6 +1140,14 @@ msgstr "Solo remar"
 msgid "Just Row, 15 s pause"
 msgstr "Just Row, pausa de 15 s"
 
+#: src/views/mobile/MobileTrain.jsx
+msgid "Keep the effort easy enough to speak in full sentences."
+msgstr "Mantén un esfuerzo tan suave que puedas hablar en oraciones completas."
+
+#: src/views/mobile/MobileTrain.jsx
+msgid "Keep your heart rate between {from} and {to} bpm."
+msgstr "Mantén tu frecuencia cardíaca entre {from} y {to} bpm."
+
 #. Settings section heading for features still being tested
 #: src/views/mobile/MobileSettings.jsx
 msgid "Labs"
@@ -1307,6 +1330,10 @@ msgstr "Medido por el dispositivo: {measuredText}."
 #: src/App.jsx
 msgid "Mobility"
 msgstr "Movilidad"
+
+#: src/views/mobile/MobileTrain.jsx
+msgid "Modelled reference, not a measurement of you"
+msgstr "Referencia modelada, no una medición tuya"
 
 #: src/components/LogSessionForm.jsx
 msgid "moderate · short sentences (UT1)"
@@ -1527,6 +1554,10 @@ msgstr "Nada de tu registro vino de Strava; no se quitará nada."
 msgid "Nothing in your log came from Strava."
 msgstr "Nada de tu registro vino de Strava."
 
+#: src/views/mobile/MobileTrain.jsx
+msgid "Nothing planned"
+msgstr "Nada planificado"
+
 #. Card eyebrow, all capitals
 #. Card eyebrow, all capitals
 #: src/views/mobile/MobileToday.jsx
@@ -1668,6 +1699,11 @@ msgstr "Planificar una sesión"
 #: src/views/mobile/MobileToday.jsx
 msgid "Plan intervals"
 msgstr "Planificar intervalos"
+
+#. A day with a session planned
+#: src/views/mobile/MobileTrain.jsx
+msgid "Planned"
+msgstr "Planificado"
 
 #. Badge, all capitals
 #. Day badge, all capitals
@@ -2189,6 +2225,11 @@ msgstr "Parciales"
 msgid "Sprint"
 msgstr "Sprint"
 
+#. Link to the squat movement tool
+#: src/views/mobile/MobileTrain.jsx
+msgid "Squat"
+msgstr "Sentadilla"
+
 #. sRPE stays as is
 #: src/components/LogSessionForm.jsx
 msgid "sRPE — talk-test anchored"
@@ -2207,11 +2248,6 @@ msgstr "sRPE objetivo:"
 #: src/live-erg/LiveErgSession.jsx
 msgid "Start"
 msgstr "Empezar"
-
-#. Heading, all capitals
-#: src/views/mobile/MobileTrain.jsx
-msgid "START A SESSION"
-msgstr "INICIA UNA SESIÓN"
 
 #: src/live-erg/LiveErgSession.jsx
 #: src/views/mobile/MobileToday.jsx
@@ -2333,6 +2369,7 @@ msgstr "Se alcanzó el límite de solicitudes de Strava. El trazado puede cargar
 #: src/App.jsx
 #: src/views/mobile/MobileProgress.jsx
 #: src/views/mobile/MobileSessionLog.jsx
+#: src/views/mobile/MobileTrain.jsx
 msgid "Strength"
 msgstr "Fuerza"
 
@@ -2565,7 +2602,9 @@ msgid "This session has no power reading, so no time in zone."
 msgstr "Esta sesión no tiene lectura de potencia, así que no hay tiempo en zona."
 
 #. Section heading, all capitals
+#. Section heading, all capitals
 #: src/views/mobile/MobileToday.jsx
+#: src/views/mobile/MobileTrain.jsx
 msgid "THIS WEEK"
 msgstr "ESTA SEMANA"
 
@@ -2593,14 +2632,25 @@ msgstr "Tiempo en zona: {summary}."
 
 #: src/views/mobile/MobileSettings.jsx
 #: src/views/mobile/MobileToday.jsx
+#: src/views/mobile/MobileTrain.jsx
 #: src/views/OverviewView.jsx
 msgid "Today"
 msgstr "Hoy"
+
+#. Eyebrow over today's planned session, all capitals
+#: src/views/mobile/MobileTrain.jsx
+msgid "TODAY · PLANNED"
+msgstr "HOY · PLANIFICADA"
 
 #. Card eyebrow, all capitals
 #: src/views/mobile/MobileToday.jsx
 msgid "TODAY'S SESSION · PLANNED"
 msgstr "SESIÓN DE HOY · PLANIFICADA"
+
+#. Section heading, all capitals
+#: src/views/mobile/MobileTrain.jsx
+msgid "TOOLS"
+msgstr "HERRAMIENTAS"
 
 #: src/components/LogSessionForm.jsx
 msgid "Top weight"
@@ -2625,6 +2675,10 @@ msgstr "Colesterol total"
 #: src/components/session/zoneLabels.js
 msgid "TR"
 msgstr "TR"
+
+#: src/views/mobile/MobileTrain.jsx
+msgid "Train"
+msgstr "Entrenar"
 
 #: src/views/mobile/MobileRecovery.jsx
 #: src/views/RecoveryView.jsx
@@ -2702,6 +2756,11 @@ msgstr "PM5 sin nombre"
 #: src/components/session/ZoneBar.jsx
 msgid "unvalidated"
 msgstr "sin validar"
+
+#. Section heading, all capitals
+#: src/views/mobile/MobileTrain.jsx
+msgid "UP NEXT"
+msgstr "PRÓXIMAS"
 
 #. Section heading, all capitals
 #: src/views/mobile/MobileAnalytics.jsx

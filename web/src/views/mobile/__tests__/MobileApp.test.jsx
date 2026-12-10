@@ -76,6 +76,8 @@ vi.mock('../../../StrengthLogger.jsx', () => ({
 vi.mock('../../../hooks/useSessions.js', () => ({
   useSessions: () => ({ data: [] }),
 }));
+// Train's empty-plan cue reads training settings and anchors (#869).
+vi.mock('../../../hooks/useEasyBand.js', () => ({ useEasyBand: () => null }));
 
 import MobileApp from '../MobileApp.jsx';
 
@@ -222,6 +224,8 @@ describe('a live session owns the screen', () => {
 
     await user.click(screen.getByRole('button', { name: 'Erg exit' }));
     expect(screen.queryByText('ERG LIVE')).toBeNull();
+    // #869: Strength's start sits behind its sport chip.
+    await user.click(screen.getByRole('button', { name: 'Strength' }));
     expect(
       screen.getByRole('button', { name: /Strength session/ })
     ).toBeVisible();
@@ -232,6 +236,8 @@ describe('a live session owns the screen', () => {
     const user = userEvent.setup();
     render(<MobileApp />);
     await user.click(tab('Train'));
+    // #869: Strength's start sits behind its sport chip.
+    await user.click(await screen.findByRole('button', { name: 'Strength' }));
     await user.click(
       await screen.findByRole('button', { name: /Strength session/ })
     );
@@ -239,6 +245,12 @@ describe('a live session owns the screen', () => {
 
     await user.click(screen.getByRole('button', { name: 'Back to Train' }));
     expect(screen.queryByText('STRENGTH LOGGER')).toBeNull();
+    // The chip survives the session (#869 AC 2); Erg is one tap away.
+    expect(screen.getByRole('button', { name: 'Strength' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await user.click(screen.getByRole('button', { name: 'Erg' }));
     expect(screen.getByRole('button', { name: /Erg session/ })).toBeVisible();
     expect(screen.getByRole('button', { name: /Body/ })).toBeVisible();
   });
@@ -247,6 +259,8 @@ describe('a live session owns the screen', () => {
     const user = userEvent.setup();
     render(<MobileApp />);
     await user.click(tab('Train'));
+    // #869: Strength's start sits behind its sport chip.
+    await user.click(await screen.findByRole('button', { name: 'Strength' }));
     await user.click(
       await screen.findByRole('button', { name: /Strength session/ })
     );

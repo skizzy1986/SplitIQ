@@ -69,6 +69,8 @@ vi.mock('../../hooks/useAnchors.js', () => ({
 vi.mock('../../hooks/useSessions.js', () => ({
   useSessions: () => ({ data: mocks.sessions, isLoading: false }),
 }));
+// Train's empty-plan cue reads training settings and anchors (#869).
+vi.mock('../../hooks/useEasyBand.js', () => ({ useEasyBand: () => null }));
 vi.mock('../../hooks/useTSSHistory.js', () => ({
   useTSSHistory: () => ({ data: mocks.tss, isLoading: false }),
 }));
@@ -789,10 +791,15 @@ describe('Mobile in Spanish', () => {
 
   it('Train: the picker entries; Progress: its tabs and their name', () => {
     inSpanish();
-    render(<MobileTrain onMode={() => {}} />);
-    expect(screen.getByText('INICIA UNA SESIÓN')).toBeInTheDocument();
+    const train = render(<MobileTrain onMode={() => {}} />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Entrenar' })
+    ).toBeInTheDocument();
     expect(screen.getByText('Sesión de ergómetro')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fuerza' }));
     expect(screen.getByText('Sesión de fuerza')).toBeInTheDocument();
+    // Train's Fuerza chip would share Progress's Fuerza tab name.
+    train.unmount();
     render(<MobileProgress />);
     expect(
       screen.getByRole('navigation', { name: 'Progreso' })

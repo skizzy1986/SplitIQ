@@ -80,7 +80,7 @@ describe('createClient facade (#776)', () => {
     expect(headers.apikey).toBe(ANON);
     expect(headers.authorization).toBe(`Bearer ${ANON}`);
     expect(headers['x-client-info']).toMatch(
-      /^supabase-js\/2\.119\.0; runtime=/
+      /^supabase-js\/2\.120\.0; runtime=/
     );
   });
 

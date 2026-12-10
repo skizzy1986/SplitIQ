@@ -59,7 +59,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hdxhKx` | We could not sign you in. Try again. | No pudimos iniciar sesión. Inténtalo de nuevo. | Login error for any unrecognised cause. Only shown in Spanish. · src/utils/authError.js |
 | `y1oEoC` | Wrong email or password. | Correo o contraseña incorrectos. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 
-## Dashboard views (src/locales/views, 614 strings)
+## Dashboard views (src/locales/views, 619 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -225,6 +225,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `r2_GnS` | Decision limits: | Límites de decisión: | Followed by the names of the guideline sources · src/views/RecoveryView.jsx |
 | `Bn9-El` | default | predeterminado | Followed by a number: the population default baseline · src/views/RecoveryView.jsx |
 | `NsszZt` | Derived here: {derivedText}. | Calculado aquí: {derivedText}. | Session caption; the list is translated item by item · src/components/session/ProvenanceNote.jsx |
+| `rRDi3Y` | Detail | Detalle | Group label on the control that switches how much detail the live screen shows · src/views/ErgLiveView.jsx |
 | `PEHQTf` | Device | Dispositivo | src/components/session/SessionSummary.jsx |
 | `g-iSJQ` | Device storage is full. Free some space, then tap SAVE SESSION again. | El almacenamiento del dispositivo está lleno. Libera espacio y vuelve a tocar GUARDAR SESIÓN. | SAVE SESSION is the button's label: match its translation · src/views/ErgLiveView.jsx |
 | `3gdwFS` | DISCARD | DESCARTAR | Button that throws the session away, all capitals · src/views/ErgLiveView.jsx |
@@ -240,6 +241,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `mTxNVH` | Do you have a heart-rate strap? | ¿Tienes una banda de frecuencia cardíaca? | Heading of the one-time strap question after the first-run guide · src/views/TrainingPathPrompt.jsx |
 | `MI1emd` | DONE | LISTO | Button that closes the summary, all capitals · src/views/ErgLiveView.jsx |
 | `HtAyVo` | Drift | Deriva | src/components/session/MoreDetail.jsx |
+| `U5lvSo` | DRIVE | PASADA | Live metric label: the drive is the propulsive phase of the rowing stroke; this is its length in metres; all capitals · src/views/ErgLiveView.jsx |
 | `Qix69l` | Dry | Seca | src/views/mobile/VoiceCuesLabs.jsx |
 | `lkz6PL` | Duration | Duración | src/components/session/SessionSummary.jsx |
 | `n6udpp` | DURATION | DURACIÓN | Field label, all capitals · Metric, all capitals · src/components/LogEntry.jsx · src/components/LogSessionForm.jsx |
@@ -261,6 +263,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `50_FGa` | Exercise | Ejercicio | src/components/LogEntry.jsx |
 | `dlQJc0` | Exercise name | Nombre del ejercicio | src/components/LogSessionForm.jsx |
 | `X7zn7R` | EXERCISES | EJERCICIOS | Field label, all capitals · src/components/LogSessionForm.jsx |
+| `DjmziY` | Expert | Avanzado | The more-detailed depth, which adds figures · src/views/ErgLiveView.jsx |
 | `0UqCRZ` | Failed to load sessions | No se pudieron cargar las sesiones | src/views/mobile/MobileSessionLog.jsx |
 | `byKwh7` | Fatigue | Fatiga | Subtitle of ATL · src/views/OverviewView.jsx |
 | `fosSI8` | FATIGUE / ATL | FATIGA / ATL | All capitals; ATL stays as is · src/views/mobile/MobileAnalytics.jsx |
@@ -445,6 +448,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `5OpNRF` | Prioritise recovery today | Prioriza la recuperación hoy | src/views/mobile/MobileRecovery.jsx |
 | `CP3D8G` | Progress | Progreso | src/views/mobile/MobileProgress.jsx |
 | `jEZ6Lf` | provisional | provisional | Anchor status · src/components/session/ZoneBar.jsx |
+| `JsjDDu` | RATIO | RELACIÓN | Live metric label: the stroke ratio, drive time to recovery time, shown as 1 : x.x; all capitals · src/views/ErgLiveView.jsx |
 | `kRXcWA` | Readiness | Disposición | src/views/OverviewView.jsx |
 | `UaG2b4` | READINESS | DISPOSICIÓN | All capitals · Card heading, all capitals · Card heading, all capitals · src/views/mobile/MobileRecovery.jsx · src/views/mobile/MobileToday.jsx · src/views/OverviewView.jsx |
 | `LO2EaV` | READINESS — 7 DAYS | DISPOSICIÓN — 7 DÍAS | Chart title, all capitals · src/views/mobile/MobileRecovery.jsx |
@@ -505,6 +509,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hCpwDU` | Short spoken cues while you row: go, targets, hit or miss, rest and finish. They only work with the new live screen on, and the clips are in English. | Indicaciones habladas mientras remas: salida, objetivos, acierto o fallo, descanso y final. Solo funcionan con la nueva pantalla en vivo activada, y las grabaciones están en inglés. | Under the voice cues switch. The cues are recorded in English and stay English in Spanish. Needs the new live screen · src/views/mobile/VoiceCuesLabs.jsx |
 | `FFnAXK` | Sign in again, then try once more. | Inicia sesión de nuevo e inténtalo otra vez. | Change-password error when there is no session. · src/components/ChangePasswordPanel.jsx |
 | `fcWrnU` | Sign out | Cerrar sesión | src/views/mobile/MobileSettings.jsx |
+| `AQK14J` | Simple | Simple | The default, less-detailed depth · src/views/ErgLiveView.jsx |
 | `2QrQT9` | Simulate (no PM5) | Simular (sin PM5) | src/live-erg/LiveErgSession.jsx |
 | `Rin4IC` | Simulated | Simulada | src/live-erg/LiveErgSession.jsx |
 | `kv8xfu` | SIMULATED · not saved | SIMULADA · no se guarda | Summary of a made-up PM5 piece (debug); it has no Save button · src/views/ErgLiveView.jsx |

@@ -305,8 +305,11 @@ function MuscleSection({
 // The page every movement tool shares (#758): the movement's config and the
 // seams its wrapper binds (the manifest URL, the capabilities, the worker, the
 // summary, the timeline, the hash grammar) come in as props; the shell imports
-// no movement. `loadScene` is the seam to the three.js chunk: tests pass a
-// fake scene, and left undefined useAnatomyScene loads the real one.
+// no movement. `grammar` is all four of createHashGrammar's functions (parse,
+// format, shareState, shareUrl), made once at module scope: useHashState
+// re-subscribes when `parse` changes. `loadScene` is the seam to the three.js
+// chunk: tests pass a fake scene, and left undefined useAnatomyScene loads the
+// real one.
 export default function ToolApp({
   movement,
   manifestUrl,

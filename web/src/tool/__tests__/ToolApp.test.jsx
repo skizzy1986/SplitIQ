@@ -270,3 +270,20 @@ describe('ToolApp with a movement that is not the squat', () => {
     expect(squatWordsShown()).toEqual([]);
   });
 });
+
+// The control: handed the squat, the same check finds the squat's words, so
+// the empty results above are not a check that cannot fire.
+describe('the squat-word check', () => {
+  it('finds the squat words when the movement is the squat', () => {
+    globalThis.fetch = vi.fn(() => new Promise(() => {}));
+    renderTool(SQUAT_MOVEMENT);
+    expect(squatWordsShown()).toEqual(
+      expect.arrayContaining([
+        SQUAT_MOVEMENT.page.title,
+        SQUAT_MOVEMENT.page.heading,
+        SQUAT_MOVEMENT.copy.musclesLoading,
+        SQUAT_MOVEMENT.copy.phasesTitle,
+      ])
+    );
+  });
+});

@@ -13,6 +13,12 @@ import { parse } from 'espree';
 //      template.
 // A literal with no letter passes: punctuation (' / ', ' · ', '…') and the
 // {' '} spacers carry no words to translate or to get wrong.
+//
+// What it cannot see: a string a helper returns, a literal in a .js file, one
+// passed as a call argument or inside an object, and a prop that is not in
+// VISIBLE below (label=, heading=). ToolApp.test.jsx is the second guard for
+// those: it renders the shell with sentinel copy and fails on a squat word,
+// in the states it renders.
 const SRC = join(process.cwd(), 'src');
 const FOLDERS = ['tool', 'squat'];
 // The files the guard must find, so it cannot pass by finding nothing.

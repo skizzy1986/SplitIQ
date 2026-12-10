@@ -43,6 +43,34 @@ def test_the_upper_body_is_judged_on_depth_and_on_volume_against_length():
     assert (th.UPPER_MAX_DEPTH_MM, th.VOLUME_BAND_PTS) == (3.0, 10.0)
 
 
+def _two_bones_case(baseline=None):
+    """A 10 mm muscle cube between two 40 mm bone cubes along x, its four vertices at x = 36 mm 4 mm inside the
+    first (the thorax's) and its four at x = 47 mm 2 mm inside the second (the pelvis's)."""
+    Va, Fa = _box([0.0, 0.0, 0.0], [0.04, 0.04, 0.04])
+    Vb, Fb = _box([0.045, 0.0, 0.0], [0.085, 0.04, 0.04])
+    Vm, Fm = _box([0.036, 0.015, 0.015], [0.047, 0.025, 0.025])
+    bones = {'thorax': (Va, Fa, np.zeros(len(Va), int)), 'pelvis': (Vb, Fb, np.zeros(len(Vb), int))}
+    ref = judge.Reference(names=['cube'], cm={}, volume={'st': collide.muscle_volumes(Vm, Fm, np.zeros(8, int))},
+                          baseline={'st': np.zeros(8, bool) if baseline is None else baseline},
+                          watertight={'st': {0: True}}, range={})
+    return judge.Body(bones=bones, sets={'st': (Vm, Fm, np.zeros(8, int))}, curve_ends=None), ref
+
+
+def test_each_muscle_keeps_its_deepest_judged_vertex_in_every_bone_part():
+    """#906: per bone part a muscle is inside, the deepest of its judged vertices; the muscle's depth is the deepest
+    of them, as before."""
+    row = judge.upper(*_two_bones_case(), {})['muscles'][0]
+    assert row['parts'] == pytest.approx({'thorax:0': 4.0, 'pelvis:0': 2.0}, abs=1e-9)
+    assert row['depth_mm'] == pytest.approx(4.0, abs=1e-9) and row['bone'] == 'thorax:0' and row['deep']
+    Vm = _box([0.036, 0.015, 0.015], [0.047, 0.025, 0.025])[0]
+    row = judge.upper(*_two_bones_case(baseline=Vm[:, 0] < 0.04), {})['muscles'][0]
+    assert row['parts'] == pytest.approx({'pelvis:0': 2.0}, abs=1e-9) and row['bone'] == 'pelvis:0'
+    assert row['depth_mm'] == pytest.approx(2.0, abs=1e-9) and not row['deep']
+    body, ref = _two_bones_case()
+    row = judge.upper(judge.Body(bones={}, sets=body.sets, curve_ends=None), ref, {})['muscles'][0]
+    assert (row['depth_mm'], row['bone'], row['parts']) == (0.0, None, {})
+
+
 def test_a_vertex_already_inside_at_the_squats_sample_0_is_not_judged():
     body, ref = _upper_case(push_mm=4.0, grow=1.0)
     ref = judge.Reference(names=ref.names, cm={}, baseline={'st': np.ones(8, bool)}, volume=ref.volume,
@@ -76,6 +104,11 @@ def test_the_parietal_bone_is_judged_on_a_stricter_normal_side():
     bare, _ = collide.depth(P, parts[1:])
     assert strict[0] == 0.0 and bare[0] == pytest.approx(np.hypot(0.01, 0.001), abs=1e-9)
     assert strict[1] == pytest.approx(0.002, abs=1e-12) and bare[1] == pytest.approx(0.002, abs=1e-12)
+    # #906, measured and not applied: every open part on the stricter side, found by the edge test
+    assert judge.strict_side(parts, False) == collide.STRICT_SIDE
+    assert judge.strict_side(parts, True) == {'thoraxR:30', 'thorax:30'} == collide.open_parts(parts)
+    both, _ = collide.depth(P, parts[1:], strict=judge.strict_side(parts, True))
+    assert np.array_equal(both, strict)
 
 
 def test_the_squats_own_upper_body_reads_2_99_mm_at_its_sample_19_not_33_61(shipped):

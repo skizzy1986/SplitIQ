@@ -16,8 +16,13 @@ judged. Comparisons use values rounded to 2 decimals.
 
 The stricter normal side is judged on collide.STRICT_SIDE's one part. ``every_open`` puts every open part on it,
 found by collide.open_parts() (#906): it measures what that would move, and no pin is set with it.
+
+Two records of #906 for the upper body. The thigh rows (row/thigh_contact.py): at a row's samples its femur part is
+left out of that muscle's depth (``skip``), and every other part is held to the limit. A muscle the row holds rigid
+(upper.rigid) is judged against its own rest volume (rest_reference): it keeps its rest shape through the stroke, so
+against the shipped squat's volume it would measure the squat, not the stroke.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -179,15 +184,40 @@ def legs(body, ref, every_open=False):
                 ok=not (over(depth, LEGS_MAX_DEPTH_MM) or over(deep, LEGS_DEEP_PCT) or out))
 
 
-def upper(body, ref, lengths, every_open=False):
+def part_depths(found, judged, mid, n):
+    """(len(found), n): per bone part and muscle, the deepest judged vertex inside the part (m; 0 where none).
+    ``found``: collide.inside(); ``judged``: per vertex, whether it is judged; ``mid``: each vertex's muscle (< n)."""
+    P = np.zeros((len(found), n))
+    for p, (c, dist) in enumerate(found):
+        keep = judged[c]
+        np.maximum.at(P[p], mid[c[keep]], dist[keep])
+    return P
+
+
+def rest_reference(ref, sets, rigid):
+    """``ref`` with each muscle of ``rigid`` ({muscle: set}) judged against its own volume in ``sets`` ({set: (V, F,
+    mid)}, the rest meshes) in place of the shipped squat's at sample 0."""
+    volume = {k: dict(v) for k, v in ref.volume.items()}
+    for k in sorted(set(rigid.values())):
+        rest = collide.muscle_volumes(*sets[k])
+        for m in sorted(m for m, key in rigid.items() if key == k):
+            volume[k][m] = rest[m]
+    return replace(ref, volume=volume)
+
+
+def upper(body, ref, lengths, every_open=False, skip=None):
     """The dual-quaternion sets of a posed body against D11. ``lengths``: {muscle: its length change against the
-    reference, %}; a muscle with none is judged on its raw volume change. Returns ``max_depth_mm`` (limit
-    UPPER_MAX_DEPTH_MM), ``volume_out`` (the watertight muscles whose volume change is more than VOLUME_BAND_PTS
-    from their length change), ``ok``, and one row per muscle under ``muscles``: its deepest judged vertex (mm),
-    the bone part it is in, ``parts`` (per bone part a judged vertex of the muscle is inside, the deepest of them,
-    mm), its volume change, its length change, whether its mesh is watertight, and whether it misses either rule."""
+    reference, %}; a muscle with none is judged on its raw volume change. ``skip``: {muscle: bone part names} left
+    out of that muscle's depth (the thigh rows at this sample). Returns ``max_depth_mm`` (limit UPPER_MAX_DEPTH_MM),
+    ``volume_out`` (the watertight muscles whose volume change is more than VOLUME_BAND_PTS from their length
+    change), ``ok``, ``part_names`` (the bone parts, in order), and one row per muscle under ``muscles``: its deepest
+    judged vertex (mm), the bone part it is in, ``parts`` (per bone part a judged vertex of the muscle is inside, the
+    deepest of them, mm, a part left out included), its volume change, its length change, whether its mesh is
+    watertight, and whether it misses either rule."""
     parts = collide.bone_parts(body.bones)
+    names = [p[0] for p in parts]
     strict = strict_side(parts, every_open)
+    skip = skip or {}
     rows, out, worst, recast = {}, [], 0.0, 0
     for k in ('st', 'lb'):
         if k not in body.sets:
@@ -196,21 +226,19 @@ def upper(body, ref, lengths, every_open=False):
         with collide.recasts() as rc:
             found = collide.inside(V, parts, strict=strict)
         recast += rc.points
-        P = np.zeros((len(parts), int(mid.max()) + 1))        # per bone part and muscle: its deepest judged vertex (m)
-        for p, (c, dist) in enumerate(found):
-            judged = ~ref.baseline[k][c]
-            np.maximum.at(P[p], mid[c[judged]], dist[judged])
+        P = part_depths(found, ~ref.baseline[k], mid, int(mid.max()) + 1)
         for m, v in collide.muscle_volumes(V, F, mid).items():
-            p = int(np.argmax(P[:, m])) if len(parts) else -1
-            depth = float(P[p, m] * 1e3) if p >= 0 else 0.0
+            col = np.where(np.isin(names, sorted(skip.get(m, ()))), 0.0, P[:, m])
+            p = int(np.argmax(col)) if len(parts) else -1
+            depth = float(col[p] * 1e3) if p >= 0 else 0.0
             dv, dl = 100 * (v / ref.volume[k][m] - 1), float(lengths.get(m, 0.0))
             wt = bool(ref.watertight[k][m])
             deep, vol = over(depth, UPPER_MAX_DEPTH_MM), wt and over(abs(dv - dl), VOLUME_BAND_PTS)
-            rows[m] = dict(set=k, muscle=ref.names[m], depth_mm=depth, bone=parts[p][0] if depth > 0 else None,
-                           parts={parts[q][0]: float(P[q, m] * 1e3) for q in np.flatnonzero(P[:, m] > 0)},
+            rows[m] = dict(set=k, muscle=ref.names[m], depth_mm=depth, bone=names[p] if depth > 0 else None,
+                           parts={names[q]: float(P[q, m] * 1e3) for q in np.flatnonzero(P[:, m] > 0)},
                            volume_pct=float(dv), length_pct=dl, watertight=wt, deep=deep, volume=vol)
             worst = max(worst, depth)
             if vol:
                 out.append(dict(muscle=ref.names[m], volume_pct=float(dv), length_pct=dl))
-    return dict(max_depth_mm=worst, volume_out=out, muscles=rows, recast=recast,
+    return dict(max_depth_mm=worst, volume_out=out, muscles=rows, recast=recast, part_names=names,
                 ok=not (over(worst, UPPER_MAX_DEPTH_MM) or out))

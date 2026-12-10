@@ -40,7 +40,7 @@ PINS = {
     'pathmodel.json': 'c8281cef7b3cbf323ca7d7fd685c096a06bea1529b3e65c0831d1639d890b43f',
     'stroke.npz': '48c60627f56e48d2840feff0f1bce7b91e98db125b148cec04efcf8a964d6314',
     'armik.npz': '3584c0befa67cd8d8b14ea0a09cd254cc3dbe152184bef7b8ac71e1fdf3d0c73',
-    'upper.npz': '6c1ac4f110f268378871b2a740b0aa15a6e3af5481681f5464505af81dcc8db0',
+    'upper.npz': 'a99d33a5525632d968fa35bd1c8b3779a6a0830f27fcfdbef0bd99deda3da227',
     'motion.npz': 'e07bfb8502087a148805f329e5ee31b2f38c5a2dbe44fe620f710a56c5b0d321',
     'tables.json': '89e7fbacfb6a3c46dc961ebbef15e06acb6af0fd7b3c6872d79226d67e0d8192',
 }

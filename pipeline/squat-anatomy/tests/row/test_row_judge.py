@@ -147,3 +147,58 @@ def test_the_re_cast_direction_is_fixed_while_contains_runs():
     P = np.array([[0.02, 0.02, 0.02], [0.06, 0.02, 0.02]])
     assert collide.contains(m, P).tolist() == [True, False] == collide.contains(m, P, pairs=None).tolist()
     assert trimesh.util._RANDOM_DEFAULT is keep
+
+
+def test_a_thigh_row_leaves_its_part_out_of_the_muscles_depth_and_holds_every_other_part():
+    """#906: at a thigh row's samples its femur part is left out of that muscle's 3.0 mm test (the stage passes the
+    rows of the sample as ``skip``); every other part is judged, and the per-part record keeps the part left out."""
+    body, ref = _two_bones_case()
+    row = judge.upper(body, ref, {}, skip={0: {'thorax:0'}})['muscles'][0]
+    assert row['depth_mm'] == pytest.approx(2.0, abs=1e-9) and row['bone'] == 'pelvis:0' and not row['deep']
+    assert row['parts'] == pytest.approx({'thorax:0': 4.0, 'pelvis:0': 2.0}, abs=1e-9)
+    for skip in ({0: {'pelvis:0'}}, {0: {'femur_r:0'}}, {1: {'thorax:0'}}, {}):
+        row = judge.upper(body, ref, {}, skip=skip)['muscles'][0]
+        assert row['depth_mm'] == pytest.approx(4.0, abs=1e-9) and row['bone'] == 'thorax:0' and row['deep']
+    assert judge.upper(body, ref, {}, skip={0: {'thorax:0', 'pelvis:0'}})['muscles'][0]['bone'] is None
+
+
+def test_a_muscle_the_row_holds_rigid_reads_0_against_its_rest_volume():
+    """#906: a muscle whose vertices ride one frame, or frames equal at every pose (the thorax and L1), keeps its
+    rest shape; judged against its own rest volume it reads 0.00, against the shipped squat's it reads the gap
+    between the two."""
+    from types import SimpleNamespace
+
+    from row.model import upper
+    from row.model.squatdata import TRUNK
+    V, F = _box([0.0, 0.0, 0.0], [0.01, 0.02, 0.03])
+    turn = np.eye(4)
+    turn[:3, :3] = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+    turn[:3, 3] = [0.1, 0.2, 0.3]
+    other = np.eye(4)
+    other[:3, 3] = [0.0, 0.05, 0.0]
+    poses = [{n: np.eye(4) for n in TRUNK + upper.ST_FRAMES},
+             {**{n: np.eye(4) for n in TRUNK + upper.ST_FRAMES}, 'L1': turn, 'thorax': turn, 'L2': other,
+              'humerus_r': other}]
+    lbW = np.zeros((32, len(TRUNK)))
+    lbW[:8, [TRUNK.index('L1'), TRUNK.index('thorax')]] = [0.3, 0.7]      # muscle 0: L1 and the thorax
+    lbW[8:16, [TRUNK.index('L2'), TRUNK.index('L1')]] = [0.5, 0.5]       # muscle 1: L2 and L1
+    lbW[16:24, TRUNK.index('pelvis_rest')] = 1.0                         # muscle 2: one frame
+    lbW[24:, [TRUNK.index('L1'), TRUNK.index('thorax')]] = [1.0, 0.0]    # muscle 3: L1 alone
+    stW = np.zeros((16, len(upper.ST_FRAMES)))
+    stW[:8, 0] = 1.0                                                     # muscle 4: the thorax alone
+    stW[8:, [0, upper.ST_FRAMES.index('humerus_r')]] = [0.5, 0.5]        # muscle 5: thorax and humerus
+    rig = SimpleNamespace(st_W=stW, st_mid=np.repeat([4, 5], 8), lb_W=lbW, lb_frames=TRUNK,
+                          lb_mid=np.repeat([0, 1, 2, 3], 8))
+    found = upper.rigid(rig, poses)
+    assert found == {0: ('lb', ('L1', 'thorax')), 2: ('lb', ('pelvis_rest',)), 3: ('lb', ('L1',)),
+                     4: ('st', ('thorax',))}
+    # muscle 0 posed: the box turned and moved as one; the squat's reference volume is 10 % larger than its rest
+    v_rest = collide.muscle_volumes(V, F, np.zeros(8, int))[0]
+    ref = judge.Reference(names=['box'], cm={}, baseline={'lb': np.zeros(8, bool)}, volume={'lb': {0: 1.1 * v_rest}},
+                          watertight={'lb': {0: True}}, range={})
+    posed = judge.apply(turn, V)
+    body = judge.Body(bones={}, sets={'lb': (posed, F, np.zeros(8, int))}, curve_ends=None)
+    assert round(judge.upper(body, ref, {})['muscles'][0]['volume_pct'], 2) == -9.09
+    held = judge.rest_reference(ref, {'lb': (V, F, np.zeros(8, int))}, {0: 'lb'})
+    assert round(judge.upper(body, held, {})['muscles'][0]['volume_pct'], 2) == 0.0
+    assert ref.volume['lb'][0] == 1.1 * v_rest and held.volume['lb'][0] == v_rest

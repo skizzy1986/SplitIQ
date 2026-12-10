@@ -124,3 +124,104 @@ def test_the_cached_growth_with_the_squats_weights_is_the_rigs(rig, upper_cache,
         bi, bw = (rig.st_bi, rig.st_bw) if key == 'st' else (rig.lb_bi, rig.lb_bw)
         assert np.array_equal(upper_cache[f'{key}_bi'][rows], bi[rows]), m
         assert np.array_equal(upper_cache[f'{key}_bw'][rows], bw[rows]), m
+
+
+# ---------------------------------------------------------------- #906: the trunk blend, the thigh list, the rigid rule
+
+# sha256 over upper.npz as #759 committed it (its own sha256 6c1ac4f1...8db0): each array of KEPT, its name then its
+# bytes, lb's slots cut to the rows of every muscle but the trunk blend's three; and each of the three's own slots
+# (its lb_bi rows' bytes, then its lb_bw rows')
+KEPT = ('st_rest', 'st_bi', 'st_bw', 'st_idx', 'st_mid', 'st_tw', 'st_frames', 'lb_rest', 'lb_bi', 'lb_bw', 'lb_idx',
+        'lb_mid', 'lb_frames', 'bone_groups', 'bone_V', 'bone_F', 'bone_pid', 'bone_gid')
+KEPT_SHA256 = 'df1c1354e4c8eb93f4ab34ac98f3d066d8c2a1cc55e5725defc07bfa0d42713c'
+OWN_SLOTS_SHA256 = {'External oblique': 'f1f97a547b5e67b7b5c4d7eaf822063c0974fe9d0c2490bda4c1a2a634237566',
+                    'Internal oblique': '2d3db54bb8be4ca0828e2468d80dbac22cb364df52d029a004cc934e3b4c2147',
+                    'Quadratus lumborum': '92d0060eca56d54481563b16fc957305d83a61e51269167f7b9bfaf7c4e49d75'}
+CATCH = (45, 46, 47, 0, 1, 2, 3)        # the samples about the catch, where the thigh is in the front of the trunk
+
+
+def _cache_rig(z):
+    from types import SimpleNamespace
+    lbf = tuple(str(n) for n in z['lb_frames'])
+    bones = {}
+    for i, g in enumerate(str(n) for n in z['bone_groups']):
+        sel = z['bone_gid'] == i
+        local = np.full(len(sel), -1, np.int64)
+        local[sel] = np.arange(sel.sum())
+        bones[g] = (z['bone_V'][sel], local[z['bone_F'][(z['bone_gid'][z['bone_F']] == i).all(1)]], z['bone_pid'][sel])
+    return SimpleNamespace(st=z['st_rest'], st_W=dense(z['st_bi'], z['st_bw'], len(model_upper.ST_FRAMES)),
+                           st_idx=z['st_idx'], st_mid=z['st_mid'], lb=z['lb_rest'], lb_bi=z['lb_bi'], lb_bw=z['lb_bw'],
+                           lb_W=dense(z['lb_bi'], z['lb_bw'], len(lbf)), lb_idx=z['lb_idx'], lb_mid=z['lb_mid'],
+                           lb_frames=lbf, bones=bones)
+
+
+def test_only_the_trunk_blends_three_muscles_have_weights_other_than_before_906(upper_cache, shipped):
+    """#906: rectus abdominis, iliocostalis thoracis and every other muscle keep the weights #759 committed, byte for
+    byte (the st and lb sets and the bone split, lb's slots cut to every muscle but the three). One of the three that
+    fell back keeps its own slots from then too."""
+    import hashlib
+
+    from row.model import trunkblend
+    z, names = upper_cache, [m['name'] for m in shipped.meta['muscles']]
+    ids = [names.index(n) for n in trunkblend.MUSCLES]
+    three = np.isin(z['lb_mid'], ids)
+    h = hashlib.sha256()
+    for k in KEPT:
+        h.update(k.encode())
+        h.update(np.ascontiguousarray(z[k][~three] if k in ('lb_bi', 'lb_bw') else z[k]).tobytes())
+    assert h.hexdigest() == KEPT_SHA256
+    assert [int(m) for m in z['blend']] == ids
+    for n, m, r in zip(trunkblend.MUSCLES, ids, z['blend_rung']):
+        rows = z['lb_mid'] == m
+        own = hashlib.sha256(np.ascontiguousarray(z['lb_bi'][rows]).tobytes()
+                             + np.ascontiguousarray(z['lb_bw'][rows]).tobytes()).hexdigest()
+        assert (own == OWN_SLOTS_SHA256[n]) == (r == 0), n
+
+
+def test_the_blended_slots_are_the_trunk_blend_of_its_rung(upper_cache, shipped):
+    """#906: each of the three that ends on a rung of the blend holds exactly upper.blend_candidates' slots for that
+    rung, recomputed from the cache's own rest mesh and bone split and the shipped squat's bones."""
+    from scipy.spatial import cKDTree
+
+    from row.model import trunkblend
+    z, names = upper_cache, [m['name'] for m in shipped.meta['muscles']]
+    rig = _cache_rig(z)
+    trees = {g: cKDTree(model_upper.bone_rest(shipped, rig, g)) for g in trunkblend.ENDS}
+    for m, r in zip(z['blend'], z['blend_rung']):
+        c = model_upper.blend_candidates(shipped, rig, names, int(m), trees)
+        bi, bw = c.slots[model_upper.RUNGS.index(int(r))]
+        assert np.array_equal(z['lb_bi'][c.rows], bi) and np.array_equal(z['lb_bw'][c.rows], bw), names[m]
+        assert len(c.rows) == {'External oblique': 1305, 'Internal oblique': 891, 'Quadratus lumborum': 223}[names[m]]
+
+
+def test_the_thigh_rows_are_the_femur_at_the_catch_as_the_cache_measures_it(upper_cache, shipped):
+    """#906: a row names a part of the femur and exactly the samples at which it is more than 3.0 mm inside the
+    muscle (2 dp) with the weights the cache holds, all about the catch; its worst is the deepest there."""
+    from row import thigh_contact
+    from row.model import judge
+    names = [m['name'] for m in shipped.meta['muscles']]
+    D = upper_cache['thigh_depth']
+    assert D.shape == (48, len(thigh_contact.THIGH))
+    for j, (muscle, part, samples, worst) in enumerate(thigh_contact.THIGH):
+        assert muscle in names and part.split(':')[0] == 'femur_r', (muscle, part)
+        over = tuple(s for s in range(48) if judge.over(D[s, j], 3.0))
+        assert sorted(samples) == list(over) and set(samples) <= set(CATCH), (muscle, part)
+        assert worst == round(float(D[list(over), j].max()), 2), (muscle, part)
+    assert len({(m, p) for m, p, _, _ in thigh_contact.THIGH}) == len(thigh_contact.THIGH)
+
+
+def test_upper_misses_holds_no_trunk_row_but_a_fallback_and_no_rigid_muscle(upper_cache, shipped):
+    """#906: the trunk muscles' rows have left the pinned list (the thigh's to row/thigh_contact.py; iliocostalis
+    thoracis, held rigid, reads 0.00) but for one of the trunk blend's three that kept the weights it had; a muscle
+    held rigid reads 0.00 against its own rest volume."""
+    from row import upper_misses
+    from row.model import trunkblend
+    names = [m['name'] for m in shipped.meta['muscles']]
+    pinned = {m for m, _, _, _ in upper_misses.MISSES}
+    fell_back = {names[m] for m, r in zip(upper_cache['blend'], upper_cache['blend_rung']) if r == 0}
+    assert pinned & {'Rectus abdominis', 'Iliocostalis thoracis', *trunkblend.MUSCLES} <= fell_back
+    held = {names[m] for m in upper_cache['rigid']}
+    assert 'Iliocostalis thoracis' in held and not pinned & held
+    j = {int(m): i for i, m in enumerate(upper_cache['mids'])}
+    for m in upper_cache['rigid']:
+        assert np.abs(np.round(upper_cache['after_dv'][:, j[int(m)]], 2)).max() == 0, names[m]

@@ -257,6 +257,24 @@ describe('SquatHeader', () => {
     );
     expect(onThemeChange).toHaveBeenLastCalledWith('system');
   });
+
+  // 5d RC N7: every other header test renders the squat, so a heading typed
+  // into the header would pass them all.
+  it("takes its h1 from the config's page heading", () => {
+    render(
+      <SquatHeader
+        movement={{
+          ...SQUAT_MOVEMENT,
+          page: { ...SQUAT_MOVEMENT.page, heading: 'Test heading' },
+        }}
+        preference="system"
+        onThemeChange={() => {}}
+      />
+    );
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Test heading' })
+    ).toBeInTheDocument();
+  });
 });
 
 describe('RichText', () => {

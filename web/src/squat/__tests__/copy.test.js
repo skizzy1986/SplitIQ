@@ -9,6 +9,17 @@ import { SQUAT_COPY } from '../constants/copy.js';
 // are pinned whole.
 const LITERALS = {
   staleLink: 'That link points to a muscle this version does not have.',
+  referenceRep:
+    'Reference rep: 85 kg lifter, 100 kg bar (about 80–85% 1RM), touch-and-go.',
+  musclesTitle: 'Every muscle in the lift',
+  musclesLoading: 'Loading the muscle list…',
+  musclesFailed:
+    'The muscle list needs the model data, which could not be loaded. Retry above, or reload the page.',
+  phasesTitle: 'The rep in five phases',
+  phasesOpen: 'Cues and faults',
+  modelledNote:
+    'Every value on this page comes from a modelled reference rep, not a recording. Muscle activation is estimated from joint moments, not measured.',
+  methodOpen: 'Method and limits',
   strainTitle: 'Working hardest now',
   heatTendons: 'Tendons are not coloured.',
   heatOthers: 'Others greyed.',
@@ -63,6 +74,7 @@ const LITERALS = {
   loadBuilding: 'Building model',
   loadEngine: 'Loading 3D engine',
   loadScene: 'Building 3D model',
+  loadReady: '3D model ready',
   loadFetchingLabel: 'Downloading anatomy',
   retry: 'Retry',
   muscleShowing: 'Showing ',
@@ -127,8 +139,8 @@ const LITERALS = {
 };
 
 describe('the squat copy (#758 §2.4)', () => {
-  it('has the 96 keys pinned here, in this order, and no other', () => {
-    expect(Object.keys(LITERALS)).toHaveLength(96);
+  it('has the 105 keys pinned here, in this order, and no other', () => {
+    expect(Object.keys(LITERALS)).toHaveLength(105);
     expect(Object.keys(SQUAT_COPY)).toEqual(Object.keys(LITERALS));
   });
 

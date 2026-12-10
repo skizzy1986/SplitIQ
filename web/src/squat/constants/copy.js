@@ -8,8 +8,20 @@ import {
 } from './activationBands.js';
 
 export const SQUAT_COPY = Object.freeze({
-  // Read by SquatApp.jsx and the shell hooks.
+  // Read by ToolApp.jsx and the shell hooks.
   staleLink: STALE_LINK,
+  // ToolApp
+  referenceRep:
+    'Reference rep: 85 kg lifter, 100 kg bar (about 80–85% 1RM), touch-and-go.',
+  musclesTitle: 'Every muscle in the lift',
+  musclesLoading: 'Loading the muscle list…',
+  musclesFailed:
+    'The muscle list needs the model data, which could not be loaded. Retry above, or reload the page.',
+  phasesTitle: 'The rep in five phases',
+  phasesOpen: 'Cues and faults',
+  modelledNote:
+    'Every value on this page comes from a modelled reference rep, not a recording. Muscle activation is estimated from joint moments, not measured.',
+  methodOpen: 'Method and limits',
   // StrainPanel
   strainTitle: STRAIN_TITLE,
   heatTendons: HEAT_TENDONS,
@@ -73,6 +85,7 @@ export const SQUAT_COPY = Object.freeze({
   loadBuilding: 'Building model',
   loadEngine: 'Loading 3D engine',
   loadScene: 'Building 3D model',
+  loadReady: '3D model ready',
   loadFetchingLabel: 'Downloading anatomy',
   retry: 'Retry',
   // MuscleCard

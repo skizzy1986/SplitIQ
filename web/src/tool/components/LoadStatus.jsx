@@ -18,7 +18,7 @@ export function statusText({ movement, stage, loaded, total, error }) {
     case 'scene':
       return movement.copy.loadScene;
     case 'ready':
-      return '3D model ready';
+      return movement.copy.loadReady;
     case 'error':
       return error;
     default:

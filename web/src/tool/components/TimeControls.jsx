@@ -6,10 +6,10 @@ import { microLabel, mono, secondaryButton } from './ui.js';
 const PAGE = 5;
 
 export const valueText = (view, movement) =>
-  `${view.phase}, ${view.t.toFixed(2)} s, ${view.pct}${movement.copy.repValue}`;
+  `${view.phase}, ${view.t.toFixed(2)}${movement.copy.repSeconds}, ${view.pct}${movement.copy.repValue}`;
 
 export const readoutText = (view, movement) =>
-  `${view.t.toFixed(2)} s · ${view.phase} · ${view.pct}${movement.copy.repDepth}${view.direction}${movement.copy.repModelled}`;
+  `${view.t.toFixed(2)}${movement.copy.repSeconds} · ${view.phase} · ${view.pct}${movement.copy.repDepth}${view.direction}${movement.copy.repModelled}`;
 
 // Disabled controls keep their size and place (no layout shift when they
 // come alive) and read as inactive; WCAG 1.4.3 exempts inactive controls.

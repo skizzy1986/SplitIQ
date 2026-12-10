@@ -873,6 +873,9 @@ describe('ViewOptions reads the movement config', () => {
         body: 'Clothed figure',
         muscles: 'Muscles',
       },
+      // Its own heatmap name too, so a switch label typed into ViewOptions
+      // shows up (#898).
+      heatmapSwitch: 'Effort colours',
     },
   };
 
@@ -889,11 +892,7 @@ describe('ViewOptions reads the movement config', () => {
     const labels = screen
       .getAllByRole('switch')
       .map((s) => s.closest('label').textContent);
-    expect(labels).toEqual([
-      'Bones',
-      'Clothed figure',
-      SQUAT_MOVEMENT.copy.heatmapSwitch,
-    ]);
+    expect(labels).toEqual(['Bones', 'Clothed figure', 'Effort colours']);
     expect(screen.getByRole('switch', { name: 'Bones' })).toBeChecked();
     expect(
       screen.getByRole('switch', { name: 'Clothed figure' })

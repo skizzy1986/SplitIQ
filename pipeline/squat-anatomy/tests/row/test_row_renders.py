@@ -1,7 +1,7 @@
 """row/model/renders.py (spec-759 §7 V11). The renders limited to sample 0 and the views side and medial, into
 tmp_path: two PNGs of 1600 x 1000 px, one GLB, and renders.json whose entries match the files; the spike's renderer
 keeps its two views (skips without matplotlib). Without matplotlib: where each view looks from, and which samples
-are drawn and why."""
+are drawn and why. #906: the trunk alone at the catch, from the front and from the side."""
 import hashlib
 import json
 
@@ -18,7 +18,7 @@ def test_renders_of_one_sample_in_two_views(shipped, ctx, stroke_cache, motion_c
     from matplotlib.image import imread
     out = tmp_path / 'renders'
     entries = renders.run(shipped, ctx, stroke_cache, motion_cache, upper_cache, out, samples=(0,),
-                          views=('side', 'medial'), squat=False, log=lambda *a: None)
+                          views=('side', 'medial'), squat=False, trunk=False, log=lambda *a: None)
     assert sorted(p.name for p in tmp_path.rglob('*') if p.is_file()) == ['00.glb', '00_medial.png', '00_side.png',
                                                                            'renders.json']
     for name in ('00_side.png', '00_medial.png'):
@@ -101,3 +101,38 @@ def test_renders_without_matplotlib_exits_3(monkeypatch, tmp_path, capsys):
     err = capsys.readouterr().err
     assert err.startswith('row: renders need matplotlib') and len(err.strip().splitlines()) == 1
     assert not (tmp_path / 'out').exists()
+
+
+def test_the_trunk_views_look_from_the_front_and_from_the_right():
+    """#906: the trunk alone at the catch, from the front and from the rower's right."""
+    for view, toward in (('front', [1, 0, 0]), ('side', [0, 0, 1])):
+        via, deg, right_only = renders.TRUNK_VIEWS[view]
+        T = renders.turned([(np.eye(3), None, None)], deg)[0][0]
+        assert np.allclose((T @ render.view_matrix(*render.VIEWS[via]).T)[:, 2], toward) and not right_only
+    assert renders.TRUNK_SAMPLE == 0
+
+
+def test_the_trunk_scene_is_the_lb_set_and_the_bones_on_the_trunks_frames(shipped, motion_cache, upper_cache):
+    """#906: what the trunk views draw: the bone groups the trunk's frames carry (thoraxR as upper.npz splits it), the
+    lb set, and the mirror of each but the axial groups; nothing of the arm, the legs or the erg."""
+    from row.model.squatdata import TRUNK
+    groups = {g for g, b in shipped.meta['bones'].items() if b['frame'].lstrip('@') in TRUNK}
+    scene = renders.trunk_scene(shipped, motion_cache, upper_cache, 0, right_only=True)
+    bones = [L for L in scene if L[2] == render.COL['bone']]
+    muscles = [L for L in scene if L[2] == render.COL['muscle']]
+    assert len(bones) == len(groups) and len(muscles) == 1
+    assert len(muscles[0][0]) == len(upper_cache['lb_rest']) and np.array_equal(muscles[0][1], upper_cache['lb_idx'])
+    both = renders.trunk_scene(shipped, motion_cache, upper_cache, 0)
+    assert len(both) == len(scene) + 1 + sum(g not in renders.axial(shipped) for g in groups)
+
+
+def test_the_trunk_views_are_drawn_with_why(shipped, ctx, stroke_cache, motion_cache, upper_cache, tmp_path):
+    pytest.importorskip('matplotlib')
+    from matplotlib.image import imread
+    out = tmp_path / 'renders'
+    entries = renders.run(shipped, ctx, stroke_cache, motion_cache, upper_cache, out, samples=(), views=(),
+                          squat=False, log=lambda *a: None)
+    assert sorted(p.name for p in out.iterdir()) == ['renders.json', 'trunk00_front.png', 'trunk00_side.png']
+    assert [e['view'] for e in entries] == ['front', 'side'] and all(e['sample'] == 0 for e in entries)
+    for e in entries:
+        assert imread(out / e['file']).shape[:2] == (1000, 1600) and 'trunk blend (#906)' in e['why'][0]

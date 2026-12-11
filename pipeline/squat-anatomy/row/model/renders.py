@@ -10,7 +10,9 @@ frames. The left side is the mirror of the right.
 
 The samples: V11's six; then, if not listed already, the sample at which each curve named by the twist table is
 worst; then the samples of the worst upper-body misses that row/upper_misses.py pins, three under each rule. Each
-file's entry in renders.json says why its sample is drawn.
+file's entry in renders.json says why its sample is drawn. Beside them, the trunk alone at the catch from the front
+and from the side (#906): the trunk blend moves three trunk muscles along their own length, so neighbours can now
+shift against each other where they meet, and no rule judges muscle against muscle.
 
 Nothing here is pinned: matplotlib's rasteriser is not bit-stable between versions, so renders.json records each
 file's sha256 and size for the run that made it and no test compares them.
@@ -23,6 +25,7 @@ import numpy as np
 from core.dqs import dqs
 from row.model import curveskin as cs
 from row.model import erg, judge, motion, stroke
+from row.model.squatdata import TRUNK
 from row.skinfixture import dense
 from row.spike import render
 from row.upper_misses import MISSES
@@ -38,6 +41,10 @@ UNIT = {'depth': 'mm inside bone', 'volume': 'points between volume and length c
 # right, and 'side' turned half a turn looks at the right leg from the inside.
 VIEWS = dict(side=('side', 0.0, False), three=('three', 0.0, False), back=('three', -90.0, False),
              medial=('side', 180.0, True))
+TRUNK_SAMPLE = 0                        # the catch, where the trunk bends most
+# The trunk views (#906): the scene turned a quarter turn, so that the spike's side camera looks at the front, and as
+# it is, from the rower's right
+TRUNK_VIEWS = dict(front=('side', 90.0, False), side=('side', 0.0, False))
 JSON = 'renders.json'
 BOARD_T = 0.015                         # m: the footrests' thickness as drawn, below the sole's plane (drawing only:
                                         # a board seen along its own plane, as from the side, is otherwise a line)
@@ -163,6 +170,18 @@ def stroke_scene(sh, zm, zu, table, setup, k, right_only=False):
     return layers(bones, sets, axial(sh), extra, right_only)
 
 
+def trunk_scene(sh, zm, zu, k, right_only=False):
+    """The trunk at sample k: the bone groups on the trunk's frames (thoraxR as upper.npz splits it) and the lb set,
+    which holds the trunk muscles."""
+    F = frames_at(zm, k)
+    bones = {g: (V, faces) for g, (V, faces, _) in judge.shipped_bones(sh, F).items()
+             if g != 'thoraxR' and sh.meta['bones'][g]['frame'].lstrip('@') in TRUNK}
+    bones['thoraxR'] = split_bones(zu, F)['thoraxR']
+    names = [str(n) for n in zu['lb_frames']]
+    V = dqs(zu['lb_rest'], dense(zu['lb_bi'], zu['lb_bw'], len(names)), [F[n] for n in names])
+    return layers(bones, {'lb': (V, zu['lb_idx'])}, axial(sh), right_only=right_only)
+
+
 def squat_scene(sh, i, right_only=False):
     """The shipped squat at sample i, as the runtime poses it."""
     body = judge.squat_body(sh, i)
@@ -184,10 +203,11 @@ def why(zm):
     return out
 
 
-def run(sh, ctx, zs, zm, zu, out, samples=None, views=None, squat=True, log=print):
+def run(sh, ctx, zs, zm, zu, out, samples=None, views=None, squat=True, trunk=True, log=print):
     """Write the renders into ``out`` and return renders.json's entries. ``ctx``: the squat's Context, for the
     stroke's setup (where the footrests are); ``samples``: the stroke samples (default those of why()); ``views``:
-    names of VIEWS (default all four). A GLB is written for each of V11's six samples drawn (7.6 MB each)."""
+    names of VIEWS (default all four); ``trunk``: the trunk at TRUNK_SAMPLE in TRUNK_VIEWS too. A GLB is written for
+    each of V11's six samples drawn (7.6 MB each)."""
     require_matplotlib()
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -221,6 +241,15 @@ def run(sh, ctx, zs, zm, zu, out, samples=None, views=None, squat=True, log=prin
             path = out / ('%02d.glb' % k)
             render.glb(path, stroke_scene(sh, zm, zu, table, setup, k))
             record(path, view=None, **what)
+    if trunk:
+        u = TRUNK_SAMPLE / (zm['frames'].shape[0] - 1)
+        for v, (via, deg, right_only) in TRUNK_VIEWS.items():
+            path = out / f'trunk{TRUNK_SAMPLE:02d}_{v}.png'
+            render.draw(path, turned(trunk_scene(sh, zm, zu, TRUNK_SAMPLE, right_only), deg), via,
+                        'the trunk at sample %d of 48, the catch: the bones on its frames and the lb muscles; view: %s'
+                        % (TRUNK_SAMPLE, v))
+            record(path, view=v, sample=TRUNK_SAMPLE, u=float(u),
+                   why=['the trunk blend (#906): the seams between the trunk muscles, which no rule judges'])
     if squat:
         draw('squat%02d' % SQUAT_SAMPLE, lambda right_only: squat_scene(sh, SQUAT_SAMPLE, right_only),
              'the shipped squat at its deepest sample (%d): the reference' % SQUAT_SAMPLE,

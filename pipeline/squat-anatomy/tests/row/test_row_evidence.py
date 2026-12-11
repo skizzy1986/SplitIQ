@@ -2,7 +2,7 @@
 has one row per Gate 1 target with its source and type, its observed figures are the tables stage's own definitions
 on the built manifest, only errata row 39's three rows miss, and stroke v2's own targets are reported with their
 sources, read from the caches. The committed REFERENCES.md is the generator's output, and every number it cites for
-stroke v2's targets is printed by the source it names."""
+stroke v2's targets is printed by the source it names. #906: the upper body's rows, read from the committed cache."""
 import json
 import re
 
@@ -187,3 +187,22 @@ def test_cli_references_writes_the_committed_file(paths, tmp_path, capsys):
     assert main(['references', '--out', str(out)]) == 0
     assert out.read_bytes() == (paths.repo / evidence.DOC).read_bytes()
     assert len(capsys.readouterr().out.splitlines()) == 1
+
+
+def test_the_upper_body_rows_are_read_from_the_committed_cache_and_lists(text, upper_cache, shipped):
+    """#906's rows 4, 13, 17 and 18: the counts, the trunk blend's three muscles each with the rung it ends on, rectus
+    abdominis and iliocostalis thoracis beside them, the muscles held rigid, the pinned list's trunk muscles, the
+    thigh rows."""
+    from row import thigh_contact, upper_misses
+    from row.model import upper
+    from row.stages.upper import RUNG
+    rows = _table(text, '## The upper body')
+    assert [r[0] for r in rows] == ['4', '13', '13', '13', '13', '13', '13', '17'] + ['18'] * len(thigh_contact.THIGH)
+    assert rows[0][2] == (f'74 judged; {len(upper.ATTACH)} in ATTACH; {len({m[0] for m in upper_misses.MISSES})} '
+                          f'muscles and {len(upper_misses.MISSES)} rows pinned')
+    names = [m['name'] for m in shipped.meta['muscles']]
+    assert [r[1] for r in rows[1:4]] == [f'{names[m]}: ends on {RUNG[int(r)]}'
+                                         for m, r in zip(upper_cache['blend'], upper_cache['blend_rung'])]
+    assert [r[1].split(':')[0] for r in rows[4:6]] == ['Rectus abdominis', 'Iliocostalis thoracis']
+    assert rows[6][2].count('(against the squat') == len(upper_cache['rigid'])
+    assert [r[1] for r in rows[8:]] == [f'Thigh: {m}, {p}' for m, p, _, _ in thigh_contact.THIGH]

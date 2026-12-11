@@ -26,12 +26,13 @@ from pathlib import Path
 import numpy as np
 
 from core import datafile
-from row import build, golden, references, targets
+from row import build, golden, references, targets, thigh_contact, upper_misses
 from row import paths as rowpaths
-from row.model import engstrom, erg, kinetics, stroke
+from row.model import engstrom, erg, kinetics, stroke, upper
 from row.model.squatdata import load_shipped
 from row.stages import tables
 from row.stages._io import cache
+from row.stages.upper import RUNG
 from row.stages.stroke import _knee_offset
 from squat.context import Context
 
@@ -284,6 +285,58 @@ def _quote(key, label):
     return next(q for lb, q in references.resolve(key)['quotes'] if lb == label)
 
 
+def _worst(x, unit=''):
+    """The largest of a figure over the samples, at 2 dp with its unit, and its sample."""
+    s = int(np.argmax(x))
+    return f'{_f(x[s], 2)}{unit} at {s}'
+
+
+def upper_body(paths):
+    """#906's rows for the upper body (spec rows 4, 13, 17 and 18), from the committed upper.npz,
+    row/thigh_contact.py and row/upper_misses.py: [(row, claim, observed)]."""
+    z = tables.load(paths, rowpaths.caches(paths), 'upper.npz')
+    names = [m['name'] for m in load_shipped(paths).meta['muscles']]
+    mids = [int(m) for m in z['mids']]
+    parts = [str(p) for p in z['part_names']]
+    pinned = upper_misses.MISSES
+    out = [('4', 'Counts', f'{len(mids)} judged; {len(upper.ATTACH)} in ATTACH; {len({r[0] for r in pinned})} '
+                           f'muscles and {len(pinned)} rows pinned')]
+    for i, (m, r) in enumerate(zip(z['blend'], z['blend_rung'])):
+        cells = []
+        for j, label in ((0, 'with the weights it had'), (upper.RUNGS.index(int(r)), 'written')):
+            if label == 'written' and j == 0:
+                continue
+            d, dv, dl = z['blend_depth'][j, :, i], z['blend_dv'][j, :, i], z['blend_dl'][j, :, i]
+            s, e = int(np.argmax(d)), np.abs(dv - dl)
+            t, b = int(np.argmax(e)), z['blend_part'][j, s, i]
+            cells.append(f'{label}: depth {_f(d[s], 2)} mm at {s} ({parts[b] if b >= 0 else "no bone"}); '
+                         f'|ΔV − ΔL| {_f(e[t], 2)} at {t} (ΔV {_f(dv[t], 2, True)} %, '
+                         + (f'ΔL {_f(dl[t], 2, True)} %' if dl.any() else 'no length') + '); surface growth '
+                         f'{_f(z["blend_growth"][j, i], 2)}')
+        out.append(('13', f'{names[m]}: ends on {RUNG[int(r)]}', '; '.join(cells)
+                    + f'; the squat\'s weights grow its surface {_f(z["blend_growth0"][i], 2)}'))
+    for name in ('Rectus abdominis', 'Iliocostalis thoracis'):
+        j = mids.index(names.index(name))
+        e = np.abs(z['after_dv'][:, j] - z['after_dl'][:, j])
+        out.append(('13', f'{name}: the weights it had', f'depth {_worst(z["after_depth"][:, j], " mm")}; |ΔV − ΔL| '
+                                                         f'{_worst(e)}'))
+    held = []
+    for m, v, v0 in zip(z['rigid'], z['rigid_volume'], z['rigid_squat_volume']):
+        j = mids.index(int(m))
+        dv, dl = z['after_dv'][:, j], z['after_dl'][:, j]
+        squat = np.abs(100 * ((1 + dv / 100) * v / v0 - 1) - dl)
+        held.append(f'{names[m]} {_f(np.abs(dv - dl).max(), 2)} (against the squat\'s volume {_f(squat.max(), 2)})')
+    out.append(('13', 'Held rigid: |ΔV − ΔL| against the rest volume', '; '.join(held)))
+    trunk = sorted({r[0] for r in pinned} & {'Rectus abdominis', 'Iliocostalis thoracis',
+                                              *(names[m] for m in z['blend'])})
+    out.append(('17', 'row/upper_misses.py', f'{len(pinned)} rows; trunk muscles on it: '
+                                             + (', '.join(trunk) if trunk else 'none')))
+    for muscle, part, samples, worst in thigh_contact.THIGH:
+        out.append(('18', f'Thigh: {muscle}, {part}',
+                    f'samples {", ".join(map(str, samples))}; worst {_f(worst, 2)} mm'))
+    return out
+
+
 def table(paths, data_dir):
     """The evidence as Markdown: Gate 1, one row per target; what is reported beside it; stroke v2's own targets."""
     manifest, sha, zs, tj = load(paths, data_dir)
@@ -347,6 +400,8 @@ def table(paths, data_dir):
     for e in ALSO:
         out.append(_row(e['id'], e['quantity'], e['read'], v2[e['id']], e['reference'],
                         ', '.join(e['refs']) or 'no published source'))
+    out += ['', '## The upper body (#906)', '', _row('#', 'Claim', 'Observed'), '|---|---|---|',
+            *(_row(*r) for r in upper_body(paths))]
     return '\n'.join(out) + '\n'
 
 

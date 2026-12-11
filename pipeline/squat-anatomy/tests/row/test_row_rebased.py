@@ -18,6 +18,17 @@ def test_the_constants_are_the_ones_gate_2_settled():
     assert th.LEGS_MAX_DEPTH_MM > th.LEGS_CONTROL_MM and th.LEGS_DEEP_PCT == th.LEGS_CONTROL_PCT
 
 
+def test_the_arm_rigs_registration_and_pose_map_limits_are_the_ones_906_set():
+    """The spec's values, none moved. The three beneath them are Scott's rulings of 2026-12-11 for PR 2 of #906
+    (each decided again before PR 4): exceptions and a switch, not limits."""
+    assert (th.ARMREG_RMS_MM, th.ARMREG_THORAX_RMS_MM, th.ARMREG_SCALE) == (5.0, 8.0, (0.90, 1.35))
+    assert th.SHARED_FRAME_M == 1e-5
+    assert (th.POSE_BIND_DEG, th.POSE_REMAINDER_DEG) == (5.0, 20.0)
+    assert th.ARMREG_UNACCEPTED == ('thorax',)
+    assert th.POSE_BIND_ACCEPTED == {'elbow_flexion': 10.05}
+    assert th.POSE_ELBOW_REMAINDER_REFUSES is False
+
+
 def test_the_gate_and_the_exclusions_are_the_spikes_own_numbers():
     assert th.GATE == dict(point_rms=spike.T_PT_RMS, point_max=spike.T_PT_MAX, vertex_p99=spike.T_V_P99,
                            vertex_max=spike.T_V_MAX, length=spike.T_LEN, sig=spike.T_SIG)

@@ -43,6 +43,31 @@ BASELINE_MM, ATTACH_M = spike.T_PEN, spike.ATTACH_CM / 100
 # more than this much deeper than its record: a thigh that moves further into a muscle is asked about, not written.
 THIGH_DEEPER_MM = 3.0
 
+# #906, the arm rig. Fitting a model's bone mesh to ours (row/model/armreg.py): the model may sit this far from an
+# arm bone, and from the ribs (trimmed RMS, mm); its scale stays in this range; and where both arm models give a
+# joint's offset, the two agree this closely (m).
+ARMREG_RMS_MM, ARMREG_THORAX_RMS_MM = 5.0, 8.0
+ARMREG_SCALE = (0.90, 1.35)
+SHARED_FRAME_M = 1e-5
+# The one body that may be recorded outside its bound, as not accepted; nothing may then sit on it, and any other
+# body outside its bound refuses. Scott, 2026-12-11 (#906, PR 2 only; decided again before PR 4): the thorax
+# measures 8.12 mm against 8.0, no bound moves, and no pilot row touches it.
+ARMREG_UNACCEPTED = ('thorax',)
+
+# The pose map (row/model/posemap.py): a bind-pose coordinate up to this far outside its range (deg) is set to the
+# range's end; and a one-axis joint must miss the turn between our two bones by less than this (deg), a guard
+# against a wrong registration.
+POSE_BIND_DEG, POSE_REMAINDER_DEG = 5.0, 20.0
+# The one bind-pose coordinate set to its range's end from further out: at exactly this many degrees over (2 dp),
+# and at no other amount over POSE_BIND_DEG. Scott, 2026-12-11 (#906, PR 2 only; decided again before PR 4): the
+# row's rest space is the squat's bar grip, which the model reads as an elbow 140.05 degrees flexed against its
+# range's 130.
+POSE_BIND_ACCEPTED = {'elbow_flexion': 10.05}
+# Whether the elbow's remainder at or over POSE_REMAINDER_DEG refuses. Off: it is recorded, not enforced. Scott,
+# 2026-12-11 (#906, PR 2 only; decided again before PR 4): the model's elbow misses ours by 18.10 to 30.26 degrees
+# over the stroke on registrations that fit, so the guard is not reading a wrong registration here.
+POSE_ELBOW_REMAINDER_REFUSES = False
+
 # The arm solve: the hand-in-handle penetration level the spike accepted, and how many SDs of the measured elbow
 # angle the solved one may sit from its target.
 IK_PEN_OK, IK_ELBOW_SD = spike.IK_PEN_OK, 1.0

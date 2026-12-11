@@ -211,3 +211,128 @@ def test_a_muscle_the_row_holds_rigid_reads_0_against_its_rest_volume():
     held = judge.rest_reference(ref, {'lb': (V, F, np.zeros(8, int))}, {0: 'lb'})
     assert round(judge.upper(body, held, {})['muscles'][0]['volume_pct'], 2) == 0.0
     assert ref.volume['lb'][0] == 1.1 * v_rest and held.volume['lb'][0] == v_rest
+
+
+# ---------------------------------------------------------------- the arm's curve set (#906)
+
+FAR = np.full((1, 2, 3), 9.0)           # one curve whose two ends are nowhere near
+
+
+def _one_curve(n=8):
+    """A binding of n vertices to curve 0 alone."""
+    return dict(c1=np.zeros(n, np.uint8), c2=np.zeros(n, np.uint8), w=np.full(n, 255, np.uint8))
+
+
+def _arm_case(push_mm=0.0, grow=1.0, rest_mm=0.0, binding=None, curve_ends=FAR):
+    """The upper body's made-up case as the arm's curve set: a 40 mm bone cube (the humerus) and a 10 mm muscle cube
+    that in the bind pose sits beside it, rest_mm inside it along x. Posed, it is pushed push_mm further in and scaled
+    by ``grow`` in y. The reference is the bind pose itself."""
+    Vb, Fb = _box([0.0, 0.0, 0.0], [0.04, 0.04, 0.04])
+    Vm, Fm = _box([0.04, 0.015, 0.015], [0.05, 0.025, 0.025])
+    Vm[:, 0] -= rest_mm / 1e3
+    Vp = Vm.copy()
+    Vp[:, 0] -= push_mm / 1e3
+    Vp[:, 1] = 0.02 + (Vp[:, 1] - 0.02) * grow
+    bones, mid = {'humerus_r': (Vb, Fb, np.zeros(len(Vb), int))}, np.zeros(8, int)
+    ref = judge.arm_reference(['cube'], binding or _one_curve(),
+                              judge.Body(bones=bones, sets={'ca': (Vm, Fm, mid)}, curve_ends=None))
+    return judge.Body(bones=bones, sets={'ca': (Vp, Fm, mid)}, curve_ends=curve_ends), ref
+
+
+def test_the_arms_curve_set_is_judged_on_depth_and_against_its_own_rest_volume():
+    """Depth as the upper body's, 3.0 mm. Volume against the muscle's own volume in the bind pose, within 10 points
+    either way, compared at 2 decimals: a curve muscle has no length to be set against."""
+    r = judge.arm(*_arm_case(push_mm=4.0))
+    row = r['muscles'][0]
+    assert r['max_depth_mm'] == pytest.approx(4.0, abs=1e-6) and not r['ok'] and r['part_names'] == ['humerus_r:0']
+    assert row['deep'] and not row['volume'] and row['bone'] == 'humerus_r:0' and row['watertight']
+    assert row['parts'] == pytest.approx({'humerus_r:0': 4.0}, abs=1e-6) and (row['inside_pct'], row['end_pct']) == (0.0, 0.0)
+    assert judge.arm(*_arm_case(push_mm=2.0))['ok']
+    r = judge.arm(*_arm_case(grow=1.25))
+    assert not r['ok'] and r['volume_out'] == [dict(muscle='cube', volume_pct=pytest.approx(25.0, abs=1e-9))]
+    assert r['muscles'][0]['volume'] and not r['muscles'][0]['deep']
+    for grow, ok in ((1.10, True), (1.10004, True), (1.1001, False), (0.90, True), (0.89996, True), (0.8999, False)):
+        assert judge.arm(*_arm_case(grow=grow))['ok'] is ok
+    # a muscle whose mesh is not closed is measured and never judged on its volume
+    body, ref = _arm_case(grow=1.25)
+    open_ref = judge.Reference(names=ref.names, cm=ref.cm, baseline=ref.baseline, volume=ref.volume,
+                               watertight={'ca': {0: False}}, range={})
+    r = judge.arm(body, open_ref)
+    assert r['ok'] and r['muscles'][0]['volume_pct'] == pytest.approx(25.0, abs=1e-9) and not r['muscles'][0]['watertight']
+
+
+def test_an_arm_vertex_already_inside_bone_in_the_bind_pose_is_not_judged():
+    """A curve muscle is bound in the rest pose, where the source meshes already overlap bone at their attachments:
+    a vertex more than 3 mm inside there is left out, wherever the stroke takes it. The rest are judged."""
+    body, ref = _arm_case(rest_mm=4.0, push_mm=2.0)
+    assert ref.baseline['ca'].sum() == 4 and th.BASELINE_MM == 3.0
+    r = judge.arm(body, ref)
+    assert r['ok'] and r['max_depth_mm'] == 0.0 and r['muscles'][0]['inside_pct'] == 50.0
+    # 3 mm inside at rest is not more than 3 mm: judged, and 5 mm inside when pushed 2 further
+    body, ref = _arm_case(rest_mm=2.99, push_mm=2.0)
+    assert not ref.baseline['ca'].any() and judge.arm(body, ref)['max_depth_mm'] == pytest.approx(4.99, abs=1e-6)
+    # the other four vertices are judged: pushed 10 mm they are 4 mm inside
+    r = judge.arm(*_arm_case(rest_mm=4.0, push_mm=10.0))
+    assert r['max_depth_mm'] == pytest.approx(4.0, abs=1e-6) and r['muscles'][0]['deep']
+
+
+def test_an_arm_vertex_within_1_cm_of_an_end_of_its_muscles_curve_is_not_judged_and_an_anchors_end_does_not_count():
+    """The legs' second exclusion. The four vertices pushed 4 mm into the bone are 7 mm from a curve end."""
+    end = np.array([0.036, 0.02, 0.02])
+    r = judge.arm(*_arm_case(push_mm=4.0, curve_ends=np.array([[end, [9.0, 9.0, 9.0]]])))
+    assert r['ok'] and r['max_depth_mm'] == 0.0 and r['muscles'][0]['end_pct'] == 50.0
+    # the same end on the vertices' second curve counts just the same when that curve is a muscle's
+    two = dict(c1=np.zeros(8, np.uint8), c2=np.ones(8, np.uint8), w=np.full(8, 128, np.uint8))
+    curves = [(np.full((2, 3), 9.0), None, 1.0), (np.array([end, end + [0.0, 0.02, 0.0]]), None, 1.0)]
+    assert judge.arm(*_arm_case(push_mm=4.0, binding=two, curve_ends=judge.ends(curves)))['ok']
+    # and not at all when it is an anchor's: an anchor curve's ends are not an attachment's
+    ends = judge.arm_ends(curves, [1])
+    assert np.array_equal(ends[0], judge.ends(curves)[0]) and np.all(np.isinf(ends[1]))
+    r = judge.arm(*_arm_case(push_mm=4.0, binding=two, curve_ends=ends))
+    assert not r['ok'] and r['max_depth_mm'] == pytest.approx(4.0, abs=1e-6) and r['muscles'][0]['end_pct'] == 0.0
+    # a vertex bound to one curve alone does not read its second curve's ends
+    one = dict(two, w=np.full(8, 255, np.uint8))
+    assert not judge.arm(*_arm_case(push_mm=4.0, binding=one, curve_ends=judge.ends(curves)))['ok']
+
+
+def test_the_arm_keeps_its_worst_per_bone_part_and_a_thigh_row_leaves_its_part_out():
+    """Per bone part a muscle is inside, the deepest of its judged vertices. A row of the thigh list leaves its femur
+    part out of that muscle's 3.0 mm test at its samples (``skip``), and the part's figure is still kept."""
+    Va, Fa = _box([0.0, 0.0, 0.0], [0.04, 0.04, 0.04])
+    Vb, Fb = _box([0.045, 0.0, 0.0], [0.085, 0.04, 0.04])
+    Vm, Fm = _box([0.036, 0.015, 0.015], [0.047, 0.025, 0.025])
+    bones, mid = {'femur_r': (Va, Fa, np.zeros(len(Va), int)), 'humerus_r': (Vb, Fb, np.zeros(len(Vb), int))}, np.zeros(8, int)
+    ref = judge.Reference(names=['cube'], cm=_one_curve(), volume={'ca': collide.muscle_volumes(Vm, Fm, mid)},
+                          baseline={'ca': np.zeros(8, bool)}, watertight={'ca': {0: True}}, range={})
+    body = judge.Body(bones=bones, sets={'ca': (Vm, Fm, mid)}, curve_ends=FAR)
+    row = judge.arm(body, ref)['muscles'][0]
+    assert row['parts'] == pytest.approx({'femur_r:0': 4.0, 'humerus_r:0': 2.0}, abs=1e-9)
+    assert row['depth_mm'] == pytest.approx(4.0, abs=1e-9) and row['bone'] == 'femur_r:0' and row['deep']
+    r = judge.arm(body, ref, skip={0: {'femur_r:0'}})
+    row = r['muscles'][0]
+    assert r['ok'] and row['depth_mm'] == pytest.approx(2.0, abs=1e-9) and row['bone'] == 'humerus_r:0' and not row['deep']
+    assert row['parts'] == pytest.approx({'femur_r:0': 4.0, 'humerus_r:0': 2.0}, abs=1e-9)
+    for skip in ({0: {'humerus_r:0'}}, {1: {'femur_r:0'}}, {}):
+        assert judge.arm(body, ref, skip=skip)['muscles'][0]['depth_mm'] == pytest.approx(4.0, abs=1e-9)
+
+
+def test_the_arm_is_judged_on_the_stricter_side_of_every_open_part_from_the_start():
+    """#906: the arm's judge puts every open bone part on the stricter normal side, by the edge test. With that off
+    it reads as the upper body's judge reads today, and both figures can be had."""
+    V, F, pid = _frame()
+    bones = {'thorax': (V, F, pid + 30)}
+    parts = collide.bone_parts(bones)
+    assert collide.open_parts(parts) == {'thorax:30'} and 'thorax:30' not in collide.STRICT_SIDE
+    inward = -np.sign(parts[0][1].face_normals[0, 2])
+    c = np.array([0.03, 0.03, 0.001 * inward])              # over the hole, 1 mm to the inside of the plate's plane
+    Vm, Fm = _box(c - [0.0, 0.0, 0.001 * (inward < 0)], c + [0.001, 0.001, 0.001 * (inward > 0)])
+    mid = np.zeros(8, int)
+    body = judge.Body(bones=bones, sets={'ca': (Vm, Fm, mid)}, curve_ends=FAR)
+    ref = judge.Reference(names=['cube'], cm=_one_curve(), volume={'ca': collide.muscle_volumes(Vm, Fm, mid)},
+                          baseline={'ca': np.zeros(8, bool)}, watertight={'ca': {0: True}}, range={})
+    assert judge.arm(body, ref)['muscles'][0]['depth_mm'] == 0.0
+    assert judge.arm(body, ref, every_open=False)['muscles'][0]['depth_mm'] > 3.0
+    # the bind pose's own baseline is taken the same way: by the bare sign those vertices are already inside
+    rest = judge.Body(bones=bones, sets={'ca': (Vm, Fm, mid)}, curve_ends=None)
+    assert not judge.arm_reference(['cube'], _one_curve(), rest).baseline['ca'].any()
+    assert judge.arm_reference(['cube'], _one_curve(), rest, every_open=False).baseline['ca'].any()

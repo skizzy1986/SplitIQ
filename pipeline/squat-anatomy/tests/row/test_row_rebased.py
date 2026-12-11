@@ -29,6 +29,12 @@ def test_the_arm_rigs_registration_and_pose_map_limits_are_the_ones_906_set():
     assert th.POSE_ELBOW_REMAINDER_REFUSES is False
 
 
+def test_the_arm_rigs_path_twist_and_binding_limits_are_the_ones_906_set():
+    """The arm's own four, and the legs' three that its switch, margin and step tests use as they are."""
+    assert (th.ARM_SEAT_MM, th.ARM_STEP_MM, th.ARM_TURN_DEG, th.BIND_TRIP_MM) == (5.0, 12.0, 150.0, 0.1)
+    assert (th.SWITCH_MARGIN_MM, th.SWITCH_JUMP_MM, th.JUMP_MM) == (0.10, 1.0, 15.0)
+
+
 def test_the_gate_and_the_exclusions_are_the_spikes_own_numbers():
     assert th.GATE == dict(point_rms=spike.T_PT_RMS, point_max=spike.T_PT_MAX, vertex_p99=spike.T_V_P99,
                            vertex_max=spike.T_V_MAX, length=spike.T_LEN, sig=spike.T_SIG)

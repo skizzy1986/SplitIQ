@@ -68,6 +68,15 @@ POSE_BIND_ACCEPTED = {'elbow_flexion': 10.05}
 # over the stroke on registrations that fit, so the guard is not reading a wrong registration here.
 POSE_ELBOW_REMAINDER_REFUSES = False
 
+# The arm's paths, twist and binding (row/model/armpaths.py, orient.py, bind.py). Another row of the same model may
+# seat on a muscle up to ARM_SEAT_MM better (mean distance, mm) than the row the muscle is paired with; no step of
+# a curve in the bind pose is longer than ARM_STEP_MM; a frame carried to a pose turns no more than ARM_TURN_DEG
+# onto its tangent (the least turn has no answer for opposite tangents); and the binding puts every vertex back
+# within BIND_TRIP_MM of its rest position.
+ARM_SEAT_MM, ARM_STEP_MM = 5.0, 12.0
+ARM_TURN_DEG = 150.0
+BIND_TRIP_MM = 0.1
+
 # The arm solve: the hand-in-handle penetration level the spike accepted, and how many SDs of the measured elbow
 # angle the solved one may sit from its target.
 IK_PEN_OK, IK_ELBOW_SD = spike.IK_PEN_OK, 1.0

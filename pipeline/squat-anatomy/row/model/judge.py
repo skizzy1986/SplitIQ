@@ -21,6 +21,11 @@ Two records of #906 for the upper body. The thigh rows (row/thigh_contact.py): a
 left out of that muscle's depth (``skip``), and every other part is held to the limit. A muscle the row holds rigid
 (upper.rigid) is judged against its own rest volume (rest_reference): it keeps its rest shape through the stroke, so
 against the shipped squat's volume it would measure the squat, not the stroke.
+
+The arm's curve set (#906, arm()) is judged as the upper body is, with the legs' second exclusion as well, and against
+its own bind pose: a curve muscle is bound in the rest pose, where the source meshes already overlap bone at their
+attachments, so both the baseline and each muscle's volume are taken there (arm_reference). Its volume has no length
+to be set against, so it is held to the band alone. The stricter normal side is on every open part.
 """
 from dataclasses import dataclass, replace
 
@@ -40,8 +45,8 @@ SETS = ('cm', 'lb', 'st', 'sa')
 class Body:
     """A posed body, right side and axial."""
     bones: dict             # group -> (V (n, 3) world, F (m, 3), part id (n,))
-    sets: dict              # 'cm' | 'lb' | 'st' | 'sa' -> (V world, F, muscle id per vertex)
-    curve_ends: object      # (curves, 2, 3) the two end points of each curve, or None when there is no cm set
+    sets: dict              # 'cm' | 'lb' | 'st' | 'sa' | 'ca' -> (V world, F, muscle id per vertex)
+    curve_ends: object      # (curves, 2, 3) the two end points of each curve, or None when there is no curve set
 
 
 @dataclass(frozen=True, eq=False)
@@ -241,4 +246,62 @@ def upper(body, ref, lengths, every_open=False, skip=None):
             if vol:
                 out.append(dict(muscle=ref.names[m], volume_pct=float(dv), length_pct=dl))
     return dict(max_depth_mm=worst, volume_out=out, muscles=rows, recast=recast, part_names=names,
+                ok=not (over(worst, UPPER_MAX_DEPTH_MM) or out))
+
+
+def arm_ends(curves, anchors):
+    """The two end points of each arm curve [(P, Q, sig) per curve], (curves, 2, 3), with those of the anchor curves
+    (``anchors``: their indices) put at infinity: an anchor curve's ends are not a muscle's, and near_ends() then
+    finds no vertex near one."""
+    E = ends(curves)
+    E[list(anchors)] = np.inf
+    return E
+
+
+def arm_reference(names, binding, rest, every_open=True):
+    """The reference of the arm's curve set (#906): the set in its bind pose. ``rest``: that pose as a Body, every
+    frame at the identity, whose 'ca' set is the rest meshes; ``binding``: the set's c1, c2 and w. The baseline is
+    the vertices already more than BASELINE_MM inside bone there, and each muscle's volume is its rest volume."""
+    V, F, mid = rest.sets['ca']
+    parts = collide.bone_parts(rest.bones)
+    baseline = collide.depth(V, parts, strict=strict_side(parts, every_open))[0] > BASELINE_MM / 1e3
+    return Reference(names=names, cm={k: binding[k] for k in ('c1', 'c2', 'w')}, baseline={'ca': baseline},
+                     volume={'ca': collide.muscle_volumes(V, F, mid)},
+                     watertight={'ca': collide.watertight_muscles(V, F, mid)}, range={})
+
+
+def arm(body, ref, every_open=True, skip=None):
+    """The arm's curve set of a posed body against its rules (#906). Depth: the deepest judged vertex inside any bone
+    part, limit UPPER_MAX_DEPTH_MM. Two kinds of vertex are not judged: one already more than BASELINE_MM inside bone
+    in the bind pose, and one within ATTACH_M of an end of a muscle curve it is bound to (near_ends; ``body``'s
+    curve_ends come from arm_ends, so an anchor curve's ends do not count). Volume: a watertight muscle's volume
+    stays within VOLUME_BAND_PTS of its own rest volume. The stricter normal side is on every open part unless
+    ``every_open`` is off. ``skip``: {muscle: bone part names} left out of that muscle's depth (a thigh row at this
+    sample). Returns as upper() does; a muscle's row also holds the share of its vertices under each of the two
+    allowances (%), and ``parts`` keeps a part that was left out."""
+    V, F, mid = body.sets['ca']
+    parts = collide.bone_parts(body.bones)
+    names = [p[0] for p in parts]
+    skip = skip or {}
+    with collide.recasts() as rc:
+        found = collide.inside(V, parts, strict=strict_side(parts, every_open))
+    end = near_ends(ref.cm, body.curve_ends, V)
+    P = part_depths(found, ~(ref.baseline['ca'] | end), mid, int(mid.max()) + 1)
+    rows, out, worst = {}, [], 0.0
+    for m, v in collide.muscle_volumes(V, F, mid).items():
+        col = np.where(np.isin(names, sorted(skip.get(m, ()))), 0.0, P[:, m])
+        p = int(np.argmax(col)) if len(parts) else -1
+        depth = float(col[p] * 1e3) if p >= 0 else 0.0
+        dv = 100 * (v / ref.volume['ca'][m] - 1)
+        wt = bool(ref.watertight['ca'][m])
+        deep, vol = over(depth, UPPER_MAX_DEPTH_MM), wt and over(abs(dv), VOLUME_BAND_PTS)
+        rows[m] = dict(muscle=ref.names[m], depth_mm=depth, bone=names[p] if depth > 0 else None,
+                       parts={names[q]: float(P[q, m] * 1e3) for q in np.flatnonzero(P[:, m] > 0)},
+                       volume_pct=float(dv), watertight=wt, deep=deep, volume=vol,
+                       inside_pct=float(100 * ref.baseline['ca'][mid == m].mean()),
+                       end_pct=float(100 * end[mid == m].mean()))
+        worst = max(worst, depth)
+        if vol:
+            out.append(dict(muscle=ref.names[m], volume_pct=float(dv)))
+    return dict(max_depth_mm=worst, volume_out=out, muscles=rows, recast=rc.points, part_names=names,
                 ok=not (over(worst, UPPER_MAX_DEPTH_MM) or out))

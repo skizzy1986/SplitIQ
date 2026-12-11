@@ -87,7 +87,8 @@ def test_the_pinned_upper_body_misses_keep_v7s_caps(upper_cache, shipped):
     from row import upper_misses
     # #906: errata row 34's three exceptions were the thigh at the catch (16.29, 15.19 and 14.71 mm); they are rows of
     # row/thigh_contact.py now. The one left is main's own figure, hidden behind the thigh's 16.29 mm while the thigh
-    # was in the row; the muscle goes on the curve rig later in #906.
+    # was in the row; Scott accepted it as the one exception on 2026-12-11 (#906), until the curve rig brings the
+    # muscle under the cap or it is decided again.
     past = {row for row in upper_misses.MISSES if row[1] == 'depth' and row[2] > 11.28}
     assert past == {('Pectoralis major (sternocostal part)', 'depth', 11.31, 35)}
     names = [m['name'] for m in shipped.meta['muscles']]
@@ -428,6 +429,30 @@ def test_a_thigh_row_names_a_femur_part_and_exactly_the_samples_it_is_over_3_mm(
     assert upper_stage.thigh_off(found, (('a', 'femur_r:1', (0, 1), 9.0),)) == [('a', 'femur_r:1', (0, 1), (0, 1, 5))]
     assert upper_stage.thigh_off(found, ()) == [('a', 'femur_r:1', None, (0, 1, 5))]
     assert upper_stage.thigh_off(found, rows + (('b', 'pelvis:3', (2,), 4.0),)) == [('b', 'pelvis:3', (2,), None)]
+
+
+def test_a_thigh_row_more_than_3_mm_deeper_than_its_record_is_named():
+    """#906: a thigh row is a record, not a limit, but the stage names one the judge finds more than THIGH_DEEPER_MM
+    deeper than its record (2 dp): exactly 3.0 mm deeper is not named, 3.01 is, a shallower one never."""
+    from row.thresholds import THIGH_DEEPER_MM
+    assert THIGH_DEEPER_MM == 3.0
+    found = {('a', 'femur_r:1'): ((0, 1), 9.0), ('b', 'femur_r:1'): ((2,), 7.0)}
+    rows = (('a', 'femur_r:1', (0, 1), 6.0), ('b', 'femur_r:1', (2,), 3.99), ('c', 'femur_r:1', (4,), 5.0))
+    assert upper_stage.thigh_deeper(found, rows) == [('b', 'femur_r:1', 3.99, 7.0)]
+    assert upper_stage.thigh_deeper(found, (('a', 'femur_r:1', (0, 1), 5.99),)) == [('a', 'femur_r:1', 5.99, 9.0)]
+    assert upper_stage.thigh_deeper(found, (('a', 'femur_r:1', (0, 1), 12.0),)) == []
+
+
+def test_a_thigh_row_is_left_out_for_its_own_muscle_part_and_samples_only(monkeypatch):
+    """#906: thigh_skip() names a row's part at that row's samples and for its muscle, nowhere else; thigh_parts()
+    gives the ladder each muscle's parts."""
+    from row import thigh_contact
+    monkeypatch.setattr(thigh_contact, 'THIGH', (('b', 'femur_r:0', (0, 3), 5.0), ('c', 'femur_r:0', (3,), 4.0),
+                                                 ('c', 'femur_r:1', (1,), 4.0)))
+    names = ['a', 'b', 'c']
+    assert upper_stage.thigh_skip(names, 4) == [{1: {'femur_r:0'}}, {2: {'femur_r:1'}}, {},
+                                                {1: {'femur_r:0'}, 2: {'femur_r:0'}}]
+    assert upper_stage.thigh_parts(names) == {1: {'femur_r:0'}, 2: {'femur_r:0', 'femur_r:1'}}
 
 
 def test_the_trunk_blend_ends_on_its_first_rung_that_passes_else_on_the_weights_it_had():

@@ -206,3 +206,10 @@ def test_the_upper_body_rows_are_read_from_the_committed_cache_and_lists(text, u
     assert [r[1].split(':')[0] for r in rows[4:6]] == ['Rectus abdominis', 'Iliocostalis thoracis']
     assert rows[6][2].count('(against the squat') == len(upper_cache['rigid'])
     assert [r[1] for r in rows[8:]] == [f'Thigh: {m}, {p}' for m, p, _, _ in thigh_contact.THIGH]
+    # the figures themselves, as the committed cache holds them
+    assert 'written: depth 2.64 mm at 46 (femur_r:0)' in rows[2][2]
+    assert '9.54 at 3 (ΔV −27.86 %, ΔL −18.32 %)' in rows[2][2]
+    assert rows[3][2].startswith('with the weights it had: depth 0.31 mm at 3 (pelvisR:0)')
+    assert 'no length' in rows[3][2]
+    assert rows[8][2] == 'samples 0, 1, 2, 3, 46, 47; worst 15.19 mm'
+    assert rows[9][2] == 'samples 0, 1, 47; worst 4.98 mm'

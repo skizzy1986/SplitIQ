@@ -109,6 +109,15 @@ def test_the_parietal_bone_is_judged_on_a_stricter_normal_side():
     assert judge.strict_side(parts, True) == {'thoraxR:30', 'thorax:30'} == collide.open_parts(parts)
     both, _ = collide.depth(P, parts[1:], strict=judge.strict_side(parts, True))
     assert np.array_equal(both, strict)
+    # and through the judge: a muscle with a corner over the hole of an open part other than STRICT_SIDE's reads
+    # deep by the bare sign (the default, as every pin is set) and not at all with every_open
+    c = np.array([0.03, 0.03, 0.001 * inward])
+    Vm, Fm = _box(c - [0.0, 0.0, 0.001 * (inward < 0)], c + [0.001, 0.001, 0.001 * (inward > 0)])
+    ref = judge.Reference(names=['cube'], cm={}, volume={'st': collide.muscle_volumes(Vm, Fm, np.zeros(8, int))},
+                          baseline={'st': np.zeros(8, bool)}, watertight={'st': {0: True}}, range={})
+    body = judge.Body(bones={'thorax': (V, F, pid + 30)}, sets={'st': (Vm, Fm, np.zeros(8, int))}, curve_ends=None)
+    assert judge.upper(body, ref, {})['muscles'][0]['depth_mm'] > 3.0
+    assert judge.upper(body, ref, {}, every_open=True)['muscles'][0]['depth_mm'] == 0.0
 
 
 def test_the_squats_own_upper_body_reads_2_99_mm_at_its_sample_19_not_33_61(shipped):

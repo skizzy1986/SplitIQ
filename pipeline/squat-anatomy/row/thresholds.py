@@ -39,6 +39,10 @@ VOLUME_BAND_PTS = spike.T_VOL
 # curve-skinned vertex within this distance of an end of a curve it is bound to.
 BASELINE_MM, ATTACH_M = spike.T_PEN, spike.ATTACH_CM / 100
 
+# #906: a thigh row (row/thigh_contact.py) is a record, not a limit, but the stage upper refuses one the judge finds
+# more than this much deeper than its record: a thigh that moves further into a muscle is asked about, not written.
+THIGH_DEEPER_MM = 3.0
+
 # The arm solve: the hand-in-handle penetration level the spike accepted, and how many SDs of the measured elbow
 # angle the solved one may sit from its target.
 IK_PEN_OK, IK_ELBOW_SD = spike.IK_PEN_OK, 1.0

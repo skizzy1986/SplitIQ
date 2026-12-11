@@ -1,5 +1,6 @@
 """The upper body's misses of D11 that this slice accepts (spec-759 errata rows 21 and 22, Scott 2026-12-01; re-pinned
-on stroke v2, errata row 34, Scott 2026-12-03; re-pinned for #906's trunk blend): after D10's repair, run in full on
+on stroke v2, errata row 34, Scott 2026-12-03; re-pinned for #906's trunk blend, Scott 2026-12-11): after D10's
+repair, run in full on
 the stroke rowed overhand (errata row 23) in the coaching sequence (errata row 29) and guarded so that no muscle's
 surface grows more than with the squat's own weights, these 42 muscles still miss a rule at some of the stroke's
 samples (56 rows: 14 miss both); 26 of them keep the squat's weights, every (a, b) of the grid growing their surface
@@ -49,7 +50,8 @@ MISSES = (
     ('Palmaris longus', 'depth', 5.29, 24),
     ('Pectoralis major (abdominal part)', 'depth', 4.40, 17),
     ('Pectoralis major (clavicular part)', 'depth', 10.67, 2),
-    # past the cap: main's own figure, hidden by the thigh's 16.29 mm while that was in the row; on curves later in #906
+    # past V7's cap, accepted by Scott 2026-12-11: main's own figure, hidden by the thigh's 16.29 mm while that was in
+    # the row; #906's curve rig is to bring it under
     ('Pectoralis major (sternocostal part)', 'depth', 11.31, 35),
     ('Pectoralis minor', 'depth', 3.08, 41),
     ('Pronator quadratus', 'depth', 7.16, 23),

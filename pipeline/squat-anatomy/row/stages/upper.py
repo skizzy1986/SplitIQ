@@ -16,8 +16,7 @@ row/upper_misses.py and no worse than its pinned figure, every thigh row is what
 grows more than with the squat's weights; anything else refuses (exit 6), and what the run computed goes to
 out/row/upper-refused.npz. CI does not run it (it judges collisions); CI reads the committed cache.
 """
-import dataclasses
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -28,7 +27,7 @@ from row.model import judge, stroke, trunkblend, upper
 from row.model.squatdata import load_shipped
 from row.skinfixture import dense
 from row.stages._io import cache, out_path, write_json
-from row.thresholds import UPPER_MAX_DEPTH_MM
+from row.thresholds import THIGH_DEEPER_MM, UPPER_MAX_DEPTH_MM
 from squat.context import Context
 
 OUTPUTS = ('upper.npz',)
@@ -192,6 +191,14 @@ def thigh_off(found, rows):
             if k[1].split(':')[0] != FEMUR or listed.get(k) != seen.get(k)]
 
 
+def thigh_deeper(found, rows):
+    """The thigh rows the judge finds more than THIGH_DEEPER_MM deeper than their record: [(muscle, part, the row's
+    worst, the judge's)], at 2 dp. A row is a record of where the thigh sits, so a smaller move is only re-recorded
+    (the cache test holds each row to its figure); a larger one stops the stage."""
+    return [(m, p, w, found[(m, p)][1]) for m, p, _, w in rows
+            if (m, p) in found and judge.over(found[(m, p)][1] - w, THIGH_DEEPER_MM)]
+
+
 def summary(t, names):
     """Per muscle that misses a rule at some sample: its worst figures, as the report prints them."""
     rows = []
@@ -231,7 +238,7 @@ def blend(sh, rig, frames, ref, squat0, names, before, log=print):
     for c, r in zip(cands, rungs):
         lb_bi[c.rows], lb_bw[c.rows] = c.slots[upper.RUNGS.index(int(r))]
         log('  trunk blend: %s ends on %s' % (names[c.m], RUNG[int(r)]))
-    out = dataclasses.replace(rig, lb_bi=lb_bi, lb_bw=lb_bw, lb_W=dense(lb_bi, lb_bw, len(rig.lb_frames)))
+    out = replace(rig, lb_bi=lb_bi, lb_bw=lb_bw, lb_W=dense(lb_bi, lb_bw, len(rig.lb_frames)))
     return dict(ids=np.array(ids), rungs=rungs, growth0=g0, **t), out
 
 
@@ -335,11 +342,13 @@ def run(paths, in_dir, out_dir, log=print, workers=1):
     report['thigh'] = [dict(muscle=m, part=p, samples=list(at), worst=w) for (m, p), (at, w) in sorted(thigh.items())]
     off = thigh_off(thigh, thigh_contact.THIGH)
     report['thigh_off'] = [dict(muscle=m, part=p, listed=a, found=b) for m, p, a, b in off]
+    deeper = thigh_deeper(thigh, thigh_contact.THIGH)
+    report['thigh_deeper'] = [dict(muscle=m, part=p, listed=a, found=b) for m, p, a, b in deeper]
     up = grown(before, after, names)
     report['grown'] = [dict(muscle=m, written=g, squat_weights=g0) for m, g, g0 in up]
     write_json(out_path(rowpaths.out(paths), REPORT), report)
     r = result(rig, before, after, chosen, kept, tb, rigid, names)
-    if bad or up or off:
+    if bad or up or off or deeper:
         np.savez(out_path(rowpaths.out(paths), REFUSED), **{f.name: getattr(r, f.name) for f in fields(r)})
         if up:
             m, g, g0 = up[0]
@@ -351,6 +360,11 @@ def run(paths, in_dir, out_dir, log=print, workers=1):
             raise upper.UpperRefused(
                 'the thigh rows are not what the judge finds: %d rows, the first %s in %s (listed at samples %s, '
                 'found at %s)' % (len(off), p, m, a, b))
+        if deeper:
+            m, p, a, b = deeper[0]
+            raise upper.UpperRefused(
+                'the thigh sits more than %.1f mm deeper than its row records: %d rows, the first %s in %s (%.2f mm '
+                'against %.2f)' % (THIGH_DEEPER_MM, len(deeper), p, m, b, a))
         m, rule, w, s, p = bad[0]
         raise upper.UpperRefused(
             'the upper body misses D11 beyond its pinned list after the repair: %d misses not allowed, the first %s '

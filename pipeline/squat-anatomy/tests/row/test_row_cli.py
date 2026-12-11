@@ -192,3 +192,17 @@ def test_tampered_shipped_bin_exits_3(paths, tmp_path, monkeypatch, capsys, cmd)
     err = capsys.readouterr().err
     assert len(err.strip().splitlines()) == 1 and 'not the golden squat data' in err and 'Traceback' not in err
     assert not (tmp_path / 'out' / 'gate.json').exists()
+
+
+def test_a_trunk_muscle_the_blend_cannot_carry_exits_6_in_one_line(monkeypatch, capsys):
+    """#906: the trunk blend's refusal is a refusal as the upper stage's own is (exit 6, one line)."""
+    from row import cli
+    from row.model import trunkblend
+    said = 'Made-up muscle: the trunk blend runs from one end of the chain to the other'
+
+    def refuse(args, paths, parser):
+        raise trunkblend.BlendRefused(said)
+    monkeypatch.setattr(cli, '_run', refuse)
+    assert main(['list']) == 6
+    out, err = capsys.readouterr()
+    assert out == '' and err == f'row: {said}\n'

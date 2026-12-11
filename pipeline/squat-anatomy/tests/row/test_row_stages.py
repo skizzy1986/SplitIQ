@@ -81,14 +81,33 @@ def test_the_cached_upper_body_misses_nothing_but_its_pinned_list(upper_cache, s
     assert {(m, r): (w, s) for m, r, w, s in upper_misses.MISSES} == found
 
 
-def test_the_pinned_upper_body_misses_keep_v7s_caps():
-    """Stroke v2's V7: every pinned miss at or under 11.28 mm and 104.06 points, but for the three depth misses that
-    errata row 34 accepts past the cap, at their figures (the thigh inside the front trunk muscles at the catch)."""
+def test_the_pinned_upper_body_misses_keep_v7s_caps(upper_cache, shipped):
+    """Stroke v2's V7: every pinned miss at or under 11.28 mm and 104.06 points, but for one depth miss past the cap,
+    held to its figure: pectoralis major (sternocostal part), 11.31 mm at sample 35, in humerus_r:0."""
     from row import upper_misses
-    past = {m: w for m, r, w, s in upper_misses.MISSES if r == 'depth' and w > 11.28}
-    assert past == {'Pectoralis major (sternocostal part)': 16.29, 'External oblique': 15.19,
-                    'Pectoralis major (abdominal part)': 14.71}
+    # #906: errata row 34's three exceptions were the thigh at the catch (16.29, 15.19 and 14.71 mm); they are rows of
+    # row/thigh_contact.py now. The one left is main's own figure, hidden behind the thigh's 16.29 mm while the thigh
+    # was in the row; Scott accepted it as the one exception on 2026-12-11 (#906), until the curve rig brings the
+    # muscle under the cap or it is decided again.
+    past = {row for row in upper_misses.MISSES if row[1] == 'depth' and row[2] > 11.28}
+    assert past == {('Pectoralis major (sternocostal part)', 'depth', 11.31, 35)}
+    names = [m['name'] for m in shipped.meta['muscles']]
+    j = [int(m) for m in upper_cache['mids']].index(names.index('Pectoralis major (sternocostal part)'))
+    assert round(float(upper_cache['after_depth'][35, j]), 2) == 11.31
+    assert str(upper_cache['part_names'][upper_cache['after_part'][35, j]]) == 'humerus_r:0'
     assert max(w for m, r, w, s in upper_misses.MISSES if r == 'volume') <= 104.06
+
+
+def test_the_old_exceptions_to_v7s_cap_are_rows_of_the_thigh_list(upper_cache):
+    """#906: each depth pin errata row 34 accepted past V7's cap (the thigh at the catch) is a row of
+    row/thigh_contact.py at the same figure and sample, so none left the pinned list without landing there."""
+    from row import thigh_contact
+    for muscle, worst, sample in (('Pectoralis major (sternocostal part)', 16.29, 1), ('External oblique', 15.19, 1),
+                                  ('Pectoralis major (abdominal part)', 14.71, 2)):
+        j = [r[0] for r in thigh_contact.THIGH].index(muscle)
+        _, part, samples, w = thigh_contact.THIGH[j]
+        assert part.split(':')[0] == 'femur_r' and sample in samples and w == worst, muscle
+        assert round(float(upper_cache['thigh_depth'][sample, j]), 2) == worst, muscle
 
 
 def test_a_muscles_surface_growth_is_its_posed_area_over_its_rest_area_at_its_worst_pose():
@@ -395,3 +414,64 @@ def test_a_placement_that_is_refused_leaves_its_report_and_nothing_else(fitted, 
     assert not (tmp_path / 'out').exists() and _files(tmp_path / 'reports') == ['paths.json']
     report = json.loads((tmp_path / 'reports' / 'paths.json').read_text(encoding='utf-8'))
     assert report['refused'] == refusal and report['curves'] == [dict(curve=0)]
+
+
+def test_a_thigh_row_names_a_femur_part_and_exactly_the_samples_it_is_over_3_mm():
+    """#906: the stage's check of row/thigh_contact.py against what the judge finds, at 2 dp as it compares."""
+    import numpy as np
+    d = np.zeros(6)
+    d[[0, 1, 2, 5]] = [4.0, 3.006, 3.004, 9.0]
+    femur = {(0, 'femur_r:1'): d, (1, 'femur_r:1'): np.full(6, 2.0)}
+    found = upper_stage.thigh_found(femur, ['a', 'b'])
+    assert found == {('a', 'femur_r:1'): ((0, 1, 5), 9.0)}
+    rows = (('a', 'femur_r:1', (5, 0, 1), 9.0),)
+    assert upper_stage.thigh_off(found, rows) == []
+    assert upper_stage.thigh_off(found, (('a', 'femur_r:1', (0, 1), 9.0),)) == [('a', 'femur_r:1', (0, 1), (0, 1, 5))]
+    assert upper_stage.thigh_off(found, ()) == [('a', 'femur_r:1', None, (0, 1, 5))]
+    assert upper_stage.thigh_off(found, rows + (('b', 'pelvis:3', (2,), 4.0),)) == [('b', 'pelvis:3', (2,), None)]
+
+
+def test_a_thigh_row_more_than_3_mm_deeper_than_its_record_is_named():
+    """#906: a thigh row is a record, not a limit, but the stage names one the judge finds more than THIGH_DEEPER_MM
+    deeper than its record (2 dp): exactly 3.0 mm deeper is not named, 3.01 is, a shallower one never."""
+    from row.thresholds import THIGH_DEEPER_MM
+    assert THIGH_DEEPER_MM == 3.0
+    found = {('a', 'femur_r:1'): ((0, 1), 9.0), ('b', 'femur_r:1'): ((2,), 7.0)}
+    rows = (('a', 'femur_r:1', (0, 1), 6.0), ('b', 'femur_r:1', (2,), 3.99), ('c', 'femur_r:1', (4,), 5.0))
+    assert upper_stage.thigh_deeper(found, rows) == [('b', 'femur_r:1', 3.99, 7.0)]
+    assert upper_stage.thigh_deeper(found, (('a', 'femur_r:1', (0, 1), 5.99),)) == [('a', 'femur_r:1', 5.99, 9.0)]
+    assert upper_stage.thigh_deeper(found, (('a', 'femur_r:1', (0, 1), 12.0),)) == []
+
+
+def test_a_thigh_row_is_left_out_for_its_own_muscle_part_and_samples_only(monkeypatch):
+    """#906: thigh_skip() names a row's part at that row's samples and for its muscle, nowhere else; thigh_parts()
+    gives the ladder each muscle's parts."""
+    from row import thigh_contact
+    monkeypatch.setattr(thigh_contact, 'THIGH', (('b', 'femur_r:0', (0, 3), 5.0), ('c', 'femur_r:0', (3,), 4.0),
+                                                 ('c', 'femur_r:1', (1,), 4.0)))
+    names = ['a', 'b', 'c']
+    assert upper_stage.thigh_skip(names, 4) == [{1: {'femur_r:0'}}, {2: {'femur_r:1'}}, {},
+                                                {1: {'femur_r:0'}, 2: {'femur_r:0'}}]
+    assert upper_stage.thigh_parts(names) == {1: {'femur_r:0'}, 2: {'femur_r:0', 'femur_r:1'}}
+
+
+def test_the_trunk_blend_ends_on_its_first_rung_that_passes_else_on_the_weights_it_had():
+    """#906: the quadratic, then the cubic, each held to every rule at every sample (2 dp) and to the growth guard;
+    a muscle that passes on neither keeps the weights it had (rung 0). Rows: those weights, the quadratic, the
+    cubic."""
+    import numpy as np
+    from row.model import upper
+    ok, deep, wide = np.full(4, 2.0), np.array([2.0, 3.006, 1.0, 1.0]), np.array([0.0, 12.0, 0.0, 0.0])
+    zero = np.zeros(4)
+
+    def rung(d, dv, wt=True, g=(1.0, 1.0, 1.0)):
+        return upper.blend_rung(np.array(d), np.array(dv), np.zeros((3, 4)), wt, np.array(g), 1.0)
+    assert upper.RUNGS == (0, 2, 3)
+    assert rung([deep, ok, ok], [zero, zero, zero]) == 2
+    assert rung([ok, deep, ok], [zero, zero, zero]) == 3
+    assert rung([ok, deep, deep], [zero, zero, zero]) == 0
+    assert rung([ok, ok, ok], [zero, wide, zero]) == 3
+    assert rung([ok, ok, ok], [zero, wide, zero], wt=False) == 2          # a proxy volume is not judged
+    assert rung([ok, ok, ok], [zero, zero, zero], g=(1.0, 1.006, 1.0)) == 3       # grows past the squat's 1.00
+    assert rung([ok, ok, ok], [zero, zero, zero], g=(1.0, 1.004, 1.0)) == 2       # the same at 2 dp
+    assert rung([ok, np.array([1.0, 3.004, 1.0, 1.0]), ok], [zero, zero, zero]) == 2   # 3.00 at 2 dp passes

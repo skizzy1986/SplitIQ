@@ -34,7 +34,7 @@ from scipy.spatial import cKDTree
 from core.dqs import dqs
 from core.geom import inv
 from core.skin import adjacency, group_of_pid, smooth
-from row.model import collide, judge
+from row.model import collide, judge, trunkblend
 from row.thresholds import UPPER_MAX_DEPTH_MM, VOLUME_BAND_PTS
 from row.model.squatdata import TRUNK
 from row.skinfixture import dense, pack_slots
@@ -587,3 +587,100 @@ def repair(sh, rig, frames, ref, squat0, names, muscles, log=print):
     fixed = dataclasses.replace(rig, st_bi=st_bi, st_bw=st_bw, st_W=dense(st_bi, st_bw, len(ST_FRAMES)),
                                 lb_bi=lb_bi, lb_bw=lb_bw, lb_W=dense(lb_bi, lb_bw, len(rig.lb_frames)))
     return chosen, kept, fixed
+
+
+# ---------------------------------------------------------------- the trunk blend and the rigid rule (#906)
+
+# the rungs of the trunk blend's ladder: 0 the weights a muscle had (the repair's), then row/model/trunkblend.py's
+# quadratic and its one fallback, the cubic
+RUNGS = (0, 2, 3)
+
+
+def blend_candidates(sh, rig, names, m, trees):
+    """Muscle m's weights on each rung of RUNGS, as a Muscle whose options are the rungs: its slots in ``rig``, then
+    the trunk blend's quadratic and cubic. ``trees``: a cKDTree of the bones of each of its two end frames
+    (bone_rest), so that an end group is the part of the muscle within NEAR_M of its own frame's bones."""
+    key, rows, F = muscle_rows(rig, m)
+    name = names[m]
+    if key != 'lb':
+        raise trunkblend.BlendRefused(f'{name}: the trunk blend writes lb weights, and the muscle is in {key}')
+    pair, frames, V = ATTACH[name], rig.lb_frames, rig.lb[rows]
+    t = handover(V, F, *(trees[g].query(V)[0] for g in pair))
+    W, slots = [rig.lb_W[rows]], [(rig.lb_bi[rows], rig.lb_bw[rows])]
+    for degree in RUNGS[1:]:
+        bi, bw = pack_slots(trunkblend.weights(t, pair, frames, degree, name))
+        W.append(dense(bi, bw, len(frames)))
+        slots.append((bi, bw))
+    ends = [tuple(np.flatnonzero(Wq[:, list(frames).index(g)] >= ANCHOR_W) for g in pair) for Wq in W]
+    return Muscle(m=m, key=key, rows=rows, faces=F, pair=pair, options=list(RUNGS), W=W, slots=slots, ends=ends)
+
+
+def blend_table(sh, rig, frames, ref, squat0, cands, thigh, log=print):
+    """Each candidate (blend_candidates) on each rung at every pose of ``frames``, judged as judge.upper judges a
+    muscle. ``thigh``: {muscle: the femur parts the thigh rows name for it}; such a part is left out of the muscle's
+    depth at a sample at which it is more than UPPER_MAX_DEPTH_MM inside (2 dp), the samples a row may name. Returns
+    (len(RUNGS), samples, candidates) arrays: the depth (mm) and the index of its bone part in ``part_names`` (-1:
+    none), the volume change and the length change (%, the length between the rung's own end groups), and the thigh
+    parts' depth before they are left out (mm); and the worst surface growth over the poses, (len(RUNGS),
+    candidates)."""
+    shape = (len(RUNGS), len(frames), len(cands))
+    D, DV, DL, T = np.zeros(shape), np.zeros(shape), np.zeros(shape), np.zeros(shape)
+    B = np.full(shape, -1)
+    part_names = None
+    for s, F in enumerate(frames):
+        parts = collide.bone_parts(bones_at(sh, rig, F))
+        pn = [p[0] for p in parts]
+        if part_names is None:
+            part_names = pn
+        elif pn != part_names:
+            raise UpperRefused(f'the bone parts at sample {s} are not those at sample 0')
+        Ms = [F[n] for n in rig.lb_frames]
+        for i, c in enumerate(cands):
+            judged = ~ref.baseline['lb'][c.rows]
+            femur = np.isin(pn, sorted(thigh.get(c.m, ())))
+            Q = squat0.sets['lb'][0][c.rows]
+            for j in range(len(RUNGS)):
+                P = dqs(rig.lb[c.rows], c.W[j], Ms)
+                col = judge.part_depths(collide.inside(P, parts), judged, np.zeros(len(P), int), 1)[:, 0]
+                T[j, s, i] = col[femur].max() * 1e3 if femur.any() else 0.0
+                col[femur & np.array([judge.over(x * 1e3, UPPER_MAX_DEPTH_MM) for x in col])] = 0.0
+                q = int(np.argmax(col)) if len(col) else -1
+                if q >= 0 and col[q] > 0:
+                    D[j, s, i], B[j, s, i] = col[q] * 1e3, q
+                DV[j, s, i] = 100 * (collide.muscle_volumes(P, c.faces, np.zeros(len(P), int))[0]
+                                     / ref.volume['lb'][c.m] - 1)
+                o, e = c.ends[j]
+                if len(o) and len(e):
+                    DL[j, s, i] = 100 * (np.linalg.norm(P[o].mean(0) - P[e].mean(0))
+                                         / np.linalg.norm(Q[o].mean(0) - Q[e].mean(0)) - 1)
+        log('  trunk blend: sample %2d judged for %d muscles on %d rungs' % (s, len(cands), len(RUNGS)))
+    poses = [[F[n] for n in rig.lb_frames] for F in frames]
+    G = np.array([[surface_growth(rig.lb[c.rows], c.W[j], c.faces, poses)[0] for c in cands]
+                  for j in range(len(RUNGS))])
+    return dict(depth=D, part=B, dv=DV, dl=DL, thigh=T, growth=G, part_names=part_names)
+
+
+def blend_rung(depth, dv, dl, watertight, growth, squat_growth):
+    """The rung a muscle ends on: the first of the trunk blend's (the quadratic, then the cubic) on which it passes
+    at every sample (depth within UPPER_MAX_DEPTH_MM; a watertight muscle's |volume change - length change| within
+    VOLUME_BAND_PTS; both at 2 dp, as judge.upper compares) and grows its surface no more than with the squat's own
+    weights (admissible); else 0, the weights it had. depth, dv, dl: (len(RUNGS), samples); growth: (len(RUNGS),)."""
+    for j in range(1, len(RUNGS)):
+        deep = any(judge.over(d, UPPER_MAX_DEPTH_MM) for d in depth[j])
+        vol = watertight and any(judge.over(abs(a - b), VOLUME_BAND_PTS) for a, b in zip(dv[j], dl[j]))
+        if not deep and not vol and admissible([growth[j]], squat_growth):
+            return RUNGS[j]
+    return 0
+
+
+def rigid(rig, frames):
+    """The muscles of st and lb the row holds rigid: every vertex rides one frame, or frames whose transforms are
+    equal at every pose of ``frames`` (per sample, name -> 4x4), as the thorax's is a copy of L1's (row/model/fk.py).
+    {muscle: (set, the frames it rides)}."""
+    out = {}
+    for key, W, names, mid in (('st', rig.st_W, ST_FRAMES, rig.st_mid), ('lb', rig.lb_W, rig.lb_frames, rig.lb_mid)):
+        for m in np.unique(mid):
+            used = [names[j] for j in np.flatnonzero(W[mid == m].any(0))]
+            if all(np.array_equal(F[used[0]], F[n]) for F in frames for n in used[1:]):
+                out[int(m)] = (key, tuple(used))
+    return out

@@ -22,6 +22,7 @@ from row.model.pathfit import PlacementError
 from row.model.pathmodel import PathModelError
 from row.model.squatdata import ShippedDataError
 from row.model.stroke import PoseSolveError, StrokeRefused
+from row.model.trunkblend import BlendRefused
 from row.model.upper import UpperRefused
 from row.skinfixture import SkinFixtureError
 from core.paths import MissingInputError, display
@@ -230,8 +231,8 @@ def main(argv=None):
     except (ShippedDataError, PathModelError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_MISSING
-    except (PlacementError, GateError, StrokeRefused, UpperRefused, MotionRefused, KineticsError, BuildRefused,
-            SkinFixtureError) as e:
+    except (PlacementError, GateError, StrokeRefused, UpperRefused, BlendRefused, MotionRefused, KineticsError,
+            BuildRefused, SkinFixtureError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_REFUSED
     except (PoseSolveError, IkNotConverged) as e:

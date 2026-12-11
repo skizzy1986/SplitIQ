@@ -40,6 +40,30 @@ def test_watertight_and_open_methods_agree_away_from_the_hole():
     assert np.allclose(dc[inside], 0.05 - r[inside], atol=3e-4)
 
 
+def test_an_open_part_is_found_by_its_edges():
+    """#906: by the edge test (an edge not shared by exactly two triangles), not by a list."""
+    assert collide.open_parts(_sphere_parts()) == frozenset()
+    assert collide.open_parts(_sphere_parts(remove_patch=True)) == {'b:0'}
+    assert collide.open_parts(_sphere_parts() + _sphere_parts(remove_patch=True)) == {'b:0'}
+
+
+def test_depth_is_the_deepest_part_of_inside_each_part():
+    """depth() keeps, per vertex, the deepest of inside()'s parts, the first of them on a tie; inside() keeps every
+    part, so a vertex inside two parts is in both lists."""
+    s = trimesh.creation.icosphere(subdivisions=3, radius=0.05)
+    V, F = np.asarray(s.vertices), np.asarray(s.faces)
+    parts = collide.bone_parts({'a': (V, F, np.zeros(len(V), int)), 'b': (V + [0.04, 0, 0], F, np.zeros(len(V), int))})
+    P = np.random.default_rng(5).uniform(-0.06, 0.1, size=(600, 3))
+    found = collide.inside(P, parts)
+    d, who = collide.depth(P, parts)
+    full = np.zeros((2, len(P)))
+    for k, (c, dist) in enumerate(found):
+        full[k, c] = dist
+    both = (full > 0).all(0)
+    assert both.sum() > 10 and np.array_equal(d, full.max(0))
+    assert np.array_equal(who[d > 0], np.argmax(full, 0)[d > 0]) and (who[d == 0] == -1).all()
+
+
 def test_kill_fraction_with_and_without_exclusions():
     parts = _sphere_parts()
     depths = np.array([0.0, 0.0, 0.001, 0.004, 0.006, 0.008, 0.010, 0.0, 0.0, 0.0])

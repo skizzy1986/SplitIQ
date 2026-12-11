@@ -2,7 +2,8 @@
 
 Depth per bone part (split by part id): a watertight part uses trimesh's contains() and the closest-point distance;
 an open part uses the closest point and the sign of its face normal (normals oriented outward by signed volume).
-An AABB prefilter keeps it fast.
+An AABB prefilter keeps it fast. A part is open when an edge of it is not shared by exactly two of its triangles:
+trimesh's is_watertight is that edge test (trimesh 5.2.0, graph.py: is_watertight), which bone_parts() records.
 """
 import contextlib
 import logging
@@ -104,28 +105,46 @@ def bone_parts(bones):
     return out
 
 
-def depth(V, parts, force_sign=False, pairs=CONTAINS_PAIRS):
-    """Per-vertex penetration depth (m, 0 = outside every bone) and the part each deepest value is in.
-    force_sign: use the open-mesh method (closest point + face-normal sign) on watertight parts too (for checks).
-    pairs: the slice size of contains(); None tests each part's points in one call (for checks: it is the 3.3 GB)."""
-    d = np.zeros(len(V))
-    who = np.full(len(V), -1)
-    for k, (name, m, wt) in enumerate(parts):
+def open_parts(parts):
+    """The names of the open parts among ``parts`` (bone_parts()), found by the edge test, not by a list."""
+    return frozenset(name for name, _, wt in parts if not wt)
+
+
+def inside(V, parts, force_sign=False, pairs=CONTAINS_PAIRS, strict=STRICT_SIDE):
+    """Per bone part, in the order of ``parts``: the indices of the vertices of V inside it and how deep each is (m).
+    force_sign and pairs: as depth(). strict: the names of the open parts judged on the stricter normal side
+    (STRICT_SIDE; open_parts() puts every open part on it)."""
+    out = []
+    empty = (np.zeros(0, np.int64), np.zeros(0))
+    for name, m, wt in parts:
         lo, hi = m.bounds
         c = np.where(np.all((V >= lo) & (V <= hi), axis=1))[0]
         if not len(c):
+            out.append(empty)
             continue
         if wt and not force_sign:
-            inside = contains(m, V[c], pairs)
-            c = c[inside]
+            c = c[contains(m, V[c], pairs)]
             if not len(c):
+                out.append(empty)
                 continue
             _, dist, _ = trimesh.proximity.closest_point(m, V[c])
         else:
             cp, dist, fi = trimesh.proximity.closest_point(m, V[c])
             sgn = np.einsum('ij,ij->i', V[c] - cp, m.face_normals[fi])
-            keep = sgn < (-np.cos(np.radians(STRICT_SIDE_DEG)) * dist if name in STRICT_SIDE else 0)
+            keep = sgn < (-np.cos(np.radians(STRICT_SIDE_DEG)) * dist if name in strict else 0)
             c, dist = c[keep], dist[keep]
+        out.append((c, dist))
+    return out
+
+
+def depth(V, parts, force_sign=False, pairs=CONTAINS_PAIRS, strict=STRICT_SIDE):
+    """Per-vertex penetration depth (m, 0 = outside every bone) and the part each deepest value is in.
+    force_sign: use the open-mesh method (closest point + face-normal sign) on watertight parts too (for checks).
+    pairs: the slice size of contains(); None tests each part's points in one call (for checks: it is the 3.3 GB).
+    strict: as inside()."""
+    d = np.zeros(len(V))
+    who = np.full(len(V), -1)
+    for k, (c, dist) in enumerate(inside(V, parts, force_sign, pairs, strict)):
         better = dist > d[c]
         d[c[better]] = dist[better]
         who[c[better]] = k

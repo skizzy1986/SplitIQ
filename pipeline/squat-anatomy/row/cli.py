@@ -1,18 +1,18 @@
-"""python -m row stage <name> | gate [--out DIR] | build [--out DIR] | verify DIR | list | fetch {rowing|skin|model}
-| fixture [--out DIR] | rowfixture [--data DIR] [--out DIR] | evidence [--data DIR] | references [--out FILE]
-| spike <step>
+"""python -m row stage <name> | gate [--out DIR] | build [--out DIR] | verify DIR | list
+| fetch {rowing|skin|model|armmodels} [--from DIR] | fixture [--out DIR] | rowfixture [--data DIR] [--out DIR]
+| evidence [--data DIR] | references [--out FILE] | spike <step>
 
 Exit codes: 0 ok (a spike NO-GO verdict included: the report is the product); 1 a built folder that is not the
-golden data; 2 usage; 3 a missing fixed input, cache or file, or a shipped squat bin that is not the golden data; 4
-a missing STL; 5 missing or bad rowing data, skin or model file; 6 a gate, threshold or self-check failed (the
-report is written first); 7 a solve did not converge.
+golden data; 2 usage; 3 a missing fixed input, cache or file, a shipped squat bin that is not the golden data, or
+an arm model archive or file that is missing or not its pin; 4 a missing STL; 5 missing or bad rowing data, skin
+or model file; 6 a gate, threshold or self-check failed (the report is written first); 7 a solve did not converge.
 """
 import argparse
 import sys
 from pathlib import Path
 
 from row.build import BuildRefused
-from row.fetch import RowDataError
+from row.fetch import ArmModelError, RowDataError
 from row.model.armrow import IkNotConverged
 from row.model.engstrom import EngstromDataError
 from row.model.gate import GateError
@@ -56,8 +56,10 @@ def _parser():
     s.add_argument('--skin-dir', type=Path, help='default: pipeline/ext/skin')
     s.add_argument('--no-renders', action='store_true', help='skip the PNG and GLB renders')
     f = sub.add_parser('fetch', help='download and pin-check the external data')
-    f.add_argument('what', choices=('rowing', 'skin', 'model'))
-    f.add_argument('--from-dir', type=Path, help='copy from a local mirror instead of the network (same sha checks)')
+    f.add_argument('what', choices=('rowing', 'skin', 'model', 'armmodels'))
+    f.add_argument('--from-dir', '--from', dest='from_dir', type=Path,
+                   help='copy from a local mirror instead of the network (same sha checks); armmodels has no '
+                        'network source and needs it: the folder its two archives were downloaded to')
     x = sub.add_parser('fixture', help='write the skinning fixture the web runtime is tested against (#757)')
     x.add_argument('--out', type=Path, help=f'default: {FIXTURE_DIR}')
     c = sub.add_parser('rowfixture', help='cut a built folder into the rowing fixture the web runtime is tested '
@@ -166,6 +168,9 @@ def _list(paths):
           '(python -m row fetch rowing)')
     print(f'  skin         {inputs.SKIN_ZIP}  {inputs.SKIN_BYTES} bytes  sha256 {inputs.SKIN_SHA256[:12]}…  '
           '(python -m row fetch skin)')
+    for model, pin in inputs.ARM_MODELS.items():
+        print(f'  arm model    {model}  {pin["archive"]}  {pin["bytes"]} bytes  sha256 {pin["sha256"][:12]}…  '
+              f'{len(pin["members"])} files  (python -m row fetch armmodels --from <folder>)')
     return 0
 
 
@@ -207,6 +212,12 @@ def _run(args, paths, parser):
         return 0
     if args.cmd == 'fetch':
         from row import fetch
+        if args.what == 'armmodels':
+            if args.from_dir is None:
+                parser.error('fetch armmodels needs --from <folder>: SimTK serves the two archives to a logged-in '
+                             'account only')
+            fetch.fetch_armmodels(paths, args.from_dir)
+            return 0
         {'rowing': fetch.fetch_rowing, 'skin': fetch.fetch_skin, 'model': fetch.fetch_model}[args.what](
             paths, from_dir=args.from_dir)
         return 0
@@ -222,6 +233,9 @@ def main(argv=None):
     paths = Paths.from_env()
     try:
         return _run(args, paths, parser)
+    except ArmModelError as e:
+        print(f'row: {e}', file=sys.stderr)
+        return EXIT_MISSING
     except (RowDataError, EngstromDataError) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_DATA

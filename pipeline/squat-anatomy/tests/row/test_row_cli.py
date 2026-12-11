@@ -163,6 +163,56 @@ def test_fetch_model_of_a_wrong_file_exits_5_and_leaves_nothing(paths, tmp_path)
     assert [p for p in (tmp_path / 'root').rglob('*') if p.is_file()] == []
 
 
+def test_fetch_armmodels_needs_a_folder(capsys):
+    """#906: there is nothing to download, so the fetch without --from is a usage error."""
+    with pytest.raises(SystemExit) as e:
+        main(['fetch', 'armmodels'])
+    assert e.value.code == 2 and 'needs --from <folder>' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('flag', ['--from', '--from-dir'])
+def test_fetch_armmodels_from_a_folder_without_them_exits_3(paths, tmp_path, flag):
+    r = _row(paths, 'fetch', 'armmodels', flag, str(tmp_path / 'empty'), cwd=tmp_path,
+             env={'SQUAT_ROOT': str(tmp_path / 'root')})
+    _one_line(r, 3)
+    assert inputs.ARM_MODELS['holzbaur']['archive'] + ' not found under' in r.stderr
+    assert not (tmp_path / 'root').exists() or not [p for p in (tmp_path / 'root').rglob('*') if p.is_file()]
+
+
+def test_fetch_armmodels_of_a_wrong_archive_exits_3_and_leaves_nothing(paths, tmp_path):
+    (tmp_path / 'folder').mkdir()
+    (tmp_path / 'folder' / inputs.ARM_MODELS['holzbaur']['archive']).write_bytes(b'PK not the archive')
+    r = _row(paths, 'fetch', 'armmodels', '--from', str(tmp_path / 'folder'), cwd=tmp_path,
+             env={'SQUAT_ROOT': str(tmp_path / 'root')})
+    _one_line(r, 3)
+    assert 'does not match its pin' in r.stderr
+    assert [p for p in (tmp_path / 'root').rglob('*') if p.is_file()] == []
+
+
+def test_a_missing_arm_model_file_exits_3_in_one_line(monkeypatch, capsys):
+    """A missing or mismatched arm model file is a missing fixed input (exit 3), not the exit 5 of the other
+    fetched data: the error is its own class, caught first."""
+    from row import cli
+    from row.fetch import ArmModelError, RowDataError
+    said = 'missing arm model file x — run python -m row fetch armmodels --from <folder>'
+
+    def missing(args, paths, parser):
+        raise ArmModelError(said)
+    monkeypatch.setattr(cli, '_run', missing)
+    assert issubclass(ArmModelError, RowDataError) and main(['list']) == 3
+    out, err = capsys.readouterr()
+    assert out == '' and err == f'row: {said}\n'
+
+
+def test_list_names_the_arm_model_pins(capsys):
+    assert main(['list']) == 0
+    lines = capsys.readouterr().out.splitlines()
+    for model, pin in inputs.ARM_MODELS.items():
+        assert any(ln.split()[:3] == ['arm', 'model', model] and pin['archive'] in ln and pin['sha256'][:12] + '…' in ln
+                   and f'{len(pin["members"])} files' in ln and ln.endswith('(python -m row fetch armmodels --from <folder>)')
+                   for ln in lines)
+
+
 def test_report_writes_only_under_out(paths, tmp_path):
     out = tmp_path / 'out'
     out.mkdir()

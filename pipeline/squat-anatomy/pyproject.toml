@@ -10,4 +10,5 @@ markers = [
     "rowing_data: needs the Engstrom rowing data (python -m row fetch rowing)",
     "skin: needs the BodyParts3D 4.0 skin archive (python -m row fetch skin)",
     "osim_model: needs the pinned OpenSim model file (python -m row fetch model)",
+    "arm_models: needs the two pinned arm models (python -m row fetch armmodels --from <folder>)",
 ]

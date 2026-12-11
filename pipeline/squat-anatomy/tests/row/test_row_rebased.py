@@ -19,10 +19,10 @@ def test_the_constants_are_the_ones_gate_2_settled():
 
 
 def test_the_arm_rigs_registration_and_pose_map_limits_are_the_ones_906_and_956_set():
-    """The registration's values are #906's, none moved, with the one body Scott ruled may be recorded as not
-    accepted (2026-12-11, for PR 2 of #906; decided again before PR 4). The pose map's are #956's: the forearm
-    joint's guard, the elbow's seat and the straight-arm bound. #956 took away the bind pose's grace, its one
-    exception and the switch on the elbow's remainder, and they stay away."""
+    """The registration's values are #906's, none moved, with the one body that may be recorded as not accepted
+    (found by #906's pilot, carried unchanged by #956; decided again before the rig uses the ribs). The pose
+    map's are #956's: the forearm joint's guard, the elbow's seat and the straight-arm bound. #956 took away the
+    bind pose's grace, its one exception and the switch on the elbow's remainder, and they stay away."""
     assert (th.ARMREG_RMS_MM, th.ARMREG_THORAX_RMS_MM, th.ARMREG_SCALE) == (5.0, 8.0, (0.90, 1.35))
     assert th.SHARED_FRAME_M == 1e-5
     assert th.ARMREG_UNACCEPTED == ('thorax',)

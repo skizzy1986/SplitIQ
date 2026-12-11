@@ -91,7 +91,7 @@ def at(model, reg, coord, F, start):
 def read(model, reg, frames, bind):
     """Each coordinate of JOINTS over the bind pose and the stroke, unchecked. ``model``: core.simm.read_joints'
     data; ``reg``: body -> armreg.Fit; ``frames``: the stroke's solved samples in order (48), each a dict of bone
-    frame name -> 4x4, or none for the bind pose alone; ``bind``: the frames of the pose the arm's curves are bound
+    frame name -> 4x4, or empty for the bind pose alone; ``bind``: the frames of the pose the arm's curves are bound
     in, as one sample. The bind pose starts from the model's default, every sample from the pose before it."""
     out = {}
     for coord, (name, parent, child) in JOINTS.items():
@@ -123,7 +123,7 @@ def _moved(e):
 
 def refusal(readings, elbow):
     """Why the map is not accepted, every reason on the one line, or None. ``elbow``: the row's own elbow angle (deg)
-    at each solved sample, in order (none for the bind pose alone); the arm is straight where it is at most
+    at each solved sample, in order (empty for the bind pose alone); the arm is straight where it is at most
     POSE_STRAIGHT_DEG. Refused: a coordinate outside its range in the bind pose, by any amount; elbow_flexion outside
     its range at a sample; pro_sup outside its range at a sample where the arm is straight; an elbow remainder
     POSE_SEAT_DEG or more from the bind pose's; and a forearm joint that misses our bones by POSE_REMAINDER_DEG or

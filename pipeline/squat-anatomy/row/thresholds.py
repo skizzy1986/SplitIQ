@@ -50,8 +50,8 @@ ARMREG_RMS_MM, ARMREG_THORAX_RMS_MM = 5.0, 8.0
 ARMREG_SCALE = (0.90, 1.35)
 SHARED_FRAME_M = 1e-5
 # The one body that may be recorded outside its bound, as not accepted; nothing may then sit on it, and any other
-# body outside its bound refuses. Scott, 2026-12-11 (#906, PR 2 only; decided again before PR 4): the thorax
-# measures 8.12 mm against 8.0, no bound moves, and no pilot row touches it.
+# body outside its bound refuses. Found by #906's pilot (2026-12-11) and carried unchanged by #956; decided again
+# before the rig places anything on the ribs: the thorax measures 8.12 mm against 8.0, and no bound moves.
 ARMREG_UNACCEPTED = ('thorax',)
 
 # The pose map (row/model/posemap.py), as #956 set it. The forearm's joint must miss the turn between our two bones
@@ -62,7 +62,8 @@ POSE_REMAINDER_DEG = 20.0
 # hinge the offset is constant through the stroke, so one that moves is an elbow turning about another axis.
 POSE_SEAT_DEG = 0.5
 # The arm is straight where the row's own elbow angle is at most this (deg), and there pro_sup is held to its range:
-# measured before #956's design, those are the samples (35 of the 48) the arm solve brings inside the forearm limit.
+# trial solves before #956's design brought the forearm inside its limit there and not with the elbow bent further.
+# On the committed solve that is 35 of the 48 samples; the count moves with the solve.
 POSE_STRAIGHT_DEG = 30.5
 
 # The arm solve: the hand-in-handle penetration level the spike accepted, and how many SDs of the measured elbow

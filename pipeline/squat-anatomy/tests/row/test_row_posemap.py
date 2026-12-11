@@ -305,10 +305,12 @@ def test_the_summary_records_each_coordinate_at_every_sample_and_the_elbows_seat
 def test_the_real_arm_over_the_committed_stroke_is_refused(need_armmodels, stroke_cache, armik_cache, upper_cache):
     """Holzbaur's elbow and forearm read from the committed stroke and arm solve, on the registrations of Seth's
     humerus, ulna and radius, bound in the rest pose (every arm frame the identity). The committed solve turns its
-    elbow about the squat's hinge and holds its forearm by the reading #956 replaces, so the map refuses it: the
-    rest pose's elbow is outside its range, the forearm is outside its range where the arm is straight, and the
-    elbow's seat moves."""
-    # these pins describe the committed solve, and are replaced when #956's arm pose lands
+    elbow about the squat's hinge and holds its forearm by the reading #956 replaces, so the map refuses it on two
+    counts: the forearm is outside its range where the arm is straight, and the elbow's seat moves. The third reason
+    is the bind's own and no solve removes it: the rest pose's elbow is outside the model's range, which is why the
+    arm's curves are to be bound in a mid-stroke pose."""
+    # these pins describe the committed solve bound at rest; when #956's arm pose lands they give way to a test
+    # that the re-solved arm, bound in its own pose, is accepted
     from row import inputs
     from row.model import osim
     from row.stages.upper import poses

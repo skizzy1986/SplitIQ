@@ -10,7 +10,8 @@ everywhere), so each round also pairs every bone vertex with its nearest model v
 the same meshes give the same transform.
 
 The thorax is the one body that may end outside its bound (thresholds.ARMREG_UNACCEPTED): its fit is recorded and
-marked not accepted, and row/model/armpaths.py refuses a path that puts a knot or a surface on it.
+marked not accepted. Nothing reads these fits yet; whatever places a path's knot or surface on a body (#906) must
+refuse one that is not accepted.
 """
 import itertools
 from dataclasses import dataclass
@@ -40,7 +41,7 @@ TIES = (('thorax', 'clavicle'), ('clavicle', 'scapula'), ('scapula', 'humerus'),
 
 
 class RegistrationRefused(ValueError):
-    """A fit is mirrored or outside its bounds, or the two models' frames differ (CLI exit 6, one line)."""
+    """A fit is mirrored or outside its bounds, or the two models' frames differ."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -198,8 +199,8 @@ def register_all(meshes, target, seth):
 
 
 def record(fits, accepted):
-    """The registrations as armpaths.json holds them: per body its scale, rotation, shift, the two residuals (m),
-    the two vertex counts, and whether it is accepted."""
+    """The registrations as plain data, for a cache to hold (#906): per body its scale, rotation, shift, the two
+    residuals (m), the two vertex counts, and whether it is accepted."""
     return {body: dict(scale=float(f.scale), rotation=[[float(v) for v in row] for row in f.R],
                        shift=[float(v) for v in f.t], rms_model_m=float(f.rms_model), rms_bone_m=float(f.rms_bone),
                        n_model=int(f.n_model), n_bone=int(f.n_bone), reflected=bool(f.reflected),

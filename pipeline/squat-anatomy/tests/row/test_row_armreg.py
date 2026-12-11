@@ -1,5 +1,5 @@
 """row/model/armreg.py (#906): the two-way similarity fit on made-up meshes, its bounds, the one body that may be
-left unaccepted, the record armpaths.json holds, and the shared-frames proof on made-up joints. The fits of the real
+left unaccepted, the record a cache will hold, and the shared-frames proof on made-up joints. The fits of the real
 model meshes and the two real files' joint offsets are measured under the arm_models marker."""
 import numpy as np
 import pytest
@@ -92,8 +92,8 @@ def test_a_fit_outside_its_bounds_refuses():
 
 
 def test_the_thorax_alone_may_be_recorded_as_not_accepted():
-    """Scott's ruling of 2026-12-11 for PR 2 of #906: the thorax's fit is recorded outside its bound and marked not
-    accepted; no bound moves, and any other body outside its bound still refuses."""
+    """The thorax's fit is recorded outside its bound and marked not accepted (found by #906's pilot, carried
+    unchanged by #956); no bound moves, and any other body outside its bound still refuses."""
     assert th.ARMREG_UNACCEPTED == ('thorax',)
     fits = {'thorax': _fit(8.12, 1.1941), 'humerus': _fit(3.02, 1.0095)}
     accepted = armreg.accept(fits)
@@ -218,8 +218,8 @@ def test_the_five_arm_bones_fit_inside_their_bounds_and_the_thorax_is_left_unacc
 @pytest.mark.arm_models
 def test_the_two_real_models_share_four_joint_offsets_and_the_fifth_has_none_to_compare(real):
     """Four ties agree within 1e-5 m. Seth ties the clavicle to the scapula with a point constraint, so that tie has
-    no joint offset to compare: under Holzbaur's offset its two points sit 1.37 mm apart (recorded; Scott, 2026-12-11,
-    looked at again in PR 4)."""
+    no joint offset to compare: under Holzbaur's offset its two points sit 1.37 mm apart (recorded by #906's pilot;
+    looked at again before the rig uses that tie)."""
     rows = armreg.shared(real[1], real[2])
     by = {(r['parent'], r['child']): r for r in rows}
     assert [round(by[t]['difference'] * 1e6, 2) for t in armreg.TIES if t != ('clavicle', 'scapula')] == [0.57, 3.46, 1.17, 0.0]

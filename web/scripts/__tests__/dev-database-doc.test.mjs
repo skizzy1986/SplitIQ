@@ -94,6 +94,24 @@ describe('DEV_DATABASE.md', () => {
     expect(log).toMatch(/applied to SplitIQ dev only/i);
   });
 
+  it('logs the 034 apply with time, approver, PR, version and md5', () => {
+    const log = section('Changes since the build');
+    const line = log
+      .split('\n')
+      .find((l) => l.includes('034_strength_sync_owner_scope'));
+    expect(line).toBeTruthy();
+    expect(line).toContain('#943');
+    expect(line).toMatch(/4 Dec 2026/);
+    expect(line).toMatch(/Scott/);
+    expect(log).toMatch(/### Apply record: 034/);
+    expect(log).toMatch(/20261204022437/);
+    expect(log).toMatch(/9df4d4a8993f948746a644c67c36b685/);
+    expect(log).toMatch(/applied to SplitIQ dev only/i);
+    expect(section('Removing a tester')).toMatch(
+      /`034_strength_sync_owner_scope`,\s+which the rehearsal waits on \(#935\), is applied/
+    );
+  });
+
   it('has the #795 "Removing a tester" runbook, in the spec order, record kept private', () => {
     const runbook = section('Removing a tester');
     expect(runbook).toContain('#795');

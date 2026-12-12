@@ -336,7 +336,7 @@
     {
       "file": "034_strength_sync_owner_scope.sql",
       "status": "unapplied",
-      "reason": "Not applied to either project yet; this manifest tracks production. Dev first (SplitIQ dev, niytwgtsclzuhyggvbhd) on Scott's yes; production only on his separate yes, after 022 (#790).",
+      "reason": "This manifest tracks production. Production only on Scott's separate yes, after 022 (#790), out of hours (it locks sessions, strength_workouts and strength_sets for the transaction). Applied to SplitIQ dev only (niytwgtsclzuhyggvbhd), version 20261204022437, 4 Dec 2026 10:24 AM Perth (AWST), on Scott's yes. Not applied to production.",
       "note": "Scopes every sessions write in fn_sync_strength_session and trg_strength_workout_sync to the workout owner (and the Log row aggregate to the owner's sets), then replaces the two link keys with same-owner ones: strength_workouts (session_id, user_id) -> sessions (id, user_id) ON DELETE SET NULL (session_id), and strength_sets (workout_id, user_id) -> strength_workouts (id, user_id) ON DELETE CASCADE, on new UNIQUE (id, user_id) keys. Guards: PostgreSQL 15+, 022 applied, strict md5 of both live bodies, and a boolean pre-check. Grants unchanged. Writes no rows on apply (the self-tests roll back).",
       "issue": 935
     }

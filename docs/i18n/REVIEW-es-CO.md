@@ -59,7 +59,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hdxhKx` | We could not sign you in. Try again. | No pudimos iniciar sesión. Inténtalo de nuevo. | Login error for any unrecognised cause. Only shown in Spanish. · src/utils/authError.js |
 | `y1oEoC` | Wrong email or password. | Correo o contraseña incorrectos. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 
-## Dashboard views (src/locales/views, 639 strings)
+## Dashboard views (src/locales/views, 640 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -234,9 +234,10 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `PEHQTf` | Device | Dispositivo | src/components/session/SessionSummary.jsx |
 | `g-iSJQ` | Device storage is full. Free some space, then tap SAVE SESSION again. | El almacenamiento del dispositivo está lleno. Libera espacio y vuelve a tocar GUARDAR SESIÓN. | SAVE SESSION is the button's label: match its translation · src/views/ErgLiveView.jsx |
 | `3gdwFS` | DISCARD | DESCARTAR | Button that throws the session away, all capitals · src/views/ErgLiveView.jsx |
-| `-K0AvT` | Disconnect | Desconectar | Button · src/components/StravaConnectPanel.jsx |
+| `-K0AvT` | Disconnect | Desconectar | Button · src/components/StravaConnectPanel.jsx · src/views/ErgLiveView.jsx |
 | `-Svq9F` | Disconnect and delete | Desconectar y eliminar | Button that confirms disconnecting Strava and deleting its data · src/utils/stravaDisconnect.js |
 | `EG459f` | Disconnect failed. Nothing was changed. Try again. | No se pudo desconectar. No se cambió nada. Inténtalo de nuevo. | Error after confirming a Strava disconnect · src/components/StravaConnectPanel.jsx |
+| `_JHH2J` | Disconnect now? This piece is not saved. | ¿Desconectar ahora? Esta sesión no se guarda. | Asked before the PM5 disconnects mid-piece; END is how a piece is kept · src/views/ErgLiveView.jsx |
 | `D2Ms9q` | Disconnect Strava and delete its data? | ¿Desconectar Strava y eliminar sus datos? | src/utils/stravaDisconnect.js |
 | `MpIMfg` | Disconnecting… | Desconectando… | Button, busy · src/components/StravaConnectPanel.jsx |
 | `iDnlKI` | DIST | DIST. | Live metric label, short for distance · src/views/ErgLiveView.jsx |
@@ -553,7 +554,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `tXkhj_` | Start | Empezar | src/live-erg/LiveErgSession.jsx |
 | `hLItl9` | Start on PM5 | Empezar en el PM5 | src/live-erg/LiveErgSession.jsx · src/views/mobile/MobileToday.jsx |
 | `2-5tCW` | Start your music first, then tap. Note whether Spotify pauses, lowers or keeps playing. | Pon tu música primero y luego toca. Fíjate si Spotify se pausa, baja el volumen o sigue sonando. | Under the test cue button. Spotify is a music app: keep the name · src/views/mobile/VoiceCuesLabs.jsx |
-| `GCJTE0` | Stay | Quedarse | Cancel leaving a live session · src/components/mobile/SessionExitBar.jsx |
+| `GCJTE0` | Stay | Quedarse | Cancel leaving a live session · src/components/mobile/SessionExitBar.jsx · src/views/ErgLiveView.jsx |
 | `lqrTOx` | Steady (UT1) | Constante (UT1) | sRPE scale, effort 5-6 · src/constants/srpeGuideMessages.js |
 | `maUeij` | Strava access was revoked. Reconnect to resume importing. | Se revocó el acceso a Strava. Reconecta para seguir importando. | src/utils/stravaStatus.js |
 | `6GyMVL` | Strava connected. Activities import at the next scheduled sync, or press Sync now to start straight away. | Strava conectado. Las actividades se importan en la próxima sincronización programada, o pulsa Sincronizar ahora para empezar de una vez. | src/utils/stravaCallback.js |

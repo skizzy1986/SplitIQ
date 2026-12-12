@@ -11,9 +11,11 @@ import { supabase } from '../supabaseClient';
 import LiveMetric from '../components/LiveMetric';
 import WorkoutTarget from '../components/WorkoutTarget';
 import SessionExitBar from '../components/mobile/SessionExitBar.jsx';
+import Button from '../components/Button.jsx';
 import PM5Picker from '../components/PM5Picker';
 import { parsePace, formatElapsed } from '../services/pm5Bluetooth';
 import { THEME } from '../constants/theme.js';
+import { SPACE } from '../constants/tokens.js';
 import { toISODate, toLogDate } from '../utils/dateFormat.js';
 import { invalidateSessionQueries } from '../utils/invalidateSessionQueries.js';
 import { FONT } from '../constants/type.js';
@@ -740,6 +742,11 @@ export default function ErgLiveView({
   // connect from there, then Start opens the live view. Rowing without
   // tapping Start still advances, so a piece is not missed.
   const [sessionStarted, setSessionStarted] = useState(false);
+  // Disconnect (#958): asking only while rowing; the question closes itself
+  // once the link is no longer live.
+  const [askingDisconnect, setAskingDisconnect] = useState(false);
+  const linkLive = status === 'connected' || status === 'rowing';
+  if (askingDisconnect && !linkLive) setAskingDisconnect(false);
   const ownerId = useSessionOwner();
   const [producerGeneration] = useState(privateSessionGeneration);
   const isCurrentProducer = () =>
@@ -955,7 +962,72 @@ export default function ErgLiveView({
     );
   }
 
-  if (!onExit) return screen;
+  // Discards the piece, as Leave does; END is how a piece is kept. Back to
+  // the Connect screen (the planner with v10 on).
+  const disconnectNow = () => {
+    setAskingDisconnect(false);
+    setSessionStarted(false);
+    disconnect();
+  };
+  const disconnectRow = linkLive && (
+    <>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          padding: SPACE.sm,
+        }}
+      >
+        <div>
+          <Button
+            onClick={() =>
+              status === 'rowing' ? setAskingDisconnect(true) : disconnectNow()
+            }
+          >
+            <Trans>Disconnect</Trans>
+          </Button>
+        </div>
+      </div>
+      {askingDisconnect && (
+        <div
+          role="alertdialog"
+          aria-labelledby="pm5-disconnect-question"
+          style={{
+            margin: SPACE.md,
+            padding: SPACE.md,
+            background: THEME.surface,
+            border: `1px solid ${THEME.border}`,
+            borderRadius: 8,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: SPACE.sm,
+          }}
+        >
+          <div id="pm5-disconnect-question" style={{ color: THEME.text }}>
+            <Trans comment="Asked before the PM5 disconnects mid-piece; END is how a piece is kept">
+              Disconnect now? This piece is not saved.
+            </Trans>
+          </div>
+          <div style={{ display: 'flex', gap: SPACE.sm }}>
+            <Button onClick={() => setAskingDisconnect(false)}>
+              <Trans>Stay</Trans>
+            </Button>
+            <Button variant="primary" onClick={disconnectNow}>
+              <Trans>Disconnect</Trans>
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  if (!onExit)
+    return (
+      <>
+        {disconnectRow}
+        {screen}
+      </>
+    );
 
   // What leaving would cost, if anything. Leaving unmounts this view, so a
   // connected PM5 and an unsaved summary would both be gone.
@@ -976,6 +1048,7 @@ export default function ErgLiveView({
           onExit();
         }}
       />
+      {disconnectRow}
       {screen}
     </>
   );

@@ -78,6 +78,10 @@ vi.mock('../../../hooks/useSessions.js', () => ({
 }));
 // Train's empty-plan cue reads training settings and anchors (#869).
 vi.mock('../../../hooks/useEasyBand.js', () => ({ useEasyBand: () => null }));
+// The PM5 connection (#882) is the keep-alive suite's subject, not this one's.
+vi.mock('../../../hooks/PM5Provider.jsx', () => ({
+  default: ({ children }) => children,
+}));
 
 import MobileApp from '../MobileApp.jsx';
 
@@ -196,7 +200,7 @@ describe('the top bar', () => {
 });
 
 describe('a live session owns the screen', () => {
-  it('hides the tab bar once a session starts, and restores it on back', async () => {
+  it('keeps the tab bar once a session starts, and leaves the session on back', async () => {
     const user = userEvent.setup();
     render(<MobileApp />);
     await user.click(tab('Train'));
@@ -206,11 +210,12 @@ describe('a live session owns the screen', () => {
 
     await user.click(screen.getByRole('button', { name: /Erg session/ }));
     expect(screen.getByText('ERG LIVE')).toBeInTheDocument();
-    // HANDOFF.md §4 — no tab bar while a piece is running.
-    expect(screen.queryByRole('button', { name: /Body/ })).toBeNull();
+    // #882 — the tab bar stays mid-piece, so another tab is one tap away.
+    expect(screen.getByRole('button', { name: /Body/ })).toBeVisible();
 
     back();
-    expect(await screen.findByRole('button', { name: /Body/ })).toBeVisible();
+    expect(screen.queryByText('ERG LIVE')).toBeNull();
+    expect(screen.getByRole('button', { name: /Body/ })).toBeVisible();
   });
 
   it('leaves an erg session from the screen itself, without the back button', async () => {
@@ -220,7 +225,7 @@ describe('a live session owns the screen', () => {
     await user.click(
       await screen.findByRole('button', { name: /Erg session/ })
     );
-    expect(screen.queryByRole('button', { name: /Body/ })).toBeNull();
+    expect(screen.getByText('ERG LIVE')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Erg exit' }));
     expect(screen.queryByText('ERG LIVE')).toBeNull();

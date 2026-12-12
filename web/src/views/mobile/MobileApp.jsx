@@ -60,6 +60,14 @@ const MobileProgress = lazy(() =>
 const MobileRecovery = lazy(() =>
   import('./MobileRecovery.jsx').catch(tagChunkLoad)
 );
+// The app's PM5 connection (#882), loaded on the first Train visit and kept
+// mounted after it. If its chunk cannot load, screens fall back to their own
+// connection, as before #882, rather than losing the shell.
+const PM5Provider = lazy(() =>
+  import('../../hooks/PM5Provider.jsx').catch(() => ({
+    default: ({ children }) => children,
+  }))
+);
 
 function PaneLoadError() {
   const { t } = useLinguiMacro();
@@ -232,13 +240,28 @@ export default function MobileApp() {
     navigate('progress');
   };
 
-  // A live session owns the screen (HANDOFF.md §4), so the bar goes away and
-  // the shell stops reserving room for it. The mode is deliberately not
-  // cleared when you leave Train: stepping over to Body mid-piece and coming
-  // back should return you to the session, not discard it.
+  // A live session hides the top bar but keeps the tab bar (#882), so you can
+  // step over to Body mid-piece. The mode is deliberately not cleared when you
+  // leave Train, and the PM5 connection lives above the screens, so coming
+  // back returns you to the session, still connected.
   const live = route === 'train' && trainMode != null;
+  // Mounted on the first Train visit, never before: the BLE code stays off
+  // phone first load. Adjusted during render, like the flags below.
+  const [pm5Mounted, setPm5Mounted] = useState(route === 'train');
+  if (route === 'train' && !pm5Mounted) setPm5Mounted(true);
+  const mainRef = useRef(null);
   // Spent once the bar unmounts, so it cannot refocus when it next mounts.
   if (focusSettings && (route === 'settings' || live)) setFocusSettings(false);
+
+  // Android back in a session takes the session's own way out (#882, AC3):
+  // the exit bar at its top, which asks first when leaving would drop the PM5
+  // or an unsaved piece, and disconnects on Leave. While it asks, its first
+  // button is Stay.
+  const backOutOfLive = () => {
+    const exit = mainRef.current?.querySelector('button');
+    if (exit) exit.click();
+    else leaveLive();
+  };
 
   const leaveLive = () => {
     if (trainMode === 'plan' && planFromToday) {
@@ -258,7 +281,7 @@ export default function MobileApp() {
   // the listener is attached. No dep array: it must track every render.
   useEffect(() => {
     onBack.current = () => {
-      if (live) leaveLive();
+      if (live) backOutOfLive();
       else if (route === 'settings') leaveSettings();
       else if (route === 'session') leaveSession();
       else if (route !== DEFAULT_DESTINATION) navigate(DEFAULT_DESTINATION);
@@ -357,15 +380,25 @@ export default function MobileApp() {
       );
   else content = <MobileRecovery onOpenSettings={openSettings} />;
 
+  // The PM5 connection sits outside this boundary, so a pane that fails to
+  // load does not unmount it.
+  const pane = (
+    <PaneErrorBoundary pane={route}>
+      {/* Keyed on the route so a tab change unmounts the old pane, as on
+          main, rather than hiding it while the next chunk loads. */}
+      <Suspense key={route} fallback={null}>
+        {content}
+      </Suspense>
+    </PaneErrorBoundary>
+  );
+
   return (
     <div
       style={{
         minHeight: '100vh',
         background: THEME.bg,
         fontFamily: FONT.sans,
-        paddingBottom: live
-          ? 0
-          : `calc(${TAB_BAR_HEIGHT}px + env(safe-area-inset-bottom))`,
+        paddingBottom: `calc(${TAB_BAR_HEIGHT}px + env(safe-area-inset-bottom))`,
       }}
     >
       {!live && route !== 'settings' && route !== 'session' && (
@@ -376,16 +409,18 @@ export default function MobileApp() {
         />
       )}
       {/* <main> scopes each view's own <header>, so the top bar stays the one banner. */}
-      <main>
-        <PaneErrorBoundary pane={route}>
-          {/* Keyed on the route so a tab change unmounts the old pane, as on
-              main, rather than hiding it while the next chunk loads. */}
-          <Suspense key={route} fallback={null}>
-            {content}
+      <main ref={mainRef}>
+        {pm5Mounted ? (
+          // The pane shows while the provider's chunk loads, so Train
+          // never waits on it.
+          <Suspense fallback={pane}>
+            <PM5Provider>{pane}</PM5Provider>
           </Suspense>
-        </PaneErrorBoundary>
+        ) : (
+          pane
+        )}
       </main>
-      {!live && <BottomTabBar activeTab={route} onTabChange={navigate} />}
+      <BottomTabBar activeTab={route} onTabChange={navigate} />
     </div>
   );
 }

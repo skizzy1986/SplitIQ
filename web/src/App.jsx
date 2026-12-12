@@ -43,6 +43,9 @@ const VERSION_LABEL = versionLabel(version);
 // resolved module, so only a tab's FIRST visit suspends.
 const StrengthLogger = lazy(() => import('./StrengthLogger.jsx'));
 const ErgLiveView = lazy(() => import('./views/ErgLiveView.jsx'));
+// The PM5 connection (#882). Lazy, and mounted with Live, so the BLE code
+// stays off desktop first load.
+const PM5Provider = lazy(() => import('./hooks/PM5Provider.jsx'));
 const ErgView = lazy(() => import('./views/ErgView.jsx'));
 const RecoveryView = lazy(() => import('./views/RecoveryView.jsx'));
 const StrengthView = lazy(() => import('./views/StrengthView.jsx'));
@@ -402,13 +405,15 @@ export default function App({ sidebarFoot = null }) {
           <StrengthLogger />
         </LiveTool>
         <LiveTool active={view === 'live'}>
-          <ErgLiveView
-            plannedSessions={plannedSessions}
-            onSessionSaved={() => {
-              navigate('progress/history');
-              fetchSessions();
-            }}
-          />
+          <PM5Provider>
+            <ErgLiveView
+              plannedSessions={plannedSessions}
+              onSessionSaved={() => {
+                navigate('progress/history');
+                fetchSessions();
+              }}
+            />
+          </PM5Provider>
         </LiveTool>
 
         <ErrorBoundary key={route.path}>

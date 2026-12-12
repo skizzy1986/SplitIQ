@@ -1,6 +1,8 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useContext, useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
+// Already in the dashboard's boot chunk (utils/nativeBluetooth.js, pm5Scan.js).
+import { BluetoothLowEnergy } from '@capgo/capacitor-bluetooth-low-energy';
 import {
   connectToPM5,
   subscribe,
@@ -28,6 +30,7 @@ import {
 import { upsertMonitor, expireMonitors } from '../utils/pm5Monitors';
 import { readLastPm5Id, writeLastPm5Id } from '../utils/pm5LastUsed.js';
 import { captureError } from '../utils/sentry.js';
+import { PM5Context } from './PM5Provider.jsx';
 
 function freshPiece() {
   return {
@@ -71,7 +74,44 @@ function stopSim(device) {
   if (device?.id === 'simulated') disconnectPM5(device);
 }
 
+// Close the plugin's native link to `deviceId` (#882). disconnectPM5 alone
+// does nothing once the device object is gone or already marked down, and the
+// PM5 then still shows connected.
+function closeNativeLink(deviceId, step) {
+  try {
+    BluetoothLowEnergy.disconnect({ deviceId }).catch((err) =>
+      captureError(err, { source: 'usePM5', step })
+    );
+  } catch (err) {
+    captureError(err, { source: 'usePM5', step });
+  }
+}
+
+// Links the plugin still holds when a new list opens belong to no hook: an
+// earlier one unmounted without closing them (#882). Close them first, so the
+// chosen PM5 is connected once instead of timing out against its own link.
+async function closeStaleLinks() {
+  try {
+    const { devices = [] } = await BluetoothLowEnergy.getConnectedDevices();
+    await Promise.all(
+      devices.map(({ deviceId }) => BluetoothLowEnergy.disconnect({ deviceId }))
+    );
+  } catch (err) {
+    captureError(err, { source: 'usePM5', step: 'staleLinks' });
+  }
+}
+
+// Under PM5Provider (#882) this is the app's one connection, held above each
+// shell's screens. Without one it runs its own, as before.
 export function usePM5() {
+  const shared = useContext(PM5Context);
+  const own = usePM5Connection(shared == null);
+  return shared ?? own;
+}
+
+// `enabled` is false only for a usePM5() call under a provider: that copy
+// starts nothing and its state is never read.
+function usePM5Connection(enabled) {
   const [status, setStatus] = useState('idle');
   // idle | choosing | connecting | connected | rowing | finished | error
   // `choosing` is the native PM5 list; the browser shows its own chooser.
@@ -187,7 +227,11 @@ export function usePM5() {
 
     let prerequisites;
     try {
-      prerequisites = await checkScanPrerequisites();
+      // AC4 (#882): no stale link is left for the chosen PM5 to time out on.
+      [prerequisites] = await Promise.all([
+        checkScanPrerequisites(),
+        closeStaleLinks(),
+      ]);
     } catch (err) {
       if (gen === genRef.current) failList(err);
       return;
@@ -253,7 +297,7 @@ export function usePM5() {
   }, [stopScanning, failList, publishRows, maybeAutoChoose]);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!enabled || !Capacitor.isNativePlatform()) return;
     const initBle = async () => {
       try {
         const { BluetoothLowEnergy } =
@@ -264,10 +308,10 @@ export function usePM5() {
       }
     };
     initBle();
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!enabled || !Capacitor.isNativePlatform()) return;
     const handle = App.addListener('pause', () => {
       if (deviceRef.current?.gatt?.connected) {
         attemptRef.current += 1;
@@ -281,15 +325,22 @@ export function usePM5() {
     return () => {
       handle.then((h) => h.remove());
     };
-  }, [leaveList]);
+  }, [enabled, leaveList]);
 
+  // Unmounting closes the link (#882, AC2): left open, the PM5 stays
+  // connected to nothing and the next Connect cannot reach it.
   useEffect(
     () => () => {
       genRef.current += 1;
       attemptRef.current += 1;
       stopScanning();
       connectAbortRef.current?.abort();
-      stopSim(deviceRef.current);
+      const device = deviceRef.current;
+      deviceRef.current = null;
+      if (!device) return;
+      disconnectPM5(device);
+      if (device.id !== 'simulated' && Capacitor.isNativePlatform())
+        closeNativeLink(device.id, 'unmount');
     },
     [stopScanning]
   );

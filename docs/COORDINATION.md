@@ -5,7 +5,7 @@ before starting work. The official decision log is the private ops repo's
 `docs/ROADMAP.md` (D30 to D36). `VISION.md` still wins where docs disagree;
 see the VISION.md rule below.
 
-Last updated: 3 December 2026, 01:15 Perth (UTC+8). Re-query GitHub
+Last updated: 12 December 2026, 10:36 Perth (UTC+8). Re-query GitHub
 before treating the status section as live.
 
 ## Roadmap order (D31)
@@ -82,14 +82,43 @@ ruling on #744 (at most one target per interval).
 - **Hands off for now:** `web/src/services/pm5Bluetooth.js`,
   `web/src/hooks/usePM5.js`, `web/src/views/ErgLiveView.jsx` and
   `web/src/live-erg/LiveErgSession.jsx`.
-  [#786](https://github.com/skizzy1986/SplitIQ/pull/786),
-  [#914](https://github.com/skizzy1986/SplitIQ/pull/914) and
-  [#730](https://github.com/skizzy1986/SplitIQ/pull/730) are open on them,
-  and [#881](https://github.com/skizzy1986/SplitIQ/issues/881) and
-  [#883](https://github.com/skizzy1986/SplitIQ/issues/883) come next.
+  [#786](https://github.com/skizzy1986/SplitIQ/pull/786) and
+  [#914](https://github.com/skizzy1986/SplitIQ/pull/914) have merged.
+  [#730](https://github.com/skizzy1986/SplitIQ/pull/730) is still open on
+  them but is last in the lane order below, so it holds no turn until then.
 - **Lane turn:** #747a work outside those four files can go ahead after
-  Gate 2. The wiring into them waits for its turn in the one-PR PM5 lane
-  (Handoff rules below). The Gate 2 spec says where that turn falls.
+  Gate 2. The wiring into them (S2, then S3) waits for its turn in the PM5
+  lane order below.
+
+## PM5 lane order
+
+Recorded 12 December 2026, 10:29 Perth (UTC+8), from Scott. It replaces the
+order recorded on [#747](https://github.com/skizzy1986/SplitIQ/issues/747) on
+2 December (#914 → #881 → #883 → S2 → S3 → #910 → #784). One PR at a time
+takes the lane, in this order:
+
+1. [#923](https://github.com/skizzy1986/SplitIQ/pull/923), for
+   [#881](https://github.com/skizzy1986/SplitIQ/issues/881): phone-driven
+   intervals in Just Row. Merged on 12 December as `3713ebf`; the lane
+   passes to #882.
+2. [#882](https://github.com/skizzy1986/SplitIQ/issues/882): switching screens
+   orphans the PM5 connection.
+3. [#958](https://github.com/skizzy1986/SplitIQ/issues/958): no Disconnect
+   button when the live session is stuck.
+4. [#883](https://github.com/skizzy1986/SplitIQ/issues/883): clear the phone's
+   plan and follow the PM5's intervals.
+5. #747a S2, then S3 (the piece chooser).
+6. [#910](https://github.com/skizzy1986/SplitIQ/issues/910): an easy piece by
+   metres or time with no target.
+7. The v10 layout.
+8. [#730](https://github.com/skizzy1986/SplitIQ/pull/730), for
+   [#729](https://github.com/skizzy1986/SplitIQ/issues/729): stroke ratio and
+   drive length. It rebases, re-measures and gets its real-erg check when its
+   turn comes.
+
+#730 may stay open as a draft until then. While it waits it blocks no edit to
+`ErgLiveView.jsx` or the other lane files, and it does not count as the lane's
+open PR.
 
 ## Orchestrator role on SplitIQ dev (D39)
 
@@ -223,10 +252,8 @@ Recorded 25 November 2026, 12:32 Perth, in the private ops `docs/ROADMAP.md`
   [#788](https://github.com/skizzy1986/SplitIQ/issues/788) and runs alongside
   [#747](https://github.com/skizzy1986/SplitIQ/issues/747).
 
-The PM5-lane rule below still applies: no tester slice may edit
-`web/src/views/ErgLiveView.jsx` while
-[#786](https://github.com/skizzy1986/SplitIQ/pull/786) or
-[#730](https://github.com/skizzy1986/SplitIQ/pull/730) is open.
+A tester slice that edits `web/src/views/ErgLiveView.jsx` takes its turn in
+the PM5 lane order above, like any other PR on the lane files.
 
 ## Handoff rules
 
@@ -239,7 +266,9 @@ The PM5-lane rule below still applies: no tester slice may edit
   dashboard's stay in `web/scripts/check-bundle-size.mjs`.
 - One open PR at a time may touch the PM5 lane:
   `web/src/services/pm5Bluetooth.js`, `web/src/hooks/usePM5.js`,
-  `web/src/views/ErgLiveView.jsx`. One pipeline-core PR at a time. Do not wipe
+  `web/src/views/ErgLiveView.jsx`. The turn order is "PM5 lane order" above;
+  a draft parked further down that order (#730) does not hold the lane.
+  One pipeline-core PR at a time. Do not wipe
   `pipeline/squat-anatomy/row/` (the #762 spike lives there).
 - Locale files are regenerated, not merged by hand (`npm run i18n:review`).
 - Before touching a shared file, check open PRs. Shared files include:
@@ -307,18 +336,20 @@ As of 25 November 2026, 23:34 Perth (UTC+8), queried with `gh`. An item marked
 - As of 11:09: Testing APK 1.3.0+1254 includes the #740 pace flicker fix. Its gym
   check was still open then: row 2+ minutes and confirm pace, stroke rate and
   watts hold.
-- [#786](https://github.com/skizzy1986/SplitIQ/pull/786) (voice cues, #785)
-  overlaps #814 in `web/vite.config.js`, because `runtimeCaching` is now built
-  from the registry. Whoever rebases keeps `...DATA_RUNTIME_ROUTES,
-  TOOL_CODE_ROUTE` and adds the `cues-v1` entry; details are on
-  [#785](https://github.com/skizzy1986/SplitIQ/issues/785). Regenerate
-  `docs/i18n/REVIEW-es-CO.md` with `npm run i18n:review`; never merge it by hand.
+- 12 December 2026, 10:36 Perth, queried with `gh`:
+  [#786](https://github.com/skizzy1986/SplitIQ/pull/786) (voice cues, #785)
+  merged on 2 December at 22:35 Perth, and
+  [#914](https://github.com/skizzy1986/SplitIQ/pull/914) (the simulated PM5,
+  #909) at 23:50. [#923](https://github.com/skizzy1986/SplitIQ/pull/923)
+  (#881) merged on 12 December at 10:36 Perth as `3713ebf`, so #882 is next
+  in the PM5 lane order. When rebasing, regenerate `docs/i18n/REVIEW-es-CO.md` with `npm run i18n:review`;
+  never merge it by hand.
 - [#778](https://github.com/skizzy1986/SplitIQ/pull/778), the draft findings for
   #776, is still open, and so is #776 itself.
 - [#730](https://github.com/skizzy1986/SplitIQ/pull/730) (stroke ratio and drive
-  length, #729) is still a draft. As of 11:09 it was dirty against main and its
-  Build check was failing. It needs a rebase, a re-measure and a real-erg check,
-  and it touches the PM5 lane.
+  length, #729) is still a draft and is last in the PM5 lane order. It needs a
+  rebase, a re-measure and a real-erg check when its turn comes. Until then it
+  blocks nothing.
 - Seat-sensor work is on draft [#738](https://github.com/skizzy1986/SplitIQ/pull/738)
   (`claude/project-thread-4vcvgb`).
 - Do not merge [#703](https://github.com/skizzy1986/SplitIQ/pull/703),

@@ -486,13 +486,17 @@ export function totalsFrom(splits, current, phase) {
   const time = all.reduce((a, x) => a + x.time, 0);
   const m = all.reduce((a, x) => a + x.m, 0);
   const pace = m > 0 ? (time / m) * 500 : 0;
+  // Average HR over the splits that carry a reading only: the PM5 path leaves
+  // hr null (#651), and null * time is 0, which printed a measured-looking 0.
+  const withHr = all.filter((x) => Number.isFinite(x.hr));
+  const hrTime = withHr.reduce((a, x) => a + x.time, 0);
   return {
     time,
     m,
     pace,
     w: pace ? pace500ToWatts(pace) : 0,
     spm: time ? all.reduce((a, x) => a + x.spm * x.time, 0) / time : 0,
-    hr: time ? all.reduce((a, x) => a + x.hr * x.time, 0) / time : 0,
+    hr: hrTime ? withHr.reduce((a, x) => a + x.hr * x.time, 0) / hrTime : null,
     rest: done.reduce((a, x) => a + (x.rest || 0), 0),
     n: 'All',
   };

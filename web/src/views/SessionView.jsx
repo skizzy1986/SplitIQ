@@ -65,6 +65,14 @@ const backStyle = {
   cursor: 'pointer',
 };
 
+// The phone shell gives the button its own stacking context (#968). Without
+// one, Chromium's software rasteriser anti-aliased this rounded border two
+// ways from one page load to the next - 28 corner pixels, one colour level
+// apart - and the zero-tolerance mobile-session baseline flaked. Desktop is
+// left as it was: it rendered one way every time, and a stacking context there
+// would only move its baseline.
+const backStylePhone = { ...backStyle, isolation: 'isolate' };
+
 function Skeleton({ label, height = 120 }) {
   return (
     <div
@@ -247,7 +255,11 @@ export default function SessionView({
   }, [hasSelection]);
 
   const back = (
-    <button type="button" onClick={onBack} style={backStyle}>
+    <button
+      type="button"
+      onClick={onBack}
+      style={layout === 'phone' ? backStylePhone : backStyle}
+    >
       {backLabel ?? t`Back`}
     </button>
   );

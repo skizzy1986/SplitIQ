@@ -1,5 +1,8 @@
 # Changelog
 
+## Rowing: the arm's foundations (#956, December 2026)
+- Readers for the two published arm models the row's arm paths are to be fitted from (`core/simm.py`, `row/model/osim.py`), their nine pinned files and `python -m row fetch armmodels --from <folder>`, a bone registration per model body (`row/model/armreg.py`) and the pose map that reads the model's elbow and forearm from the row's bone frames (`row/model/posemap.py`). No data moves and no stage calls them yet; the squat page is unchanged.
+
 ## v3: perfect form, phases, coaching tool (2026-11-04)
 - **Upper back and arms:** shoulder blades retracted 12°. Arm re-solved with ISB limits (ER 90°, elevation 27°, plane −31°, elbow 130°). Wrist within 6° of straight (v2 had about 18° radial deviation and about 100° ER). Full grip at 79 cm with the thumb around the bar. Deltoid and pectoralis major rebuilt from rest anatomy with dual-quaternion skinning, which removes the flat "plank" artefacts.
 - **Bar path:** the trunk is re-balanced so the bar stays over midfoot at every depth (δ −1.6° to +4.1°). Trunk lean at depth goes from 35° to 28°, matching the shin at 30°. The centre of pressure now follows the system centre of mass (48% → 31% of foot length).

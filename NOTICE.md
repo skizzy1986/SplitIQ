@@ -32,7 +32,7 @@ and the rowing caches listed above, built on the squat data, are BodyParts3D-der
 and shared under CC BY-SA 2.1 JP. The source
 BodyParts3D STLs aren't committed; `scripts/fetch_stl.sh` fetches them from the public
 BodyParts3D repository. The pipeline's own code is covered by the root `LICENSE`,
-except `core/wrap.py` (see the next section).
+except `core/wrap.py` and the spline in `core/simm.py` (see the next section).
 
 BodyParts3D now carries two licence statements. The database's licence page has
 said CC BY 4.0 since its update of 2025-02-27, while the OBJ files of the
@@ -66,6 +66,11 @@ Copyright (c) 2005-2017 Stanford University and the Authors. That file is
 licensed under the Apache License 2.0, not the root `LICENSE`: a copy of the
 licence is in `pipeline/squat-anatomy/licenses/Apache-2.0.txt`, and OpenSim's own
 `NOTICE` file is reproduced in `pipeline/squat-anatomy/licenses/OpenSim-NOTICE.txt`.
+The function `spline()` in `pipeline/squat-anatomy/core/simm.py` is likewise a
+modified port of OpenSim 4.6 (`SimmSpline.cpp`, `SimmMacros.h`), Copyright (c)
+2005-2017 Stanford University and the Authors, and is licensed under the Apache
+License 2.0 with the same two files; that file's header carries OpenSim's notice
+and lists the changes. The rest of that file is this project's own code.
 OpenSim asks its users to cite Delp SL, Anderson FC, Arnold AS, Loan P, Habib A,
 John CT, Guendelman E, Thelen DG (2007), OpenSim: Open-source Software to Create
 and Analyze Dynamic Simulations of Movement, *IEEE Transactions on Biomedical

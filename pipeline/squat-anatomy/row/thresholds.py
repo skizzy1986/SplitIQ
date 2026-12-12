@@ -43,6 +43,29 @@ BASELINE_MM, ATTACH_M = spike.T_PEN, spike.ATTACH_CM / 100
 # more than this much deeper than its record: a thigh that moves further into a muscle is asked about, not written.
 THIGH_DEEPER_MM = 3.0
 
+# #906, the arm rig. Fitting a model's bone mesh to ours (row/model/armreg.py): the model may sit this far from an
+# arm bone, and from the ribs (trimmed RMS, mm); its scale stays in this range; and where both arm models give a
+# joint's offset, the two agree this closely (m).
+ARMREG_RMS_MM, ARMREG_THORAX_RMS_MM = 5.0, 8.0
+ARMREG_SCALE = (0.90, 1.35)
+SHARED_FRAME_M = 1e-5
+# The one body that may be recorded outside its bound, as not accepted; nothing may then sit on it, and any other
+# body outside its bound refuses. Found by #906's pilot (2026-12-11) and carried unchanged by #956; decided again
+# before the rig places anything on the ribs: the thorax measures 8.12 mm against 8.0, and no bound moves.
+ARMREG_UNACCEPTED = ('thorax',)
+
+# The pose map (row/model/posemap.py), as #956 set it. The forearm's joint must miss the turn between our two bones
+# by less than this (deg), a guard against a wrong registration. The elbow's is not held to it: on registrations
+# that fit, our forearm bones sit about 30 degrees off the model's elbow.
+POSE_REMAINDER_DEG = 20.0
+# The elbow's seat: its remainder at a sample sits less than this (deg) from the bind pose's. With the model's own
+# hinge the offset is constant through the stroke, so one that moves is an elbow turning about another axis.
+POSE_SEAT_DEG = 0.5
+# The arm is straight where the row's own elbow angle is at most this (deg), and there pro_sup is held to its range:
+# trial solves before #956's design brought the forearm inside its limit there and not with the elbow bent further.
+# On the committed solve that is 35 of the 48 samples; the count moves with the solve.
+POSE_STRAIGHT_DEG = 30.5
+
 # The arm solve: the hand-in-handle penetration level the spike accepted, and how many SDs of the measured elbow
 # angle the solved one may sit from its target.
 IK_PEN_OK, IK_ELBOW_SD = spike.IK_PEN_OK, 1.0

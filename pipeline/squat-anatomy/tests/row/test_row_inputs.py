@@ -6,11 +6,13 @@ import subprocess
 import sys
 import zipfile
 from dataclasses import replace
+from pathlib import PurePosixPath
 
 import pytest
 
 from row import inputs
-from row.fetch import RowDataError, download, extract_members, fetch_model, fetch_rowing, require_model
+from row.fetch import (ArmModelError, RowDataError, download, extract_members, fetch_armmodels, fetch_model,
+                       fetch_rowing, require_armmodels, require_model, safe_member)
 
 HEX64 = re.compile(r'^[0-9a-f]{64}$')
 
@@ -159,6 +161,154 @@ def test_require_model_checks_the_pin(paths, tmp_path):
     with pytest.raises(RowDataError, match='does not match its pin — rerun python -m row fetch model'):
         require_model(p)
     assert require_model(p, check_sha=False) == dest
+
+
+def test_the_arm_model_pins_are_well_formed(paths):
+    assert list(inputs.ARM_MODELS) == ['holzbaur', 'seth']
+    names = {}
+    for model, pin in inputs.ARM_MODELS.items():
+        assert pin['archive'].endswith('.zip') and type(pin['bytes']) is int and pin['bytes'] > 0
+        assert HEX64.match(pin['sha256'])
+        assert all(safe_member(n) and type(size) is int and size > 0 and HEX64.match(sha)
+                   for n, (size, sha) in pin['members'].items())
+        names[model] = [PurePosixPath(n).name for n in pin['members']]
+        assert len(set(names[model])) == len(names[model])          # each is written under its base name
+    assert names['holzbaur'] == [inputs.HOLZBAUR_JNT, inputs.HOLZBAUR_MSL]
+    assert names['seth'][0] == inputs.SETH_OSIM
+    assert sorted(names['seth'][1:]) == sorted(f'{b}.vtp' for b in inputs.SETH_BONES) and len(inputs.SETH_BONES) == 6
+    pins = [p['sha256'] for p in inputs.ARM_MODELS.values()] + [sha for p in inputs.ARM_MODELS.values()
+                                                                for _, sha in p['members'].values()]
+    assert len(set(pins)) == len(pins) == 11
+    assert 'pipeline/ext/armmodels/' in (paths.project / '.gitignore').read_text(encoding='utf-8').splitlines()
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+ARM_FILES = {'holzbaur': {'In side/a model.jnt': b'joints\r\n', 'In side/a model.msl': b'muscles\r\n'},
+             'seth': {'Top/Model/m.osim': b'<OpenSimDocument/>\n', 'Top/Model/Geometry/bone.vtp': b'<VTKFile/>\n'}}
+
+
+def _arm_archive(files, extra=()):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+        z.writestr('Top/not-read.txt', 'x' * 4000)
+        for info, data in extra:
+            z.writestr(info, data)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def arm_folder(paths, tmp_path, monkeypatch):
+    """Two made-up archives, pinned for the test: (paths rooted in the temporary folder, the folder to fetch from,
+    a function that puts the archives there as themselves or inside a made-up download each)."""
+    folder = tmp_path / 'folder'
+    folder.mkdir()
+    raw = {model: _arm_archive(files) for model, files in ARM_FILES.items()}
+    monkeypatch.setattr(inputs, 'ARM_MODELS', {
+        model: dict(archive=f'{model}-archive.zip', bytes=len(raw[model]), sha256=_sha(raw[model]),
+                    members={n: (len(d), _sha(d)) for n, d in files.items()}) for model, files in ARM_FILES.items()})
+
+    def put(wrapped=False, raw=raw):
+        for model, data in raw.items():
+            if wrapped:
+                with zipfile.ZipFile(folder / f'{model}-latest.zip', 'w') as z:
+                    z.writestr('readme.txt', 'a download')
+                    z.writestr(f'{model}-latest/{model}-archive.zip', data)
+            else:
+                (folder / f'{model}-archive.zip').write_bytes(data)
+    return replace(paths, data=tmp_path / 'root'), folder, put
+
+
+def _files(root):
+    return sorted(str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()) if root.exists() else []
+
+
+@pytest.mark.parametrize('wrapped', [False, True], ids=['the archive itself', 'inside a download'])
+def test_fetch_armmodels_writes_the_pinned_members_and_nothing_else(arm_folder, tmp_path, wrapped):
+    p, folder, put = arm_folder
+    put(wrapped)
+    said = []
+    root = fetch_armmodels(p, folder, log=lambda *a: said.append(a))
+    assert root == tmp_path / 'root' / 'ext' / 'armmodels' and len(said) == 4
+    assert _files(root) == ['holzbaur/a model.jnt', 'holzbaur/a model.msl', 'seth/bone.vtp', 'seth/m.osim']
+    assert (root / 'seth' / 'bone.vtp').read_bytes() == b'<VTKFile/>\n'
+    assert _files(tmp_path / 'root') == ['ext/armmodels/' + f for f in _files(root)]     # no .part, no archive kept
+    got = require_armmodels(p)
+    assert got == {'holzbaur': {'a model.jnt': root / 'holzbaur' / 'a model.jnt', 'a model.msl': root / 'holzbaur' / 'a model.msl'},
+                   'seth': {'m.osim': root / 'seth' / 'm.osim', 'bone.vtp': root / 'seth' / 'bone.vtp'}}
+    for f in folder.iterdir():                               # in place and right: the folder is not read again
+        f.unlink()
+    assert fetch_armmodels(p, folder, log=said.append) == root and len(said) == 4
+
+
+@pytest.mark.parametrize('wrapped', [False, True], ids=['the archive itself', 'inside a download'])
+@pytest.mark.parametrize('what', ['archive sha256', 'archive bytes', 'member sha256', 'member bytes'])
+def test_fetch_armmodels_holds_every_archive_and_member_to_its_pin(arm_folder, tmp_path, what, wrapped):
+    p, folder, put = arm_folder
+    put(wrapped)
+    pin = inputs.ARM_MODELS['seth']
+    name = 'Top/Model/Geometry/bone.vtp'
+    size, sha = pin['members'][name]
+    if what == 'archive sha256':
+        pin['sha256'] = '0' * 64
+    elif what == 'archive bytes':
+        pin['bytes'] -= 1
+    elif what == 'member sha256':
+        pin['members'][name] = (size, '0' * 64)
+    else:
+        pin['members'][name] = (size - 1, sha)
+    with pytest.raises(ArmModelError, match='does not match its pin') as e:
+        fetch_armmodels(p, folder, log=lambda *a: None)
+    assert e.value.kind == 'model' and isinstance(e.value, RowDataError) and '\n' not in str(e.value)
+    assert ('bone.vtp' if what.startswith('member') else 'seth-archive.zip') in str(e.value)
+    left = _files(tmp_path / 'root' / 'ext' / 'armmodels')
+    assert not any(f.endswith('.part') for f in left) and 'seth/bone.vtp' not in left
+    with pytest.raises(ArmModelError, match='missing arm model file .* run python -m row fetch armmodels --from <folder>'):
+        require_armmodels(p)
+
+
+def test_fetch_armmodels_reads_a_member_by_its_exact_name_only(arm_folder, tmp_path):
+    p, folder, put = arm_folder
+    put()
+    pin = inputs.ARM_MODELS['holzbaur']
+    pin['members'] = {n.replace('In side/a model.msl', 'Inside/a model.msl'): v for n, v in pin['members'].items()}
+    with pytest.raises(ArmModelError, match=r"does not hold one member 'Inside/a model.msl' \(it holds 'In side/a model.msl'\)"):
+        fetch_armmodels(p, folder, log=lambda *a: None)
+    with pytest.raises(ArmModelError, match='not found under .* as itself or inside a download'):
+        fetch_armmodels(p, tmp_path / 'empty', log=lambda *a: None)
+    assert not any(f.endswith('.part') for f in _files(tmp_path / 'root'))
+
+
+@pytest.mark.parametrize('bad', ['../a model.jnt', '/abs/a model.jnt', 'C:\\x\\a model.jnt', 'a link'])
+def test_fetch_armmodels_refuses_a_bad_member_name_or_a_link(arm_folder, tmp_path, monkeypatch, bad):
+    p, folder, _ = arm_folder
+    data = b'joints\r\n'
+    info = zipfile.ZipInfo('In side/a link' if bad == 'a link' else bad)
+    if bad == 'a link':
+        info.external_attr = 0o120777 << 16
+    raw = _arm_archive({}, extra=[(info, data)])
+    monkeypatch.setattr(inputs, 'ARM_MODELS', {'holzbaur': dict(
+        archive='holzbaur-archive.zip', bytes=len(raw), sha256=_sha(raw), members={info.filename: (len(data), _sha(data))})})
+    (folder / 'holzbaur-archive.zip').write_bytes(raw)
+    with pytest.raises(ArmModelError, match='refusing unsafe zip member'):
+        fetch_armmodels(p, folder, log=lambda *a: None)
+    assert _files(tmp_path / 'root') == [] and sorted(f.name for f in tmp_path.iterdir()) == ['folder', 'root']
+
+
+def test_require_armmodels_checks_each_file_against_its_pin(arm_folder):
+    p, folder, put = arm_folder
+    put()
+    root = fetch_armmodels(p, folder, log=lambda *a: None)
+    (root / 'holzbaur' / 'a model.msl').write_bytes(b'something else')
+    with pytest.raises(ArmModelError, match='a model.msl does not match its pin — rerun python -m row fetch armmodels'):
+        require_armmodels(p)
+    assert set(require_armmodels(p, check_sha=False)) == {'holzbaur', 'seth'}
+    assert fetch_armmodels(p, folder, log=lambda *a: None) == root          # the fetch puts the right bytes back
+    assert require_armmodels(p)['holzbaur']['a model.msl'].read_bytes() == b'muscles\r\n'
 
 
 def test_no_network_at_import(paths):

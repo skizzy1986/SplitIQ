@@ -18,6 +18,18 @@ def test_the_constants_are_the_ones_gate_2_settled():
     assert th.LEGS_MAX_DEPTH_MM > th.LEGS_CONTROL_MM and th.LEGS_DEEP_PCT == th.LEGS_CONTROL_PCT
 
 
+def test_the_arm_rigs_registration_and_pose_map_limits_are_the_ones_906_and_956_set():
+    """The registration's values are #906's, none moved, with the one body that may be recorded as not accepted
+    (found by #906's pilot, carried unchanged by #956; decided again before the rig uses the ribs). The pose
+    map's are #956's: the forearm joint's guard, the elbow's seat and the straight-arm bound. #956 took away the
+    bind pose's grace, its one exception and the switch on the elbow's remainder, and they stay away."""
+    assert (th.ARMREG_RMS_MM, th.ARMREG_THORAX_RMS_MM, th.ARMREG_SCALE) == (5.0, 8.0, (0.90, 1.35))
+    assert th.SHARED_FRAME_M == 1e-5
+    assert th.ARMREG_UNACCEPTED == ('thorax',)
+    assert (th.POSE_REMAINDER_DEG, th.POSE_SEAT_DEG, th.POSE_STRAIGHT_DEG) == (20.0, 0.5, 30.5)
+    assert not {'POSE_BIND_DEG', 'POSE_BIND_ACCEPTED', 'POSE_ELBOW_REMAINDER_REFUSES'} & set(vars(th))
+
+
 def test_the_gate_and_the_exclusions_are_the_spikes_own_numbers():
     assert th.GATE == dict(point_rms=spike.T_PT_RMS, point_max=spike.T_PT_MAX, vertex_p99=spike.T_V_P99,
                            vertex_max=spike.T_V_MAX, length=spike.T_LEN, sig=spike.T_SIG)

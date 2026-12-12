@@ -14,6 +14,9 @@ pipeline/ext/rowing/
 pipeline/ext/skin/
 # the OpenSim model the row's path generator is fitted from (#759): python -m row fetch model (never committed)
 pipeline/ext/osim/
+# the two arm models the row's arm curves are fitted from (#906): python -m row fetch armmodels --from <folder>
+# (never committed; untrusted, read as text only)
+pipeline/ext/armmodels/
 # the row's built data files (#759) are written here and never committed
 dist/row/
 .pytest_cache/

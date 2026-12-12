@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from row.fetch import RowDataError, require_model, require_rowing, require_skin
+from row.fetch import RowDataError, require_armmodels, require_model, require_rowing, require_skin
 
 
 def _need(env, fn, paths):
@@ -31,6 +31,12 @@ def need_skin(paths):
 @pytest.fixture(scope='session')
 def need_model(paths):
     return _need('ROW_STRICT_MODEL', require_model, paths)
+
+
+@pytest.fixture(scope='session')
+def need_armmodels(paths):
+    """The two arm models' fetched files, {model: {file name: path}} (#906)."""
+    return _need('ROW_STRICT_ARMMODELS', require_armmodels, paths)
 
 
 @pytest.fixture(scope='session')

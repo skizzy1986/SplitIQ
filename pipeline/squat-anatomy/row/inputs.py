@@ -12,6 +12,14 @@ The LaiUhlrich2022 OpenSim model is where the muscle-path generator's wrap cylin
 at fit time only, from stanfordnmbl/opencap-core (an Apache-2.0 repository; the file states no licence of its
 own) at a pinned commit, and is never redistributed: what is committed is the cylinders after fitting to the
 squat's own curves (pipeline/row/pathmodel.json). Scott approved this route on 2026-11-30 (#434, #759 Gate 2).
+
+The row's arm curves are fitted from two arm models (#906): the Stanford VA upper limb model of Holzbaur, Murray
+& Delp (2005; SimTK project up-ext-model, BSD 3-Clause with a required citation), read from its SIMM text files,
+and the thoracoscapular shoulder model of Seth et al. (2019; SimTK project thoracoscapular, CC BY 4.0), read from
+its OpenSim file and its text bone meshes. SimTK serves both to a logged-in account only, so there is no URL
+below: python -m row fetch armmodels --from <folder> reads them from a folder they were downloaded to. Each
+archive and each file read from it is pinned; none is committed or redistributed. Scott approved this route on
+2026-12-10 (#906 Gate 2; the notices are recorded on #434).
 """
 
 OSIM_REPO = 'stanfordnmbl/opencap-core'
@@ -21,6 +29,38 @@ OSIM_URL = f'https://raw.githubusercontent.com/{OSIM_REPO}/{OSIM_COMMIT}/{OSIM_P
 OSIM_FILE = 'LaiUhlrich2022.osim'
 OSIM_BYTES = 828_728
 OSIM_SHA256 = '7499645500d4bca9269f27fd669bd3ed3abbeccd549d87f86cd01119a1a24366'
+
+# The two arm models (#906), each as SimTK's own archive: its name, size and sha256, and the members read from it,
+# {name in the archive: (bytes, sha256)}. SimTK's download wraps each archive in a "...-latest.zip"; the fetch
+# takes the archive as it is or from inside such a download. A member is written to
+# pipeline/ext/armmodels/<model>/ under its base name.
+HOLZBAUR_JNT = 'Stanford VA upper limb model.jnt'
+HOLZBAUR_MSL = 'Stanford VA upper limb model.msl'
+SETH_OSIM = 'ThoracoscapularShoulderModel.osim'
+SETH_BONES = ('thorax', 'clavicle', 'scapula', 'humerus', 'ulna', 'radius')          # each <body>.vtp
+_HOLZBAUR_DIR = 'Original Files - UpperExtremityModel/'
+_SETH_DIR = 'ThoracoscapularShoulderPaperMaterials/Model/'
+ARM_MODELS = {
+    'holzbaur': dict(
+        archive='UpperExtremityModel.zip', bytes=2_277_726,
+        sha256='f6b38ec76d444ab14013fa850d2292685d2e692ca64346b3f1200a92a12916c9',
+        members={
+            _HOLZBAUR_DIR + HOLZBAUR_JNT: (47_434, 'c9c2e99ffbcdb60fa72dcc9ae5bb9fd4f6633074a5cef40999fa3c2a8ff82105'),
+            _HOLZBAUR_DIR + HOLZBAUR_MSL: (34_865, '348c1e0986ccdacbd476fdabb9fc7e829dba292884c0278ce0226f74b35746c5'),
+        }),
+    'seth': dict(
+        archive='ThoracoscapularShoulderPaperMaterials.zip', bytes=205_958_569,
+        sha256='e3f6e965b50ee8e48a892f633c4e6106653d3c1e046ec57c8ca5af2f12bb5fb2',
+        members={
+            _SETH_DIR + SETH_OSIM: (323_926, '19797e8c46955fe7af329dc3d0303383d434439aa7026ae97c2bc025974cdf9e'),
+            _SETH_DIR + 'Geometry/clavicle.vtp': (23_060, '2846d6daaa33b694d9eb59a02ea4716c43ac5d64c420a44909333e37d1223ff8'),
+            _SETH_DIR + 'Geometry/humerus.vtp': (34_895, '2cd8cbe6311ebd6bfb8ff26e206205e156c7719abb7a1380ea2b412b518954aa'),
+            _SETH_DIR + 'Geometry/radius.vtp': (23_466, 'a767a3c2a02721717c340508132433ea3018ce9cfbf07d68bab31d906d5084c5'),
+            _SETH_DIR + 'Geometry/scapula.vtp': (89_274, 'a62232c10aaa3b7c66a794ca947124fd59fffa3dea51e0c8457da50e16742d6b'),
+            _SETH_DIR + 'Geometry/thorax.vtp': (331_463, 'eced6f576c3eaa04173b873c17b61eab66f4bf4011af2fb89101726070acc2dc'),
+            _SETH_DIR + 'Geometry/ulna.vtp': (23_688, '888148633199c6e744b0b2108f81f71dfa986c8db695f9578e75344d153d2400'),
+        }),
+}
 
 ENGSTROM_REPO = 'Telfer/Rowing_Biomechanics'
 ENGSTROM_COMMIT = '9d3ff4717065a45fe54d09cc081dc762d9bd5a61'

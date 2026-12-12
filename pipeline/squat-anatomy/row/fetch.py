@@ -1,7 +1,8 @@
 """Fetch the row's external data: stdlib download -> .part -> sha256 check -> rename; zip members by name.
 
 Downloaded files are untrusted data. They land in their own git-ignored directories (pipeline/ext/rowing,
-pipeline/ext/skin, pipeline/ext/osim), are parsed as text, OBJ or XML only, and are never executed.
+pipeline/ext/skin, pipeline/ext/osim, pipeline/ext/armmodels), are parsed as text, OBJ or XML only, and are never
+executed.
 """
 import hashlib
 import http.client
@@ -28,6 +29,17 @@ class RowDataError(FileNotFoundError):
         return type(self), (self.args[0], self.kind)
 
 
+class ArmModelError(RowDataError):
+    """A missing or mismatched arm model archive or file (#906): a RowDataError of kind 'model' that the CLI exits 3
+    on, as for any other missing fixed input. There is nothing to download, only a folder to point the fetch at."""
+
+    def __init__(self, msg, kind='model'):
+        super().__init__(msg, kind)
+
+
+ARM_FETCH = 'python -m row fetch armmodels --from <folder>'
+
+
 def rowing_dir(paths):
     return paths.data / 'ext' / 'rowing'
 
@@ -38,6 +50,10 @@ def skin_dir(paths):
 
 def model_dir(paths):
     return paths.data / 'ext' / 'osim'
+
+
+def armmodels_dir(paths):
+    return paths.data / 'ext' / 'armmodels'
 
 
 def sha256_file(p):
@@ -222,6 +238,102 @@ def require_model(paths, check_sha=True, root=None):
         raise RowDataError(f'model file {display(p)} does not match its pin — rerun python -m row fetch model',
                            'model')
     return p
+
+
+def _base(name):
+    return PurePosixPath(name.replace('\\', '/')).name
+
+
+def _take(z, info, part, size, sha, what):
+    """Stream one zip member to ``part`` and hold it to its pin: never more bytes than the pin names (a lying header
+    cannot fill the disk) and never the whole member in memory. A member that is not the pin leaves no file."""
+    is_link = (info.external_attr >> 16) & 0o170000 == 0o120000
+    if not safe_member(info.filename) or is_link or info.is_dir():
+        raise ArmModelError(f'refusing unsafe zip member {info.filename!r}')
+    h, left, ok = hashlib.sha256(), size, False
+    try:
+        with z.open(info) as src, open(part, 'wb') as fh:
+            while left > 0:
+                b = src.read(min(left, 1 << 20))
+                if not b:
+                    break
+                fh.write(b)
+                h.update(b)
+                left -= len(b)
+            ok = not left and not src.read(1) and h.hexdigest() == sha
+    except zipfile.BadZipFile:
+        pass
+    if not ok:
+        part.unlink(missing_ok=True)
+        raise ArmModelError(f'{what} does not match its pin ({size} bytes, sha256 {sha[:12]}…)')
+    return part
+
+
+def _armmodel_archive(from_dir, pin, part):
+    """The pinned archive as a file to open: itself under ``from_dir``, else streamed to ``part`` out of the first
+    zip there that holds a member of its name (SimTK's download wraps it so)."""
+    src = Path(from_dir) / pin['archive']
+    if src.is_file():
+        if src.stat().st_size != pin['bytes'] or sha256_file(src) != pin['sha256']:
+            raise ArmModelError(f'{src} does not match its pin ({pin["bytes"]} bytes, sha256 {pin["sha256"][:12]}…)')
+        return src
+    for outer in sorted(Path(from_dir).glob('*.zip')):
+        try:
+            with zipfile.ZipFile(outer) as z:
+                inner = [i for i in z.infolist() if _base(i.filename) == pin['archive']]
+                if inner:
+                    return _take(z, inner[0], part, pin['bytes'], pin['sha256'],
+                                 f'{pin["archive"]} inside {outer.name}')
+        except zipfile.BadZipFile:
+            continue
+    raise ArmModelError(f'{pin["archive"]} not found under {from_dir}, as itself or inside a download')
+
+
+def fetch_armmodels(paths, from_dir, log=print):
+    """The pinned files of the two arm models (#906), from a folder holding each archive or SimTK's download of
+    it, to pipeline/ext/armmodels/<model>/. Every archive and every member is held to its sha256; a member is read
+    by its exact name. An archive taken out of a download is a temporary file there, deleted when it has been read."""
+    root = armmodels_dir(paths)
+    for model, pin in inputs.ARM_MODELS.items():
+        want = {name: root / model / _base(name) for name in pin['members']}
+        if all(p.is_file() and sha256_file(p) == pin['members'][name][1] for name, p in want.items()):
+            continue
+        root.mkdir(parents=True, exist_ok=True)
+        part = root / (pin['archive'] + '.part')
+        try:
+            with zipfile.ZipFile(_armmodel_archive(from_dir, pin, part)) as z:
+                names = z.namelist()
+                for name, (size, sha) in pin['members'].items():
+                    if not safe_member(name):
+                        raise ArmModelError(f'refusing unsafe zip member {name!r}')
+                    if names.count(name) != 1:
+                        near = sorted(n for n in names if _base(n) == _base(name))
+                        raise ArmModelError(f'{pin["archive"]} does not hold one member {name!r}'
+                                            + (f' (it holds {", ".join(map(repr, near))})' if near else ''))
+                    dest = want[name]
+                    dest.parent.mkdir(exist_ok=True)
+                    _take(z, z.getinfo(name), dest.with_name(dest.name + '.part'), size, sha,
+                          f'{name} of {pin["archive"]}').replace(dest)
+                    log('ok', display(dest))
+        finally:
+            part.unlink(missing_ok=True)
+    return root
+
+
+def require_armmodels(paths, check_sha=True, root=None):
+    """The fetched arm model files, {model: {base name: path}}; one that is missing or not its pin raises."""
+    root = Path(root) if root else armmodels_dir(paths)
+    out = {}
+    for model, pin in inputs.ARM_MODELS.items():
+        out[model] = {}
+        for name, (_, sha) in pin['members'].items():
+            p = root / model / _base(name)
+            if not p.is_file():
+                raise ArmModelError(f'missing arm model file {display(p)} — run {ARM_FETCH}')
+            if check_sha and sha256_file(p) != sha:
+                raise ArmModelError(f'arm model file {display(p)} does not match its pin — rerun {ARM_FETCH}')
+            out[model][p.name] = p
+    return out
 
 
 def require_rowing(paths, check_sha=True, root=None):

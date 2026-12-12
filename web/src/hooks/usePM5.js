@@ -614,11 +614,19 @@ function usePM5Connection(enabled) {
     finishPiece();
   }
 
+  // The Disconnect button (#958) and Leave: a packet or disconnect event still
+  // in flight belongs to the attempt that has gone and changes nothing, and
+  // Connect starts clean. The last-used PM5 (#771) is kept.
   const disconnect = useCallback(() => {
+    attemptRef.current += 1;
     disconnectPM5(deviceRef.current);
     deviceRef.current = null;
     setStatus('idle');
     setMetrics(null);
+    setError(null);
+    setErrorCode(null);
+    rowsRef.current = [];
+    setMonitors([]);
   }, []);
 
   function reset() {

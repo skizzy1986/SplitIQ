@@ -34,7 +34,12 @@ const DEV_URL = `https://${DEV_HOST}`;
 const ANON = 'sb_publishable_test';
 const SERVICE = 'sb_secret_test';
 const NOW = new Date('2026-12-02T10:15:00.000Z');
-const OWNED = ['sessions', 'strength_workouts', 'user_training_settings'];
+const OWNED = [
+  'sessions',
+  'strength_workouts',
+  'strength_sets',
+  'user_training_settings',
+];
 
 function reply(status, body) {
   return {
@@ -58,7 +63,9 @@ function matches(row, params) {
 
 // In-memory stand-in for the dev project: owner-only RLS on OWNED tables,
 // service key bypasses it, and 034's same-owner keys on workout -> session and
-// set -> workout (23503, returned as 409). `opts` breaks one behaviour per test.
+// set -> workout (23503, returned as 409), the strength sync triggers (007 as
+// scoped by 034) and the lift-history embed. `opts` breaks one behaviour per
+// test.
 function fakeSupabase(opts = {}) {
   const tables = {
     sessions: [],
@@ -170,6 +177,32 @@ function fakeSupabase(opts = {}) {
             : undefined;
       return target !== undefined && target.user_id !== row.user_id;
     };
+    // fn_sync_strength_session: a completed workout upserts its own session on
+    // (user_id, date, label) and links it; any other status drops and unlinks.
+    const syncWorkout = (w) => {
+      if (opts.noSync) return;
+      if (w.status !== 'completed') {
+        if (w.session_id != null) {
+          if (!opts.keepSessionOnReopen) {
+            tables.sessions = tables.sessions.filter(
+              (s) => !(s.id === w.session_id && s.user_id === w.user_id)
+            );
+          }
+          w.session_id = null;
+        }
+        return;
+      }
+      let s = tables.sessions.find(
+        (x) =>
+          x.user_id === w.user_id && x.date === 'today' && x.label === w.label
+      );
+      if (!s) {
+        s = { id: nextId++, user_id: w.user_id, date: 'today', label: w.label };
+        tables.sessions.push(s);
+      }
+      Object.assign(s, { status: 'actual', source: 'strength_logger' });
+      w.session_id = s.id;
+    };
     const fkRefused = () =>
       reply(409, {
         code: '23503',
@@ -177,10 +210,24 @@ function fakeSupabase(opts = {}) {
       });
 
     if (method === 'GET') {
-      return reply(
-        200,
-        rows.filter((r) => visible(r, opts.leakReads) && matches(r, params))
+      const found = rows.filter(
+        (r) => visible(r, opts.leakReads) && matches(r, params)
       );
+      const select = url.searchParams.get('select') || '';
+      if (table === 'strength_workouts' && select.includes('strength_sets(')) {
+        return reply(
+          200,
+          found.map((w) => ({
+            workout_date: w.workout_date ?? null,
+            strength_sets: opts.emptyEmbed
+              ? []
+              : tables.strength_sets.filter(
+                  (s) => s.workout_id === w.id && s.user_id === caller
+                ),
+          }))
+        );
+      }
+      return reply(200, found);
     }
     if (method === 'POST') {
       const row = { user_id: caller, ...body };
@@ -198,15 +245,53 @@ function fakeSupabase(opts = {}) {
       const hit = rows.filter(
         (r) => visible(r, opts.leakUpdate) && matches(r, params)
       );
+      // RLS WITH CHECK on the new row: 42501, as on insert.
+      if (
+        owned &&
+        'user_id' in body &&
+        body.user_id !== caller &&
+        !opts.leakOwnerChange
+      ) {
+        return reply(403, {
+          code: '42501',
+          message: `new row violates row-level security policy for table "${table}"`,
+        });
+      }
       if (hit.some((r) => crossOwner({ ...r, ...body }))) return fkRefused();
-      for (const r of rows) {
-        if (visible(r, opts.leakUpdate) && matches(r, params))
-          Object.assign(r, body);
+      for (const r of hit) {
+        const before = r.status;
+        Object.assign(r, body);
+        if (table === 'strength_workouts' && r.status !== before) {
+          syncWorkout(r);
+        }
       }
       return reply(204);
     }
     if (method === 'DELETE') {
-      tables[table] = rows.filter((r) => !matches(r, params));
+      const gone = rows.filter((r) => visible(r, false) && matches(r, params));
+      if (table === 'sessions') {
+        const linked = tables.strength_workouts.filter((w) =>
+          gone.some((s) => s.id === w.session_id && s.user_id === w.user_id)
+        );
+        // 034 nulls only session_id; a whole-key SET NULL hits NOT NULL.
+        if (opts.setNullWholeKey && linked.length) {
+          return reply(400, { code: '23502' });
+        }
+        for (const w of linked) w.session_id = null;
+      }
+      if (table === 'strength_workouts') {
+        for (const w of gone) {
+          if (w.session_id != null && !opts.keepSessionOnDelete) {
+            tables.sessions = tables.sessions.filter(
+              (s) => !(s.id === w.session_id && s.user_id === w.user_id)
+            );
+          }
+          tables.strength_sets = tables.strength_sets.filter(
+            (s) => s.workout_id !== w.id
+          );
+        }
+      }
+      tables[table] = tables[table].filter((r) => !gone.includes(r));
       return reply(204);
     }
     return reply(405, {});
@@ -324,6 +409,20 @@ describe('runIsolation against a correct RLS fake', () => {
     expect(names).toContain('B cannot add a set to A workout');
     expect(names).toContain('A session unchanged after B link attempts');
     expect(names).toContain('lift-history embed resolves');
+    for (const name of [
+      'B cannot insert a strength_workouts row owned by A',
+      'B cannot insert a strength_sets row owned by A',
+      'B cannot hand its own workout to A',
+      'no strength row changed owner after B forged writes',
+      'A completes its own workout and gets a session row',
+      "lift-history embed returns A's set",
+      "B's lift-history embed holds none of A's sets",
+      'A reopens its own workout and the session row goes',
+      'A deletes its own linked session; the workout stays, unlinked',
+      'A deletes its own completed workout; its session and sets go with it',
+    ]) {
+      expect(names).toContain(name);
+    }
     for (const t of Object.values(fake.tables)) expect(t).toEqual([]);
     expect(fake.users).toEqual([]);
   });
@@ -445,6 +544,121 @@ describe('runIsolation fails when isolation is broken', () => {
     });
     await expect(run()).rejects.toThrow(
       /lift-history embed resolves \(status=300 code=PGRST201\)/
+    );
+  });
+
+  it('fails if B can insert a strength_workouts row owned by A', async () => {
+    install({
+      override: ({ url, method, body }) =>
+        method === 'POST' &&
+        url.pathname === '/rest/v1/strength_workouts' &&
+        body.label.endsWith('forged workout')
+          ? { status: 201 }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(
+      /B cannot insert a strength_workouts row owned by A \(status=201/
+    );
+  });
+
+  it('fails if B can insert a strength_sets row owned by A', async () => {
+    install({
+      override: ({ url, method, body }) =>
+        method === 'POST' &&
+        url.pathname === '/rest/v1/strength_sets' &&
+        body.exercise_name.endsWith('forged')
+          ? { status: 201 }
+          : null,
+    });
+    await expect(run()).rejects.toThrow(
+      /B cannot insert a strength_sets row owned by A \(status=201/
+    );
+  });
+
+  it('fails if B can hand its own workout to A', async () => {
+    install({ leakOwnerChange: true });
+    await expect(run()).rejects.toThrow(
+      /B cannot hand its own workout to A \(status=204/
+    );
+  });
+
+  it('fails if a forged strength row lands despite a refusal status', async () => {
+    const fake = install({
+      override: ({ url, method, body }) => {
+        if (
+          method === 'POST' &&
+          url.pathname === '/rest/v1/strength_workouts' &&
+          body.label.endsWith('forged workout')
+        ) {
+          fake.tables.strength_workouts.push({ id: 999, ...body });
+          return { status: 403, body: { code: '42501' } };
+        }
+        return null;
+      },
+    });
+    await expect(run()).rejects.toThrow(
+      /no strength row changed owner after B forged writes \(workouts=1/
+    );
+  });
+
+  it('fails if completing a workout does not create its session', async () => {
+    install({ noSync: true });
+    await expect(run()).rejects.toThrow(
+      /A completes its own workout and gets a session row \(patch=204 read=200 session_id= session=none\)/
+    );
+  });
+
+  it('fails if reopening leaves the session behind', async () => {
+    install({ keepSessionOnReopen: true });
+    await expect(run()).rejects.toThrow(
+      /A reopens its own workout and the session row goes \(.*session_left=1\)/
+    );
+  });
+
+  it('fails if the embed returns no sets', async () => {
+    install({ emptyEmbed: true });
+    await expect(run()).rejects.toThrow(
+      /lift-history embed returns A's set \(rows=\d+ sets=0\)/
+    );
+  });
+
+  it("fails if B's embed shows A's sets", async () => {
+    const fake = install({
+      override: ({ url, method }) => {
+        if (
+          method === 'GET' &&
+          url.pathname === '/rest/v1/strength_workouts' &&
+          (url.searchParams.get('select') || '').includes('strength_sets(')
+        ) {
+          return {
+            status: 200,
+            body: fake.tables.strength_workouts.map((w) => ({
+              workout_date: null,
+              strength_sets: fake.tables.strength_sets.filter(
+                (s) => s.workout_id === w.id
+              ),
+            })),
+          };
+        }
+        return null;
+      },
+    });
+    await expect(run()).rejects.toThrow(
+      /B's lift-history embed holds none of A's sets/
+    );
+  });
+
+  it('fails if deleting a linked session is refused (whole-key SET NULL)', async () => {
+    install({ setNullWholeKey: true });
+    await expect(run()).rejects.toThrow(
+      /A deletes its own linked session; the workout stays, unlinked \(call=400/
+    );
+  });
+
+  it('fails if deleting a completed workout leaves its session', async () => {
+    install({ keepSessionOnDelete: true });
+    await expect(run()).rejects.toThrow(
+      /A deletes its own completed workout; its session and sets go with it \(delete=204 workout=0 sets=0 session=1\)/
     );
   });
 

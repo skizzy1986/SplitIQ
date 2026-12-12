@@ -18,6 +18,11 @@
 // link a strength workout to the other's session, or add a set to the
 // other's workout (the foreign key refuses it: 23503, which PostgREST returns
 // as 409), and the lift-history embed (useLiftHistory) still resolves.
+// A write carrying the other account's user_id is refused by RLS (42501),
+// including the ones the same-owner keys would let through. The owner's own
+// flow still works: complete, reopen, delete the linked session (the workout
+// stays, unlinked) and delete the workout; the embed returns the owner's sets
+// and none of the other account's.
 //
 // Cleanup scope: only the tables this script and sample_data_load write.
 // Purging a whole account (coach_log, vitals, strava_* and the rest) is
@@ -458,14 +463,14 @@ export async function runIsolation({
 
     // Same-owner links (#935).
     const aRow = rows.find((r) => r.user_id === a.userId);
-    const ownWorkout = async (account) => {
+    const ownWorkout = async (account, wanted = label, what = 'isolation') => {
       const res = await asUser(
         account,
-        `/rest/v1/strength_workouts?select=id&label=eq.${encodeURIComponent(label)}`
+        `/rest/v1/strength_workouts?select=id&label=eq.${encodeURIComponent(wanted)}`
       );
       const found = Array.isArray(res.data) ? res.data : [];
       check(
-        `${account.tag} finds its own isolation workout`,
+        `${account.tag} finds its own ${what} workout`,
         res.ok && found.length === 1,
         res.ok ? `count=${found.length}` : String(res.status)
       );
@@ -525,19 +530,246 @@ export async function runIsolation({
       aAfter.ok ? `count=${aAfter.data?.length}` : String(aAfter.status)
     );
 
+    // A row carrying A's user_id and pointing at A's rows satisfies the
+    // same-owner keys, so only RLS WITH CHECK stands between B and A here.
+    const forgedWorkoutLabel = `${label} forged workout`;
+    const forgedSetName = `Isolation ${stamp} forged`;
+    const forgedWorkout = await asUser(b, '/rest/v1/strength_workouts', {
+      method: 'POST',
+      prefer: 'return=minimal',
+      body: {
+        label: forgedWorkoutLabel,
+        user_id: a.userId,
+        session_id: aRow.id,
+      },
+    });
+    check(
+      'B cannot insert a strength_workouts row owned by A',
+      rejectedByRls(forgedWorkout),
+      outcome(forgedWorkout)
+    );
+    const forgedSet = await asUser(b, '/rest/v1/strength_sets', {
+      method: 'POST',
+      prefer: 'return=minimal',
+      body: {
+        user_id: a.userId,
+        workout_id: aWorkout.id,
+        exercise_name: forgedSetName,
+        set_index: 1,
+      },
+    });
+    check(
+      'B cannot insert a strength_sets row owned by A',
+      rejectedByRls(forgedSet),
+      outcome(forgedSet)
+    );
+    const handOver = await asUser(
+      b,
+      `/rest/v1/strength_workouts?id=eq.${bWorkout.id}`,
+      {
+        method: 'PATCH',
+        prefer: 'return=minimal',
+        body: { user_id: a.userId },
+      }
+    );
+    check(
+      'B cannot hand its own workout to A',
+      rejectedByRls(handOver),
+      outcome(handOver)
+    );
+    const forgedRows = await admin(
+      `/rest/v1/strength_workouts?select=id&label=eq.${encodeURIComponent(forgedWorkoutLabel)}`
+    );
+    const forgedSets = await admin(
+      `/rest/v1/strength_sets?select=id&exercise_name=eq.${encodeURIComponent(forgedSetName)}`
+    );
+    const bOwner = await admin(
+      `/rest/v1/strength_workouts?select=user_id&id=eq.${bWorkout.id}`
+    );
+    check(
+      'no strength row changed owner after B forged writes',
+      forgedRows.ok &&
+        forgedSets.ok &&
+        bOwner.ok &&
+        forgedRows.data?.length === 0 &&
+        forgedSets.data?.length === 0 &&
+        bOwner.data?.length === 1 &&
+        bOwner.data[0].user_id === b.userId,
+      `workouts=${forgedRows.data?.length} sets=${forgedSets.data?.length} owner=${bOwner.data?.[0]?.user_id === b.userId ? 'B' : 'not B'}`
+    );
+
+    // A's own flow through the sync triggers, on a workout of its own so the
+    // upsert cannot land on the isolation session row.
+    const flowLabel = `${label} flow`;
+    const setName = `Isolation ${stamp}`;
+    const flowIns = await asUser(a, '/rest/v1/strength_workouts', {
+      method: 'POST',
+      prefer: 'return=minimal',
+      body: { label: flowLabel, user_id: a.userId },
+    });
+    check(
+      'A inserts its own flow workout',
+      flowIns.ok,
+      flowIns.ok ? null : outcome(flowIns)
+    );
+    const flow = await ownWorkout(a, flowLabel, 'flow');
+    const flowSet = await asUser(a, '/rest/v1/strength_sets', {
+      method: 'POST',
+      prefer: 'return=minimal',
+      body: {
+        user_id: a.userId,
+        workout_id: flow.id,
+        exercise_name: setName,
+        set_index: 1,
+        weight_kg: 60,
+        reps: 5,
+      },
+    });
+    check(
+      'A adds a set to its own workout',
+      flowSet.ok,
+      flowSet.ok ? null : outcome(flowSet)
+    );
+
+    const setStatus = (status) =>
+      asUser(a, `/rest/v1/strength_workouts?id=eq.${flow.id}`, {
+        method: 'PATCH',
+        prefer: 'return=minimal',
+        body: { status },
+      });
+    const readFlow = async () => {
+      const res = await asUser(
+        a,
+        `/rest/v1/strength_workouts?select=id,user_id,status,session_id&id=eq.${flow.id}`
+      );
+      return {
+        res,
+        row: res.ok && Array.isArray(res.data) ? res.data[0] : undefined,
+      };
+    };
+    const sessionById = (id) =>
+      admin(
+        `/rest/v1/sessions_no_strava?select=id,user_id,label,source&id=eq.${id}`
+      );
+    const complete = async (name) => {
+      const patched = await setStatus('completed');
+      const { res, row } = await readFlow();
+      const linked =
+        row?.session_id != null ? await sessionById(row.session_id) : null;
+      const s = linked?.ok && linked.data?.length === 1 ? linked.data[0] : null;
+      check(
+        name,
+        patched.status === 204 &&
+          row?.status === 'completed' &&
+          s?.user_id === a.userId &&
+          s?.label === flowLabel &&
+          s?.source === 'strength_logger',
+        `patch=${patched.status} read=${res.status} session_id=${row?.session_id ?? ''} session=${s ? 'found' : 'none'}`
+      );
+      return row.session_id;
+    };
+    const goneAndUnlinked = async (name, sessionId, patched) => {
+      const { res, row } = await readFlow();
+      const left = await sessionById(sessionId);
+      check(
+        name,
+        patched.status === 204 &&
+          row?.user_id === a.userId &&
+          row.session_id == null &&
+          left.ok &&
+          left.data?.length === 0,
+        `call=${patched.status} read=${res.status} workout=${row ? 'kept' : 'gone'} session_id=${row?.session_id ?? ''} session_left=${left.data?.length}`
+      );
+    };
+
+    const firstSession = await complete(
+      'A completes its own workout and gets a session row'
+    );
+
     // One key per pair, so PostgREST can still pick the relationship
     // (an ambiguous embed is PGRST201). supabase-js strips the spaces.
     const liftSelect = encodeURIComponent(
       LIFT_HISTORY_SELECT.replace(/\s+/g, '')
     );
-    const embed = await asUser(
-      a,
-      `/rest/v1/strength_workouts?select=${liftSelect}&order=workout_date.asc`
-    );
+    const liftHistory = (account) =>
+      asUser(
+        account,
+        `/rest/v1/strength_workouts?select=${liftSelect}&order=workout_date.asc`
+      );
+    const holdsSet = (res) =>
+      Array.isArray(res.data) &&
+      res.data.some(
+        (w) =>
+          Array.isArray(w.strength_sets) &&
+          w.strength_sets.some(
+            (s) =>
+              s.exercise_name === setName &&
+              Number(s.weight_kg) === 60 &&
+              s.reps === 5
+          )
+      );
+    const embed = await liftHistory(a);
     check(
       'lift-history embed resolves',
       embed.status === 200 && Array.isArray(embed.data),
       outcome(embed)
+    );
+    check(
+      "lift-history embed returns A's set",
+      holdsSet(embed),
+      `rows=${embed.data?.length} sets=${Array.isArray(embed.data) ? embed.data.reduce((n, w) => n + (w.strength_sets?.length ?? 0), 0) : ''}`
+    );
+    const bEmbed = await liftHistory(b);
+    check(
+      "B's lift-history embed holds none of A's sets",
+      bEmbed.status === 200 && Array.isArray(bEmbed.data) && !holdsSet(bEmbed),
+      outcome(bEmbed)
+    );
+
+    await goneAndUnlinked(
+      'A reopens its own workout and the session row goes',
+      firstSession,
+      await setStatus('in_progress')
+    );
+
+    const secondSession = await complete('A completes its own workout again');
+    // 034's key nulls only session_id (PG 15+ column list); nulling user_id
+    // too would fail NOT NULL (23502) and refuse the delete.
+    await goneAndUnlinked(
+      'A deletes its own linked session; the workout stays, unlinked',
+      secondSession,
+      await asUser(a, `/rest/v1/sessions?id=eq.${secondSession}`, {
+        method: 'DELETE',
+        prefer: 'return=minimal',
+      })
+    );
+
+    await setStatus('in_progress');
+    const thirdSession = await complete(
+      'A completes its own workout a third time'
+    );
+    const flowDel = await asUser(
+      a,
+      `/rest/v1/strength_workouts?id=eq.${flow.id}`,
+      { method: 'DELETE', prefer: 'return=minimal' }
+    );
+    const flowLeft = await admin(
+      `/rest/v1/strength_workouts?select=id&id=eq.${flow.id}`
+    );
+    const setsLeft = await admin(
+      `/rest/v1/strength_sets?select=id&workout_id=eq.${flow.id}`
+    );
+    const sessionLeft = await sessionById(thirdSession);
+    check(
+      'A deletes its own completed workout; its session and sets go with it',
+      flowDel.status === 204 &&
+        flowLeft.ok &&
+        setsLeft.ok &&
+        sessionLeft.ok &&
+        flowLeft.data?.length === 0 &&
+        setsLeft.data?.length === 0 &&
+        sessionLeft.data?.length === 0,
+      `delete=${flowDel.status} workout=${flowLeft.data?.length} sets=${setsLeft.data?.length} session=${sessionLeft.data?.length}`
     );
 
     report.ok = report.checks.every((c) => c.pass);

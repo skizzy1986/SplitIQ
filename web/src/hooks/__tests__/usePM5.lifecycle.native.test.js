@@ -151,6 +151,38 @@ describe('usePM5 on Android: a stale native link (#882 AC4)', () => {
     expect(scan.start).toHaveBeenCalledTimes(1);
   });
 
+  it('waits for the stale link to close before it scans or connects (TRA-2)', async () => {
+    writeLastPm5Id('AA');
+    ble.getConnectedDevices.mockResolvedValue({
+      devices: [{ deviceId: 'AA', name: 'PM5 1 Row' }],
+    });
+    let closed;
+    ble.disconnect.mockImplementation(({ deviceId }) => {
+      order.push(`close ${deviceId}`);
+      return new Promise((resolve) => {
+        closed = resolve;
+      });
+    });
+    const { result } = renderHook(() => usePM5());
+    act(() => {
+      result.current.connect();
+    });
+    await act(async () => {});
+    expect(order).toEqual(['check', 'close AA']);
+    expect(scan.start).not.toHaveBeenCalled();
+    expect(scan.connectChosen).not.toHaveBeenCalled();
+
+    await act(async () => {
+      closed();
+    });
+    expect(scan.start).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      onSighting({ deviceId: 'AA', name: 'PM5 1 Row' });
+    });
+    expect(order).toEqual(['check', 'close AA', 'scan', 'connect AA']);
+    expect(result.current.status).toBe('connected');
+  });
+
   it('closes nothing when the plugin holds no link', async () => {
     const { result } = renderHook(() => usePM5());
     await connectTo(result);

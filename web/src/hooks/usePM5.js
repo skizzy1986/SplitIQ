@@ -127,6 +127,10 @@ function usePM5Connection(enabled) {
   const [locationOff, setLocationOff] = useState(false);
   // True while the piece comes from the simulated PM5 (#909).
   const [simulated, setSimulated] = useState(false);
+  // How this piece's summary was saved ('saved' | 'queued'), or null. Held
+  // here, not in the screen, so a screen that remounts cannot save it twice
+  // (#882).
+  const [saved, setSaved] = useState(null);
 
   const deviceRef = useRef(null);
   // Notification callbacks are created once per connect, so everything they
@@ -359,6 +363,7 @@ function usePM5Connection(enabled) {
   const startPiece = useCallback(
     async ({ device, chars, errors = {} }, attempt) => {
       pieceRef.current = freshPiece();
+      setSaved(null);
       const current = (fn) => (value) => {
         if (attemptRef.current === attempt) fn(value);
       };
@@ -470,6 +475,7 @@ function usePM5Connection(enabled) {
       setError(null);
       setErrorCode(null);
       setSummary(null);
+      setSaved(null);
       pieceRef.current = freshPiece();
       setSimulated(!!sim);
       if (!sim && Capacitor.isNativePlatform()) {
@@ -618,6 +624,7 @@ function usePM5Connection(enabled) {
   function reset() {
     disconnect();
     setSummary(null);
+    setSaved(null);
     setError(null);
     setErrorCode(null);
   }
@@ -633,6 +640,8 @@ function usePM5Connection(enabled) {
     reset,
     finish,
     simulated,
+    saved,
+    markSaved: setSaved,
     monitors,
     scanPhase,
     connectingId,

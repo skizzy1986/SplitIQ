@@ -341,21 +341,7 @@ export default function MobileApp() {
         notice={stravaNotice}
       />
     );
-  else if (route === 'train')
-    content = (
-      <MobileTrain
-        mode={trainMode}
-        planExitTo={trainMode === 'plan' && planFromToday ? 'today' : 'train'}
-        onMode={
-          trainMode === 'plan' && planFromToday
-            ? (next) => {
-                if (next == null) leaveLive();
-                else setTrainMode(next);
-              }
-            : setTrainMode
-        }
-      />
-    );
+  else if (route === 'train') content = null;
   else if (route === 'progress')
     content = (
       <MobileProgress
@@ -380,16 +366,40 @@ export default function MobileApp() {
       );
   else content = <MobileRecovery onOpenSettings={openSettings} />;
 
-  // The PM5 connection sits outside this boundary, so a pane that fails to
-  // load does not unmount it.
+  // The PM5 connection sits outside these boundaries, so a pane that fails to
+  // load does not unmount it. Train stays mounted, hidden, while a session is
+  // open (#882), so the live screen keeps its own state across tab changes;
+  // every other pane unmounts on a tab change, as on main.
   const pane = (
-    <PaneErrorBoundary pane={route}>
-      {/* Keyed on the route so a tab change unmounts the old pane, as on
-          main, rather than hiding it while the next chunk loads. */}
-      <Suspense key={route} fallback={null}>
-        {content}
-      </Suspense>
-    </PaneErrorBoundary>
+    <>
+      <PaneErrorBoundary pane={route}>
+        <Suspense key={route} fallback={null}>
+          {content}
+        </Suspense>
+      </PaneErrorBoundary>
+      {(route === 'train' || trainMode != null) && (
+        <div hidden={route !== 'train'}>
+          <PaneErrorBoundary pane={route}>
+            <Suspense fallback={null}>
+              <MobileTrain
+                mode={trainMode}
+                planExitTo={
+                  trainMode === 'plan' && planFromToday ? 'today' : 'train'
+                }
+                onMode={
+                  trainMode === 'plan' && planFromToday
+                    ? (next) => {
+                        if (next == null) leaveLive();
+                        else setTrainMode(next);
+                      }
+                    : setTrainMode
+                }
+              />
+            </Suspense>
+          </PaneErrorBoundary>
+        </div>
+      )}
+    </>
   );
 
   return (

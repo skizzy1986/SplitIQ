@@ -1,13 +1,18 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 
 // #882 on the phone: the real shell, the real PM5Provider and the real usePM5,
-// with only pm5Scan, the plugin and the PM5 link mocked. The live screen is a
-// stand-in that wires the real SessionExitBar the way ErgLiveView does.
+// with only pm5Scan, the plugin, the PM5 link and Supabase mocked. The first
+// suites use a stand-in live screen that wires the real SessionExitBar the way
+// ErgLiveView does; `view.real` switches to the real ErgLiveView.
 const listeners = vi.hoisted(() => ({}));
 const scan = vi.hoisted(() => ({ onSighting: null }));
+const view = vi.hoisted(() => ({ real: false }));
+const subs = vi.hoisted(() => ({}));
+const insertMock = vi.hoisted(() => vi.fn());
 const ble = vi.hoisted(() => ({
   requestPermissions: vi.fn(),
   getConnectedDevices: vi.fn(),
@@ -50,11 +55,22 @@ vi.mock('../../../services/pm5Bluetooth', async () => {
   const actual = await vi.importActual('../../../services/pm5Bluetooth');
   return {
     ...actual,
-    subscribe: async () => {},
+    subscribe: async (char, _parser, cb) => {
+      subs[char.id] = cb;
+    },
     disconnectPM5: (...args) => disconnectPM5Mock(...args),
   };
 });
 vi.mock('../../../utils/sentry.js', () => ({ captureError: vi.fn() }));
+vi.mock('../../../supabaseClient', () => ({
+  supabase: {
+    auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) },
+    from: () => ({ insert: (...args) => insertMock(...args) }),
+  },
+}));
+vi.mock('../../../hooks/useOfflineQueue', () => ({
+  useOfflineQueue: () => ({ addToQueue: vi.fn(), pending: 0 }),
+}));
 
 vi.mock('../MobileToday.jsx', () => ({ default: () => <p>TODAY</p> }));
 vi.mock('../MobileProgress.jsx', () => ({ default: () => <p>PROGRESS</p> }));
@@ -68,36 +84,44 @@ vi.mock('../../../hooks/useEasyBand.js', () => ({ useEasyBand: () => null }));
 // ErgLiveView:952-972 on main: the exit bar asks first while connected or
 // rowing, and Leave disconnects before leaving.
 vi.mock('../../ErgLiveView.jsx', async () => {
+  const { default: RealErgLiveView } = await vi.importActual(
+    '../../ErgLiveView.jsx'
+  );
   const { usePM5 } = await import('../../../hooks/usePM5');
   const { default: SessionExitBar } =
     await import('../../../components/mobile/SessionExitBar.jsx');
   return {
-    default: function LiveStandIn({ onExit }) {
-      const pm5 = usePM5();
-      const confirm =
-        pm5.status === 'connected' || pm5.status === 'rowing'
-          ? 'Leave now? The PM5 disconnects.'
-          : null;
-      return (
-        <>
-          <SessionExitBar
-            confirm={confirm}
-            onExit={() => {
-              pm5.disconnect();
-              onExit();
-            }}
-          />
-          <p>ERG LIVE {pm5.status}</p>
-          <button type="button" onClick={() => pm5.connect()}>
-            Connect
-          </button>
-        </>
-      );
-    },
+    default: (props) =>
+      view.real ? <RealErgLiveView {...props} /> : <LiveStandIn {...props} />,
   };
+  function LiveStandIn({ onExit }) {
+    const pm5 = usePM5();
+    const confirm =
+      pm5.status === 'connected' || pm5.status === 'rowing'
+        ? 'Leave now? The PM5 disconnects.'
+        : null;
+    return (
+      <>
+        <SessionExitBar
+          confirm={confirm}
+          onExit={() => {
+            pm5.disconnect();
+            onExit();
+          }}
+        />
+        <p>ERG LIVE {pm5.status}</p>
+        <button type="button" onClick={() => pm5.connect()}>
+          Connect
+        </button>
+      </>
+    );
+  }
 });
 
 import MobileApp from '../MobileApp.jsx';
+import ErgLiveView from '../../ErgLiveView.jsx';
+import PM5Provider from '../../../hooks/PM5Provider.jsx';
+import { writeLiveErgFlag } from '../../../live-erg/liveErgFlag.js';
 import { writeLastPm5Id } from '../../../utils/pm5LastUsed.js';
 
 const tab = (name) => screen.getByRole('button', { name: new RegExp(name) });
@@ -120,6 +144,9 @@ async function connectedSession(user) {
 }
 
 beforeEach(() => {
+  view.real = false;
+  Object.keys(subs).forEach((k) => delete subs[k]);
+  insertMock.mockReset().mockResolvedValue({ error: null });
   window.location.hash = '';
   window.localStorage.clear();
   // Last-used auto-choose (#771) connects on the first sighting.
@@ -203,5 +230,193 @@ describe('Android back in a live session (#882 AC3)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.queryByText(/ERG LIVE/)).toBeNull();
     expect(screen.getByRole('button', { name: /Erg session/ })).toBeVisible();
+  });
+});
+
+// ── The real ErgLiveView (#882 fix round: CR-1/RC-1/TRA-6, CR-2/RC-2/TRA-1,
+// TRA-3, TRA-4) ──────────────────────────────────────────────────────────
+const WORKING = {
+  elapsedTime: 10,
+  distance: 50,
+  workoutType: 0,
+  workoutState: 1,
+  rowingState: 1,
+};
+const SLOW = { timeout: 5000 };
+
+function withClient(ui) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return <QueryClientProvider client={client}>{ui}</QueryClientProvider>;
+}
+
+// After a Connect tap: the last-used PM5 is sighted and auto-chosen.
+async function sightPM5() {
+  await act(async () => {
+    scan.onSighting({ deviceId: 'AA', name: 'PM5 1 Row' });
+  });
+}
+
+async function row() {
+  await act(async () => {
+    subs['0031'](WORKING);
+  });
+  expect(await screen.findByText('ROWING')).toBeInTheDocument();
+}
+
+async function openRealErg(user) {
+  view.real = true;
+  render(withClient(<MobileApp />));
+  await user.click(tab('^Train'));
+  await user.click(await screen.findByRole('button', { name: /Erg session/ }));
+}
+
+async function rowingOnRealErg(user) {
+  await openRealErg(user);
+  await user.click(
+    await screen.findByRole('button', { name: 'CONNECT TO PM5' }, SLOW)
+  );
+  await sightPM5();
+  await row();
+}
+
+async function unsavedSummary(user) {
+  await rowingOnRealErg(user);
+  await user.click(screen.getByRole('button', { name: 'END' }));
+  expect(
+    await screen.findByRole('button', { name: 'SAVE SESSION' })
+  ).toBeInTheDocument();
+}
+
+describe('the real live screen keeps its state across tabs', () => {
+  it('a saved piece cannot be saved again after a tab trip (CR-2)', async () => {
+    const user = userEvent.setup();
+    await unsavedSummary(user);
+    await user.click(screen.getByRole('button', { name: 'SAVE SESSION' }));
+    expect(await screen.findByText('DONE')).toBeInTheDocument();
+    expect(insertMock).toHaveBeenCalledTimes(1);
+
+    await user.click(tab('Progress'));
+    expect(await screen.findByText('PROGRESS')).toBeInTheDocument();
+    await user.click(tab('^Train'));
+
+    expect(screen.getByText('DONE')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'SAVE SESSION' })).toBeNull();
+    expect(insertMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('even a remounted live screen shows Done and cannot insert twice (CR-2)', async () => {
+    view.real = true;
+    const user = userEvent.setup();
+    const tree = (shown) =>
+      withClient(
+        <PM5Provider>
+          {shown ? <ErgLiveView onExit={() => {}} /> : null}
+        </PM5Provider>
+      );
+    const page = render(tree(true));
+    await user.click(
+      await screen.findByRole('button', { name: 'CONNECT TO PM5' }, SLOW)
+    );
+    await sightPM5();
+    await row();
+    await user.click(screen.getByRole('button', { name: 'END' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'SAVE SESSION' })
+    );
+    expect(await screen.findByText('DONE')).toBeInTheDocument();
+
+    page.rerender(tree(false));
+    page.rerender(tree(true));
+
+    expect(await screen.findByText('DONE')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'SAVE SESSION' })).toBeNull();
+    expect(insertMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('the v10 live session is the same screen after a tab trip (CR-1)', async () => {
+    writeLiveErgFlag(true);
+    const user = userEvent.setup();
+    await openRealErg(user);
+    const connect = await screen.findByTestId('live-erg-connect', {}, SLOW);
+    await user.click(within(connect).getByRole('button'));
+    await sightPM5();
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    const session = await screen.findByTestId('live-erg-session', {}, SLOW);
+
+    await user.click(tab('Body'));
+    expect(await screen.findByText('BODY')).toBeInTheDocument();
+    expect(session).not.toBeVisible();
+    await user.click(tab('^Train'));
+
+    // The same node: neither ErgLiveView nor LiveErgSession remounted.
+    expect(screen.getByTestId('live-erg-session')).toBe(session);
+    expect(session).toBeVisible();
+    expect(screen.queryByTestId('live-erg-planner')).toBeNull();
+    expect(disconnectPM5Mock).not.toHaveBeenCalled();
+  });
+});
+
+describe('the provider loads only on the first Train visit (TRA-3)', () => {
+  it('app open on Today starts no PM5 connection; Train starts one', async () => {
+    const user = userEvent.setup();
+    render(<MobileApp />);
+    expect(screen.getByText('TODAY')).toBeInTheDocument();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(ble.requestPermissions).not.toHaveBeenCalled();
+
+    await user.click(tab('^Train'));
+    await vi.waitFor(
+      () => expect(ble.requestPermissions).toHaveBeenCalledTimes(1),
+      SLOW
+    );
+  });
+});
+
+describe('Android back on the real live screen (TRA-4)', () => {
+  it('asks first from a connected v10 planner', async () => {
+    writeLiveErgFlag(true);
+    const user = userEvent.setup();
+    await openRealErg(user);
+    const connect = await screen.findByTestId('live-erg-connect', {}, SLOW);
+    await user.click(within(connect).getByRole('button'));
+    await sightPM5();
+    expect(await screen.findByText('PM5 connected')).toBeInTheDocument();
+
+    back();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByTestId('live-erg-planner')).toBeInTheDocument();
+    expect(disconnectPM5Mock).not.toHaveBeenCalled();
+  });
+
+  it('asks first while rowing; Leave disconnects', async () => {
+    const user = userEvent.setup();
+    await rowingOnRealErg(user);
+
+    back();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByText('ROWING')).toBeInTheDocument();
+    expect(disconnectPM5Mock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(disconnectPM5Mock).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks first with an unsaved summary, and Stay keeps it', async () => {
+    const user = userEvent.setup();
+    await unsavedSummary(user);
+
+    back();
+    expect(
+      screen.getByText('Leave without saving this piece?')
+    ).toBeInTheDocument();
+    back();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'SAVE SESSION' })
+    ).toBeInTheDocument();
+    expect(insertMock).not.toHaveBeenCalled();
   });
 });

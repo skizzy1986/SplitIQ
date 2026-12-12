@@ -711,6 +711,8 @@ export default function ErgLiveView({
     reset,
     finish,
     simulated,
+    saved,
+    markSaved,
     disconnect,
     monitors,
     scanPhase,
@@ -723,7 +725,9 @@ export default function ErgLiveView({
   const { t } = useLingui();
   const { addToQueue, pending } = useOfflineQueue();
   const queryClient = useQueryClient();
-  const [saveState, setSaveState] = useState('idle');
+  // Starts from the hook's record, so coming back to a piece already saved
+  // shows Done, not Save again (#882).
+  const [saveState, setSaveState] = useState(() => saved ?? 'idle');
   // Voice cues (#785): the finish and session cues read `status` here, and the
   // tap that connects is where the audio context may start.
   const cues = useCueLifecycle(status, saveState);
@@ -806,6 +810,7 @@ export default function ErgLiveView({
       try {
         if (addToQueue(row) === false) return;
         setSaveState('queued');
+        markSaved?.('queued');
       } catch {
         // localStorage quota exceeded — the row is nowhere. Say so instead of
         // claiming a save.
@@ -830,6 +835,7 @@ export default function ErgLiveView({
     if (!dbError || isDuplicate(dbError)) {
       invalidateSessionQueries(queryClient);
       setSaveState('saved');
+      markSaved?.('saved');
     } else {
       queue();
     }

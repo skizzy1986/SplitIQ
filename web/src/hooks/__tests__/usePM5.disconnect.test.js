@@ -182,6 +182,8 @@ describe.each(['web', 'native'])('usePM5 disconnect() on %s', (name) => {
 
     // A packet and the disconnect event still in flight from that link.
     act(() => subs['0031']({ ...WORKING, elapsedTime: 11, distance: 55 }));
+    expect(hook.result.current.status).toBe('idle');
+    expect(hook.result.current.metrics).toBeNull();
     act(() => device.dispatch('gattserverdisconnected'));
     expect(hook.result.current.status).toBe('idle');
     expect(hook.result.current.metrics).toBeNull();

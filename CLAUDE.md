@@ -75,6 +75,11 @@ check:migrations | check:no-llm | check:names | check:hooks`.
   operational error**: a bare `catch {}` only for expected non-events, with a comment.
   Any new outbound host means updating `connect-src` in `web/vercel.json`. Large files
   are split one extraction at a time, never a big-bang rewrite.
+- **The movement models are a reference and must be anatomically correct**: real
+  joints seated as the bones give them, sourced human limits held at every sample, the
+  pose checked against measured people, every remaining simplification listed
+  (`VISION.md`, "The anatomy engine is the spine"; `pipeline/squat-anatomy/CLAUDE.md`
+  rule 8; `pipeline/squat-anatomy/docs/SIMPLIFICATIONS.md`).
 - **Never read Strava data**: query `public.sessions_no_strava`, never the `sessions`
   base table, a `strava_*` table or `backup_snapshots`. A hook blocks it; the hook is a
   guardrail, not the reason.

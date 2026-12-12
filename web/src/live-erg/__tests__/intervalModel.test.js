@@ -331,3 +331,31 @@ describe('split table shaping', () => {
     expect(tot.rest).toBe(120);
   });
 });
+
+describe('All row heart rate', () => {
+  const unread = [
+    { n: 1, time: 120, m: 500, pace: 120, w: 200, spm: 22, hr: null },
+    { n: 2, time: 122, m: 500, pace: 122, w: 190, spm: 21, hr: null },
+  ];
+
+  it('shows a dash, not 0, when no split carries heart rate', () => {
+    const workout = createWorkout({ type: 'dist', total: 1000, split: 500 });
+    const table = shapeSplitTable({
+      workout,
+      splits: unread,
+      summary: true,
+    });
+    const sum = table.rows.find((r) => r.kind === 'sum');
+    expect(sum.cells.HR).toBe('—');
+    expect(totalsFrom(unread).hr).toBeNull();
+  });
+
+  it('averages only the splits that carry a reading', () => {
+    const mixed = [
+      { n: 1, time: 100, m: 400, pace: 125, w: 180, spm: 22, hr: 150 },
+      { n: 2, time: 100, m: 400, pace: 125, w: 180, spm: 22, hr: null },
+      { n: 3, time: 300, m: 1200, pace: 125, w: 180, spm: 22, hr: 160 },
+    ];
+    expect(totalsFrom(mixed).hr).toBeCloseTo(157.5);
+  });
+});

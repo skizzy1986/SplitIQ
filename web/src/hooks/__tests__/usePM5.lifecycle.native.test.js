@@ -191,6 +191,18 @@ describe('usePM5 on Android: a stale native link (#882 AC4)', () => {
   });
 });
 
+describe('usePM5: the save record (#882 CR-2, TRA N1)', () => {
+  it('holds a save until reset() clears it for the next piece', async () => {
+    const { result } = renderHook(() => usePM5());
+    await connectTo(result);
+    expect(result.current.saved).toBeNull();
+    act(() => result.current.markSaved('saved'));
+    expect(result.current.saved).toBe('saved');
+    act(() => result.current.reset());
+    expect(result.current.saved).toBeNull();
+  });
+});
+
 describe('PM5Provider: one connection for every screen (#882 AC1)', () => {
   const wrapper = ({ children }) => createElement(PM5Provider, null, children);
 

@@ -315,6 +315,8 @@ export default function MobileApp() {
       <MobileToday
         onStartSession={(intent) => {
           navigate('train');
+          // An open session is kept, not replaced (#882): Train shows it.
+          if (trainMode != null) return;
           // planned / again / just-row go straight into the erg live flow.
           // tweak opens the planner (no PM5 needed) when the v10 live screen
           // is on, since only that screen reads the plan; otherwise it lands

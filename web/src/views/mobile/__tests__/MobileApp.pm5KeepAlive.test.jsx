@@ -13,6 +13,7 @@ const scan = vi.hoisted(() => ({ onSighting: null }));
 const view = vi.hoisted(() => ({ real: false }));
 const subs = vi.hoisted(() => ({}));
 const insertMock = vi.hoisted(() => vi.fn());
+const queueMock = vi.hoisted(() => vi.fn());
 const ble = vi.hoisted(() => ({
   requestPermissions: vi.fn(),
   getConnectedDevices: vi.fn(),
@@ -69,10 +70,24 @@ vi.mock('../../../supabaseClient', () => ({
   },
 }));
 vi.mock('../../../hooks/useOfflineQueue', () => ({
-  useOfflineQueue: () => ({ addToQueue: vi.fn(), pending: 0 }),
+  useOfflineQueue: () => ({ addToQueue: queueMock, pending: 0 }),
 }));
 
-vi.mock('../MobileToday.jsx', () => ({ default: () => <p>TODAY</p> }));
+// Today's start buttons, as MobileToday calls them: "Pick a workout" and
+// "Tweak" ("Plan intervals" with the v10 screen on).
+vi.mock('../MobileToday.jsx', () => ({
+  default: ({ onStartSession }) => (
+    <>
+      <p>TODAY</p>
+      <button type="button" onClick={() => onStartSession('pick')}>
+        Pick a workout
+      </button>
+      <button type="button" onClick={() => onStartSession('tweak')}>
+        Tweak
+      </button>
+    </>
+  ),
+}));
 vi.mock('../MobileProgress.jsx', () => ({ default: () => <p>PROGRESS</p> }));
 vi.mock('../MobileRecovery.jsx', () => ({ default: () => <p>BODY</p> }));
 vi.mock('../MobileSettings.jsx', () => ({ default: () => <p>SETTINGS</p> }));
@@ -147,6 +162,7 @@ beforeEach(() => {
   view.real = false;
   Object.keys(subs).forEach((k) => delete subs[k]);
   insertMock.mockReset().mockResolvedValue({ error: null });
+  queueMock.mockReset();
   window.location.hash = '';
   window.localStorage.clear();
   // Last-used auto-choose (#771) connects on the first sighting.
@@ -418,5 +434,172 @@ describe('Android back on the real live screen (TRA-4)', () => {
       screen.getByRole('button', { name: 'SAVE SESSION' })
     ).toBeInTheDocument();
     expect(insertMock).not.toHaveBeenCalled();
+  });
+});
+
+// ── Fix round 2 (#964 at a43d741: CR-1/RC-1, TRA N1, F4, S1, S2) ──────────
+async function v10LiveSession(user) {
+  writeLiveErgFlag(true);
+  await openRealErg(user);
+  const connect = await screen.findByTestId('live-erg-connect', {}, SLOW);
+  await user.click(within(connect).getByRole('button'));
+  await sightPM5();
+  await user.click(await screen.findByRole('button', { name: 'Start' }));
+  return screen.findByTestId('live-erg-session', {}, SLOW);
+}
+
+async function openPlanner(user) {
+  writeLiveErgFlag(true);
+  view.real = true;
+  render(withClient(<MobileApp />));
+  await user.click(tab('^Train'));
+  await user.click(
+    await screen.findByRole('button', { name: /Plan a session/ })
+  );
+  return screen.findByTestId('live-erg-planner', {}, SLOW);
+}
+
+describe("Today's start buttons keep an open session (CR-1 / RC-1)", () => {
+  it('"Pick a workout" mid-session goes back to the same v10 session', async () => {
+    const user = userEvent.setup();
+    const session = await v10LiveSession(user);
+
+    await user.click(tab('Today'));
+    await user.click(screen.getByRole('button', { name: 'Pick a workout' }));
+
+    expect(screen.getByTestId('live-erg-session')).toBe(session);
+    expect(session).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Erg session/ })).toBeNull();
+    expect(disconnectPM5Mock).not.toHaveBeenCalled();
+  });
+
+  it('"Tweak" (v10 off) while rowing goes back to the same piece', async () => {
+    const user = userEvent.setup();
+    await rowingOnRealErg(user);
+    const end = screen.getByRole('button', { name: 'END' });
+
+    await user.click(tab('Today'));
+    await user.click(screen.getByRole('button', { name: 'Tweak' }));
+
+    expect(screen.getByRole('button', { name: 'END' })).toBe(end);
+    expect(end).toBeVisible();
+    expect(screen.getByText('ROWING')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Erg session/ })).toBeNull();
+    expect(disconnectPM5Mock).not.toHaveBeenCalled();
+  });
+});
+
+describe('the save record is cleared for the next piece (TRA N1)', () => {
+  it('after Save, Done and Leave, a new piece offers SAVE SESSION again', async () => {
+    const user = userEvent.setup();
+    await unsavedSummary(user);
+    await user.click(screen.getByRole('button', { name: 'SAVE SESSION' }));
+    await user.click(await screen.findByRole('button', { name: 'DONE' }));
+
+    // Done ends the piece, so back leaves with nothing to ask.
+    back();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await user.click(
+      await screen.findByRole('button', { name: /Erg session/ })
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'CONNECT TO PM5' }, SLOW)
+    );
+    await sightPM5();
+    await row();
+    await user.click(screen.getByRole('button', { name: 'END' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'SAVE SESSION' })
+    ).toBeInTheDocument();
+    expect(insertMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a queued (offline) save is not offered again (TRA S1)', () => {
+  it('even a remounted live screen shows Done and queues once', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      view.real = true;
+      const user = userEvent.setup();
+      const tree = (shown) =>
+        withClient(
+          <PM5Provider>
+            {shown ? <ErgLiveView onExit={() => {}} /> : null}
+          </PM5Provider>
+        );
+      const page = render(tree(true));
+      await user.click(
+        await screen.findByRole('button', { name: 'CONNECT TO PM5' }, SLOW)
+      );
+      await sightPM5();
+      await row();
+      await user.click(screen.getByRole('button', { name: 'END' }));
+      await user.click(
+        await screen.findByRole('button', { name: 'SAVE SESSION' })
+      );
+      expect(await screen.findByText('DONE')).toBeInTheDocument();
+      expect(queueMock).toHaveBeenCalledTimes(1);
+
+      page.rerender(tree(false));
+      page.rerender(tree(true));
+
+      expect(await screen.findByText('DONE')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'SAVE SESSION' })).toBeNull();
+      expect(queueMock).toHaveBeenCalledTimes(1);
+      expect(insertMock).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
+  });
+});
+
+describe('plan mode (TRA F4, S2)', () => {
+  it('Android back from a connected planner (Plan a session) asks first', async () => {
+    const user = userEvent.setup();
+    const planner = await openPlanner(user);
+    await user.click(
+      within(await screen.findByTestId('live-erg-connect', {}, SLOW)).getByRole(
+        'button'
+      )
+    );
+    await sightPM5();
+    expect(await screen.findByText('PM5 connected')).toBeInTheDocument();
+
+    back();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByTestId('live-erg-planner')).toBe(planner);
+    expect(disconnectPM5Mock).not.toHaveBeenCalled();
+  });
+
+  it("Android back from a connected planner opened from Today's Plan intervals asks first", async () => {
+    writeLiveErgFlag(true);
+    view.real = true;
+    const user = userEvent.setup();
+    render(withClient(<MobileApp />));
+    await user.click(screen.getByRole('button', { name: 'Tweak' }));
+    const connect = await screen.findByTestId('live-erg-connect', {}, SLOW);
+    await user.click(within(connect).getByRole('button'));
+    await sightPM5();
+    expect(await screen.findByText('PM5 connected')).toBeInTheDocument();
+
+    back();
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByTestId('live-erg-planner')).toBeInTheDocument();
+    expect(screen.queryByText('TODAY')).toBeNull();
+    expect(disconnectPM5Mock).not.toHaveBeenCalled();
+  });
+
+  it('the planner is the same screen after a tab trip', async () => {
+    const user = userEvent.setup();
+    const planner = await openPlanner(user);
+
+    await user.click(tab('Body'));
+    expect(await screen.findByText('BODY')).toBeInTheDocument();
+    expect(planner).not.toBeVisible();
+    await user.click(tab('^Train'));
+
+    expect(screen.getByTestId('live-erg-planner')).toBe(planner);
+    expect(planner).toBeVisible();
   });
 });

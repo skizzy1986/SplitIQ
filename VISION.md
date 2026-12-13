@@ -116,6 +116,26 @@ movement cannot change it unnoticed. The package refactor and test
 suite that landed in #402 / #406 are the most strategically important work in the
 repo for that reason.
 
+**The models are a reference, so they are anatomically correct** (Scott,
+2026-12-13). A movement model exists to show how the movement is done, so it is
+held to the body and not to what is convenient to solve:
+
+- Every joint a model moves is a joint the body has, seated and turning as the
+  bones give it. A joint the movement uses and the model lacks is added, not
+  worked around.
+- Every joint stays inside a sourced human range at every point of the movement.
+  An estimate does not stand in for a limit.
+- Where published measurements of people doing the movement exist, the pose is
+  checked against them.
+- A figure that misses is fixed at its cause. Recording it as a known miss is not
+  where the work ends.
+- What a model still simplifies is listed, with what it can affect, in
+  `pipeline/squat-anatomy/docs/SIMPLIFICATIONS.md`. The shipped models do not meet
+  this standard everywhere yet; that file is the list of what is owed.
+
+This sits beside "never present modelled values as measured" above: a correct
+model is still a model, and is still labelled as one.
+
 ### Flagship movements, not a catalogue
 
 One movement is a feature; a catalogue is a product. But every movement costs a

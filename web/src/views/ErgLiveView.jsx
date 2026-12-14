@@ -13,7 +13,12 @@ import WorkoutTarget from '../components/WorkoutTarget';
 import SessionExitBar from '../components/mobile/SessionExitBar.jsx';
 import Button from '../components/Button.jsx';
 import PM5Picker from '../components/PM5Picker';
-import { parsePace, formatElapsed } from '../services/pm5Bluetooth';
+import {
+  parsePace,
+  formatElapsed,
+  isWorkingState,
+  isRestState,
+} from '../services/pm5Bluetooth';
 import { THEME } from '../constants/theme.js';
 import { SPACE } from '../constants/tokens.js';
 import { toISODate, toLogDate } from '../utils/dateFormat.js';
@@ -742,10 +747,16 @@ export default function ErgLiveView({
   // connect from there, then Start opens the live view. Rowing without
   // tapping Start still advances, so a piece is not missed.
   const [sessionStarted, setSessionStarted] = useState(false);
-  // Disconnect (#958): asking only while rowing; the question closes itself
-  // once the link is no longer live.
+  // Disconnect (#958): asks whenever a piece is under way, as Leave does,
+  // including interval rests and Just Row pauses, which usePM5 reports as
+  // 'connected'. The question closes itself once the link is no longer live.
   const [askingDisconnect, setAskingDisconnect] = useState(false);
   const linkLive = status === 'connected' || status === 'rowing';
+  const pieceUnderway =
+    status === 'rowing' ||
+    (status === 'connected' &&
+      (isWorkingState(metrics?.workoutState) ||
+        isRestState(metrics?.workoutState)));
   if (askingDisconnect && !linkLive) setAskingDisconnect(false);
   const ownerId = useSessionOwner();
   const [producerGeneration] = useState(privateSessionGeneration);
@@ -981,7 +992,7 @@ export default function ErgLiveView({
         <div>
           <Button
             onClick={() =>
-              status === 'rowing' ? setAskingDisconnect(true) : disconnectNow()
+              pieceUnderway ? setAskingDisconnect(true) : disconnectNow()
             }
           >
             <Trans>Disconnect</Trans>

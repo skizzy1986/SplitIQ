@@ -61,6 +61,7 @@ vi.mock('../../utils/sentry.js', () => ({ captureError: vi.fn() }));
 import { usePM5 } from '../usePM5';
 import { LAST_PM5_ID_KEY } from '../../utils/pm5LastUsed.js';
 import { SIM_PRESETS } from '../../live-erg/sim/simPresets.js';
+import { isRestState, isWorkingState } from '../../services/pm5Bluetooth';
 
 const CHARS = {
   generalStatus: { id: '0031' },
@@ -258,4 +259,66 @@ describe('usePM5 disconnect() on the simulated PM5', () => {
     expect(hook.result.current.summary).toBeNull();
     hook.unmount();
   });
+});
+
+describe('usePM5 disconnect() clears a coded error and a listed PM5', () => {
+  it('AC5: errorCode and the list, both set first, are cleared on Android', async () => {
+    platform.native = true;
+    const hook = renderHook(() => usePM5());
+    await act(async () => {
+      await hook.result.current.connect();
+    });
+    act(() => onSighting({ deviceId: 'pm5-a', name: 'PM5 430' }));
+    const failed = new Error('PM5 did not answer');
+    failed.code = 'PM5_TEST_FAILED';
+    scan.connectChosen.mockRejectedValueOnce(failed);
+    await act(async () => {
+      await hook.result.current.choose('pm5-a');
+    });
+    await advance(0);
+    // Seeded: a coded error and a non-empty list, as after a failed tap.
+    expect(hook.result.current.errorCode).toBe('PM5_TEST_FAILED');
+    expect(hook.result.current.error).toBe('PM5 did not answer');
+    expect(hook.result.current.monitors.map((m) => m.id)).toEqual(['pm5-a']);
+
+    act(() => hook.result.current.disconnect());
+    expect(hook.result.current.errorCode).toBeNull();
+    expect(hook.result.current.error).toBeNull();
+    expect(hook.result.current.monitors).toEqual([]);
+    expect(hook.result.current.status).toBe('idle');
+    hook.unmount();
+  });
+});
+
+// What the view's mid-piece question reads (#967 fix round): in an interval
+// rest and a Just Row pause the real hook reports 'connected', with a
+// workoutState that is a rest or working state.
+describe('usePM5 mid-piece rests and pauses read connected', () => {
+  it.each([
+    ['p1', 'an interval rest', isRestState],
+    ['p2', 'a Just Row pause', isWorkingState],
+  ])(
+    '%s: %s is connected with a piece under way',
+    async (id, _what, isState) => {
+      const hook = renderHook(() => usePM5());
+      await act(async () => {
+        await hook.result.current.connect({
+          simulated: SIM_PRESETS.find((p) => p.id === id),
+        });
+      });
+      let sawRowing = false;
+      let found = null;
+      for (let s = 0; s < 600 && !found; s += 1) {
+        await advance(500);
+        const { status, metrics } = hook.result.current;
+        if (status === 'rowing') sawRowing = true;
+        else if (sawRowing && status === 'connected') found = metrics;
+      }
+      expect(found).not.toBeNull();
+      expect(isState(found.workoutState)).toBe(true);
+      expect(found.rowingState).toBe(0);
+      expect(found.distance).toBeGreaterThan(0);
+      hook.unmount();
+    }
+  );
 });

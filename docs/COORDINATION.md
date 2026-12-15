@@ -1,11 +1,11 @@
 # Coordination
 
-How Claude Code, Scott and the Grok bots stay out of each other's way. Read this
+How Claude Code, Codex, Scott and the Grok bots stay out of each other's way. Read this
 before starting work. The official decision log is the private ops repo's
-`docs/ROADMAP.md` (D30 to D36). `VISION.md` still wins where docs disagree;
+`docs/ROADMAP.md`. `VISION.md` still wins where docs disagree;
 see the VISION.md rule below.
 
-Last updated: 12 December 2026, 10:36 Perth (UTC+8). Re-query GitHub
+Last updated: 15 December 2026, 18:10 Perth (UTC+8). Re-query GitHub
 before treating the status section as live.
 
 ## Roadmap order (D31)
@@ -62,10 +62,32 @@ Scott confirmed this order on 25 November 2026 at 10:48 Perth:
 | Claude Code | Pipeline slices [#755](https://github.com/skizzy1986/SplitIQ/issues/755)–[#761](https://github.com/skizzy1986/SplitIQ/issues/761), except #758 (the tool shell, D35) and #761's design part (#827); seat sensor [#731](https://github.com/skizzy1986/SplitIQ/issues/731)–[#738](https://github.com/skizzy1986/SplitIQ/issues/738). From D38: #747a, sending the interval workout to the PM5 over CSAFE ([#747](https://github.com/skizzy1986/SplitIQ/issues/747) as narrowed on 25 November). [#906](https://github.com/skizzy1986/SplitIQ/issues/906), the arm and shoulder muscle rig and trunk blend: `pipeline/squat-anatomy/row/`, `core/wrap.py`, `core/simm.py`, `NOTICE.md`, and the row fixture files under `web/src/anatomy/utils/__tests__/fixtures/cycle/`. One pipeline PR open at a time; #911, #932, #934 and #946 do not open a pipeline PR while one of #906's is open | Live erg except #747a, home, v10 design, and bundle headroom; the #758 tool shell while the bots build it; the four PM5-lane files named in the #747a lane call below until #747a's turn |
 | Grok bots (Orchestrator files the PRs; Live Session, Sound, Data & Modelling, Release, Product) | Live erg except #747a (D38), home and v10 design, bundle headroom. Product owns input on `VISION.md`. From D33: [#827](https://github.com/skizzy1986/SplitIQ/issues/827) (the mark and the rower's scene tokens) and [#828](https://github.com/skizzy1986/SplitIQ/issues/828) (the tool visual baselines), both merged. From D35: [#758](https://github.com/skizzy1986/SplitIQ/issues/758) (the movement-neutral tool shell) | `pipeline/` (including the squat goldens and `pipeline/squat-anatomy/row/`), `hardware/seat-sensor/`; and the rowing slices' files: `web/src/anatomy/scene/`, `web/src/row/`, `web/src/movements/` and `web/scripts/movementAssets.mjs`, except what the #758 lane call below opens |
 | SplitIQ bot team, led by the Orchestrator (decision 14, #819) | The #819 package: hidden CP, base block, CP tests and adaptive calibration, as scoped in the ops Gate 2 brief. Slices S0–S9, S4b, S6b, SL, A1, A3r and A6 | Slice S2b (the live-erg lane builds it), `ErgLiveView.jsx`, `pm5Bluetooth.js` and `usePM5.js`; the held slices A2, A3m, A4 and the rest of A5 until series capture |
-| Scott only | Strava issues #632, #639, #644, #660–#666, #668, #669, #673 | — |
+| Codex | Isolated rowing previews for Scott to review (D40) | Production anatomy, the shared tool shell, the public row page and live-session integration |
+| Scott only | Rowing coaching methodology, visual acceptance and product decisions (D40). Strava issues #632, #639, #644, #660–#666, #668, #669, #673 | — |
 
 Do not rewrite Claude's issues. Do not start a second branch for work Claude already
 owns. Do not read Strava data; query `public.sessions_no_strava`.
+
+## Rowing preview and handoff (D40)
+
+Scott agreed on 15 December 2026 that Codex can prototype rowing movement
+in an isolated worktree. The aim is to make the legs, body and arms easy to
+follow separately, then show how they overlap in a fluid stroke. The pick
+drill builds from arms only to arms and body, half slide and full slide.
+
+- **Codex** compares timing, phase transitions and drill playback with Scott.
+  Keep experiments and generated motion data in the preview. Pass the
+  examples and findings to the production owners for review.
+- **Claude Code** owns biomechanics, anatomical validation, the rig and the
+  public [row page (#760)](https://github.com/skizzy1986/SplitIQ/issues/760).
+  Any motion proposed as a reference must meet the standard in `VISION.md`.
+- **The Grok team** owns the live-session interface and integration of the
+  [live figure and warm-up drills (#752)](https://github.com/skizzy1986/SplitIQ/issues/752).
+  The figure follows the workout's target rate and never judges the athlete.
+  The PM5 order and the #747a exception still apply.
+
+Scott decides which demonstrations to adopt. Preview approval leaves the
+production issues, review gates and merge approvals in place.
 
 ## #747a lane call (D38)
 

@@ -656,6 +656,11 @@ REFS = {
             ('V5, the yaw', 'Our hinge reads 30.7° at yaw 0 and 10.6° at yaw 20, measured against the tibia-only '
                             'distal line, our stand-in for Sheehan\'s tibial z axis (quoted in §3).'),
         )),
+    'armPose956': dict(
+        citation='SplitIQ #956, the rowing arm\'s pose: the numbers this project set where no source gives one, each '
+                 'named a design number where it is used and listed in docs/SIMPLIFICATIONS.md',
+        locator='issue #956 of this repository; row/model/armrow.py, row/model/rowarm.py and row/model/erg.py',
+        read='FULL TEXT', quotes=()),
 }
 
 

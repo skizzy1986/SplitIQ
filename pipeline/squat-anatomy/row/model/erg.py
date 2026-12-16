@@ -9,8 +9,8 @@ an entry without one of these or with a key the registry does not hold. The chai
 research on #753); it is read from the third-party model (errata row 40) and kept in CHAIN, beside ERG and not in it:
 stroke.npz stores ERG's values in ERG's key order and the arm and motion stages read them back by position, so a new
 key there would move the stroke's pin. The build merges both into the manifest's erg table. The exit's other readings,
-in CHAIN_BESIDE, are reported beside Gate 1 and never fitted or shipped. Minor differences from a real Concept2 are
-accepted (errata row 23).
+in CHAIN_BESIDE, are reported beside Gate 1 and never fitted or shipped. The line the handle rides (#956) is in
+HANDLE_LINE, beside ERG for the same reason. Minor differences from a real Concept2 are accepted (errata row 23).
 """
 from row import references
 
@@ -84,6 +84,39 @@ CHAIN_BESIDE = {
     'rail_top_y': dict(value=0.2948, unit='m', status='third-party model', ref='c2Model3d',
                        note='the monorail\'s top face, cut by its middle plane'),
 }
+
+
+# The handle's path (#956): one straight line in its fore-aft position, the same out and back, from the catch's height
+# to the finish's. Beside ERG and not in it, as CHAIN is. The finish's end is where the trunk stops the handle at the
+# finish's height, which the arm stage finds from the posed trunk (row/stages/armik.py). Concept2 teaches the straight
+# line; measured rowers trace a loop (docs/SIMPLIFICATIONS.md).
+HANDLE_LINE = {
+    'handle_rise': dict(value=0.0803, unit='m', status='modelled', ref='armPose956',
+                        note='the finish\'s height above ERG\'s handle_y: at that height the handle\'s axis sat this '
+                             'far below the lower end of the model\'s breastbone at the finish, where the handle is '
+                             'pulled to'),
+    'handle_catch_x': dict(value=0.579305, unit='m', status='modelled', ref='armPose956',
+                           note='the line\'s catch end, ahead of the heel-down ankle centre: the handle\'s place at '
+                                'the catch of the stroke the line was drawn through'),
+}
+
+
+def line_ends(handle_y, catch_progress, finish_x, line=None):
+    """The handle line's two ends, ((x, y) at the catch, (x, y) at the finish). ``handle_y``: ERG's, the height the
+    rowing data gives. ``catch_progress``: how far the data's elbow is through its range at the catch sample (0
+    straightest, 1 most bent). The stroke the line was drawn through raised the handle with the elbow's bend, so its
+    catch sat that share of the rise above the data's height (0.3 mm), and the line keeps both its ends.
+    ``finish_x``: where the trunk stops the handle at the finish's height."""
+    line = HANDLE_LINE if line is None else line
+    rise = line['handle_rise']['value']
+    return ((float(line['handle_catch_x']['value']), float(handle_y + rise * catch_progress)),
+            (float(finish_x), float(handle_y + rise)))
+
+
+def handle_line(x, ends):
+    """The handle's height (m) where its axis is at x: the straight line through ``ends`` (line_ends)."""
+    (xc, yc), (xf, yf) = ends
+    return yc + (yf - yc) * (xc - x) / (xc - xf)
 
 
 def erg(ankle_y, handle_y):

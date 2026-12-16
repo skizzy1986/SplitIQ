@@ -8,11 +8,12 @@ from pathlib import Path
 
 import pytest
 from _compare import _Max, _walk, compare
+from threadpoolctl import threadpool_info
 
 from row import licence
 from row import paths as rowpaths
 from row.cli import main
-from row.model import armrow, pathfit, pathmodel
+from row.model import armrow, pathfit, pathmodel, rowarm
 from row.model import stroke as stroke_model
 from row.stages import PINS, STAGES
 from row.stages import armik as armik_stage
@@ -227,38 +228,134 @@ def _json_compare(produced, committed):
     return m.abs, m.rel
 
 
-def _rerun(name, paths, tmp_path, lines):
+def _rerun(name, paths, tmp_path, lines, drift=None):
     """One stage re-run from the committed caches into tmp_path: byte for byte on the machine that wrote the
-    cache, else within tests/_compare.py's tolerance with a warning. Nothing is written into pipeline/row/."""
+    cache, else within tests/_compare.py's tolerance, or ``drift``'s (which says what it found), with a warning.
+    Nothing is written into pipeline/row/. True if every output is the committed bytes."""
     caches = rowpaths.caches(paths)
     before = _stamps(caches)
     out = STAGES[name].fn(paths, caches, tmp_path / 'out', log=lines.append)
+    exact = True
     for cache in STAGES[name].outputs:
         if hashlib.sha256(out[cache].read_bytes()).hexdigest() != PINS[cache]:
-            d, r = _json_compare(out[cache], caches / cache) if cache.endswith('.json') else compare(
-                out[cache], caches / cache)
-            warnings.warn(f'{name}/{cache}: not bit-exact on this machine (max|diff| {d:.3e}, max rel {r:.3e}); '
-                          'matched within tolerance')
+            exact = False
+            if drift:
+                found = drift(out[cache], caches / cache)
+            else:
+                d, r = _json_compare(out[cache], caches / cache) if cache.endswith('.json') else compare(
+                    out[cache], caches / cache)
+                found = f'max|diff| {d:.3e}, max rel {r:.3e}'
+            warnings.warn(f'{name}/{cache}: not bit-exact on this machine ({found}); matched within tolerance')
     assert _files(tmp_path / 'out') == sorted(STAGES[name].outputs)
     assert _stamps(caches) == before, f'stage {name} wrote into pipeline/row'
+    return exact
+
+
+# Spec-956 T-12: two poses within SAME are one pose (deg in any angle, mm in the handle's place). A pose of the same
+# cost may be FAR from the committed one and no further.
+SAME, FAR = (0.05, 0.1), (1.0, 1.0)
+# Where a solve of the stroke on eight BLAS threads ended at sample 14 (the 23 angles, rad, and the handle's place,
+# m): 0.136 degrees from the committed pose in the forearm's turn and the upper arm's, its cost 2.2e-5 higher
+OTHER_PATH_14 = (
+    -1.1592144291859847, 2.6961005687409747, -0.6524719114950663, -1.9316456250845198, 0.7569512069472504,
+    -0.0005452005944799659, -0.20182171570340618, 0.19652906571537762, -0.23645060462278308, -0.07318772200361105,
+    0.04883500119040338, 0.10922361192091566, -0.7189800095887189, 0.11216734103690011, -0.02377956204583719,
+    -0.2827452374301849, 0.15032536790956533, 0.06104632459765382, -0.3291197461065832, -0.4813861381853003,
+    0.06609099857495364, 0.4629042891162138, -0.78415640867584, -0.39956145353577194,
+)
+
+
+def _same_stroke(st, grip, produced, committed, far=FAR):
+    """A solved stroke that is not the committed bytes, held to spec-956 T-12 against the committed one. At each
+    sample its pose is the committed one within SAME, or another pose of the same cost: one that stands under the
+    rule in the committed stroke's own context (its neighbours and their forearm turns), costs within START_LOWER of
+    the committed pose there, and is no further than ``far`` from it. Says what it found."""
+    import numpy as np
+    with np.load(produced) as f, np.load(committed) as g:
+        assert f.files == g.files, f'armik.npz: members {f.files} != {g.files}'
+        assert np.array_equal(f['grip_x'], g['grip_x']), 'armik.npz: the catch grip is not the recorded one'
+        new, old = (np.c_[z['x'], z['thumb_base'], z['handle_x']][:-1] for z in (f, g))
+        rise = 1e3 * np.abs(f['handle_y'] - g['handle_y'])[:-1]
+        fore = g['info'][:-1, armrow.INFO.index('forearm')]
+    others = []
+    for k in range(len(old)):
+        deg = float(np.degrees(np.abs(new[k, :23] - old[k, :23])).max())
+        mm = max(1e3 * abs(float(new[k, 23] - old[k, 23])), float(rise[k]))
+        if deg <= SAME[0] and mm <= SAME[1]:
+            continue
+        p = armrow.problem(st, k, grip, armrow.near_of(old, fore, k))
+        J, room, _, _ = armrow.rule(new[k], p)
+        cost = abs(J - armrow.rule(old[k], p)[0])
+        stands = bool(room.min() >= 0.0 and rowarm.finger_margins(p.arm, new[k]).min() >= -1e-6
+                      and armrow.outside_bounds(new[k], armrow.bounds(st, k, grip)).max() <= armrow.BOUND_TOL)
+        assert stands and cost <= armrow.START_LOWER and deg <= far[0] and mm <= far[1], (
+            f'armik.npz, sample {k}: {deg:.3f} deg and {mm:.3f} mm from the committed pose, '
+            f'{"standing" if stands else "not standing"}, its cost {cost:.1e} from the committed pose\'s')
+        others.append((deg, mm, cost, k))
+    if not others:
+        return 'every sample within %g deg and %g mm of the committed stroke' % SAME
+    deg, mm, _, k = max(others)
+    return (f'{len(others)} of {len(old)} samples on another pose of the same cost (within '
+            f'{max(o[2] for o in others):.1e}), the furthest {deg:.3f} deg and {mm:.3f} mm from the committed one, '
+            f'at sample {k}')
+
+
+@pytest.mark.stl
+def test_a_stroke_from_another_arithmetic_path_is_the_same_stroke_where_its_poses_cost_the_same(
+        arm_stroke, catch_grip, armik_cache, tmp_path):
+    """_same_stroke's known answers, at sample 14: the elbow is 30 degrees bent, and the forearm's turn and the upper
+    arm's turn about its own length trade at almost no cost. The committed stroke itself; the same with the pose
+    another path ended on, 0.136 degrees away at the same cost; the committed pose with the forearm alone turned half
+    a degree, which takes the fingers off the handle (refused); and the other path's pose with no more than 0.1
+    degrees allowed (refused)."""
+    import math
+
+    import numpy as np
+    z, k = armik_cache, 14
+    committed = tmp_path / 'committed.npz'
+    np.savez(committed, **z)
+
+    def stroke_with(v):
+        x, base, handle = z['x'].copy(), z['thumb_base'].copy(), z['handle_x'].copy()
+        x[k], base[k], handle[k] = v[:21], v[21:23], v[23]
+        np.savez(tmp_path / 'other.npz', **{**z, 'x': x, 'thumb_base': base, 'handle_x': handle})
+        return tmp_path / 'other.npz'
+    same = _same_stroke(arm_stroke, catch_grip, committed, committed)
+    assert same == 'every sample within 0.05 deg and 0.1 mm of the committed stroke'
+    other = stroke_with(np.array(OTHER_PATH_14))
+    assert _same_stroke(arm_stroke, catch_grip, other, committed) == (
+        '1 of 48 samples on another pose of the same cost (within 2.2e-05), the furthest 0.136 deg and 0.007 mm '
+        'from the committed one, at sample 14')
+    refused = r'sample 14: %s from the committed pose, %s, its cost %s from'
+    with pytest.raises(AssertionError, match=refused % (r'0\.136 deg and 0\.007 mm', 'standing', r'2\.2e-05')):
+        _same_stroke(arm_stroke, catch_grip, other, committed, far=(0.1, 1.0))
+    turned = np.r_[z['x'][k], z['thumb_base'][k], z['handle_x'][k]]
+    turned[4] += math.radians(0.5)
+    with pytest.raises(AssertionError, match=refused % (r'0\.500 deg and 0\.000 mm', 'not standing', r'4\.7e-04')):
+        _same_stroke(arm_stroke, catch_grip, stroke_with(turned), committed)
 
 
 @pytest.mark.slow
 @pytest.mark.stl
-def test_stage_armik_rewrites_its_cache(paths, need_stl, tmp_path):
-    """About half an hour (#956): the recorded catch grip, the finish by stages from its built start, the chain outward,
-    the rounds to the forearm's fixed point and the three starts, ending on the committed bytes."""
+def test_stage_armik_rewrites_its_cache(paths, need_stl, tmp_path, arm_stroke, catch_grip):
+    """About half an hour (#956; spec-956 T-12): the recorded catch grip, the finish by stages from its built start,
+    the chain outward, the rounds to the forearm's fixed point and the three starts, solved with BLAS on one thread
+    as the committed cache was. Byte for byte on the machine that wrote the cache, with that path's own rounds and
+    twins. On another arithmetic path the solver takes other steps to the stroke, which _same_stroke then holds to
+    the committed one."""
     need_stl(STL_BUILD)
     lines = []
-    _rerun('armik', paths, tmp_path, lines)
+    exact = _rerun('armik', paths, tmp_path, lines,
+                   drift=lambda new, old: _same_stroke(arm_stroke, catch_grip, new, old))
     assert any(ln.startswith('catch grip, recorded: objective 0.4890') for ln in lines)
     assert any(ln.startswith("the finish's start, built: 2 of 24 fits end on the pose the rule scores lowest")
                for ln in lines)
     assert any(ln.startswith('the chain outward from the finish: ') for ln in lines)
-    assert sum(ln.startswith('round ') for ln in lines) == 5
     starts = [ln for ln in lines if ln.startswith('three starts: ')]
-    assert len(starts) == 2 and starts[-1].startswith('three starts: 0 lower')
-    assert any(ln.endswith('(sample: degrees apart): 7: 0.20, 8: 0.25, 29: 0.06, 30: 0.05') for ln in lines)
+    assert starts[-1].startswith('three starts: 0 lower')
+    if exact:
+        assert sum(ln.startswith('round ') for ln in lines) == 5 and len(starts) == 2
+        assert any(ln.endswith('(sample: degrees apart): 7: 0.20, 8: 0.25, 29: 0.06, 30: 0.05') for ln in lines)
 
 
 @pytest.mark.slow
@@ -320,11 +417,48 @@ def test_stage_motion_rewrites_its_cache(paths, tmp_path):
     assert any(ln.startswith('point by point, beyond each point\'s own chord point: ') for ln in lines)
 
 
+NO_POOL = 'no BLAS thread pool here that threadpoolctl can limit: stage armik does not run'
+
+
+def _blas_threads():
+    return [p['num_threads'] for p in threadpool_info() if p['user_api'] == 'blas']
+
+
+def test_blas_is_on_one_thread_inside_the_arm_solves_limit_and_as_it_was_after():
+    """SLSQP's path follows SciPy's BLAS thread count, and the committed cache was solved on one."""
+    before = _blas_threads()
+    if not before:
+        pytest.skip(NO_POOL)
+    with armrow.one_blas_thread():
+        assert set(_blas_threads()) == {1}
+    assert _blas_threads() == before
+    with pytest.raises(ZeroDivisionError):
+        with armrow.one_blas_thread():
+            1 / 0
+    assert _blas_threads() == before
+
+
+@pytest.mark.parametrize('pools, why', [([], 'found no BLAS thread pool to limit'),
+                                        ([1, 4], 'one BLAS thread pool stayed on 4 threads')])
+def test_an_arm_stage_that_cannot_put_blas_on_one_thread_writes_nothing_and_says_so_in_one_line(
+        pools, why, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(armrow, 'threadpool_info', lambda: [dict(user_api='blas', num_threads=n) for n in pools])
+    monkeypatch.setattr(armik_stage, 'compute', lambda *a, **k: pytest.fail('the stage went on to solve'))
+    assert main(['stage', 'armik', '--out-dir', str(tmp_path / 'out')]) == 6
+    out, err = capsys.readouterr()
+    assert out == '' and err == f'row: the arm solve runs with BLAS on one thread and {why}\n'
+    assert not (tmp_path / 'out').exists()
+
+
 def test_an_arm_solve_that_is_refused_leaves_its_partial_solution_and_one_line(tmp_path, monkeypatch, capsys):
     import numpy as np
+    if not _blas_threads():
+        pytest.skip(NO_POOL)
     found = dict(status=0, pen=0.1834, snug=1.8174, elbow=111.1, target=124.7, edge=0.24, edge_max=0.2513, thumb=-0.02)
+    threads = []
 
     def refuse(sh, ctx, z, log=print, keep=None):
+        threads.append(_blas_threads())
         e = armrow.IkNotConverged(19, found)
         e.partial = dict(x=np.zeros((49, 21)), status=np.where(np.arange(49) == 19, 1, 0))
         raise e
@@ -337,6 +471,7 @@ def test_an_arm_solve_that_is_refused_leaves_its_partial_solution_and_one_line(t
     assert not (tmp_path / 'out').exists() and _files(tmp_path / 'reports') == ['armik-partial.npz']
     with np.load(tmp_path / 'reports' / 'armik-partial.npz') as z:
         assert z['x'].shape == (49, 21) and z['status'].sum() == 1
+    assert len(threads) == 1 and set(threads[0]) == {1}        # the solve ran inside the limit
 
 
 @pytest.fixture

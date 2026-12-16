@@ -3,8 +3,19 @@ armik.npz.
 
 Reads stroke.npz, the shipped squat, the squat's arm (which reads six BodyParts3D STLs: scripts/fetch_stl.sh) and
 the squat's own arm solution, whose closed thumb says which way the row's thumb bends. CI has the STLs but does not
-run this: it is about half an hour of solving in one process, and its result may differ in the last bits between CPUs;
-CI reads the committed cache.
+run this: it is about half an hour of solving in one process; CI reads the committed cache.
+
+The solve runs with BLAS on one thread whatever the caller's setting (armrow.one_blas_thread), as the committed cache
+was solved, and on the machine that wrote the cache a re-run is the cache byte for byte. On another arithmetic path
+(another thread count; another CPU's BLAS kernels may do the same) SLSQP takes other steps. Measured once, on eight
+threads with the limit off, the stroke was the same one as far as the rule resolves it: 43 of the 48 samples ended
+within 0.05 degrees and 0.1 mm of the cache's, and five on another pose of the same cost (within 2.2e-5, under the
+rule against the cache's neighbours). At sample 8 that pose is 0.32 degrees away, in the wrist's bend and the hand's
+slip round the handle. At samples 13, 14, 27 and 32, where the elbow is bent 13 to 35 degrees, it is 0.06, 0.14, 0.07
+and 0.05 degrees away, in the forearm's turn against the upper arm's turn about its own length
+(docs/SIMPLIFICATIONS.md, row 17). Both solves report 8 as a twin and one of them 13. Neither reports 14, 27 or 32: a
+twin is recorded only where a start carried from a neighbour ends on the other pose and the tie rule takes it.
+tests/row/test_row_stages.py holds a re-run to the bytes, or to this.
 
 While it runs, the state so far is kept in out/row/armik-partial.npz after every step of the solve's order. A solve
 that is refused leaves that file, writes nothing else and is refused in one line; a solve that ends well removes it.
@@ -218,7 +229,9 @@ def run(paths, in_dir, out_dir, log=print, workers=1):
         z = {k: f[k] for k in f.files}
     partial = out_path(rowpaths.out(paths), PARTIAL)
     try:
-        r = compute(load_shipped(paths), Context(paths), z, log, lambda state: np.savez(partial, **state))
+        # SLSQP's path follows SciPy's BLAS thread count, so the cache is solved on one
+        with armrow.one_blas_thread():
+            r = compute(load_shipped(paths), Context(paths), z, log, lambda state: np.savez(partial, **state))
     except armrow.IkNotConverged as e:
         if getattr(e, 'partial', None) is not None:
             np.savez(partial, **e.partial)

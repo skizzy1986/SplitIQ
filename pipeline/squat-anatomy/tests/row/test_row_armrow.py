@@ -381,14 +381,19 @@ def test_the_rooms_are_the_limits_less_the_readings_each_in_its_own_unit(arm_str
     v = np.r_[catch_grip.v[:23], 0.1]
     _, room, t, info = armrow.rule(v, p)
     r = dict(zip(armrow.HOLD, room))
-    assert r['forearm+'] == pytest.approx(76.9 - info['forearm']) and r['forearm-'] == pytest.approx(info['forearm'] + 85.0)
+    assert r['forearm+'] == pytest.approx(76.9 - info['forearm'])
+    assert r['forearm-'] == pytest.approx(info['forearm'] + 85.0)
     assert r['elev+'] == pytest.approx(168.8 - info['elev']) and r['elbow+'] == pytest.approx(144.6 - info['elbow'])
     assert r['axial-'] == pytest.approx(info['axial'] + 131.0) and r['plane+'] == pytest.approx(110 - info['plane'])
     assert r['tilt+'] == pytest.approx(23.9 - info['wrist_dev']) and r['tilt-'] == pytest.approx(info['wrist_dev'] + 28.0)
-    assert r['bend+'] == pytest.approx(70.3 - info['wrist_flex']) and r['bend-'] == pytest.approx(info['wrist_flex'] + 62.7)
-    assert r['tilt rule+'] == pytest.approx(20.0 - info['wrist_dev']) and r['tilt rule-'] == pytest.approx(20.0 + info['wrist_dev'])
-    assert r['bend top'] == pytest.approx(p.bend_top - info['wrist_flex']) and r['bend back'] == pytest.approx(0.1 + info['wrist_flex'])
-    assert r['data+'] == pytest.approx(24.0 - (info['elbow'] - p.elbow)) and r['data-'] == pytest.approx(24.0 + info['elbow'] - p.elbow)
+    assert r['bend+'] == pytest.approx(70.3 - info['wrist_flex'])
+    assert r['bend-'] == pytest.approx(info['wrist_flex'] + 62.7)
+    assert r['tilt rule+'] == pytest.approx(20.0 - info['wrist_dev'])
+    assert r['tilt rule-'] == pytest.approx(20.0 + info['wrist_dev'])
+    assert r['bend top'] == pytest.approx(p.bend_top - info['wrist_flex'])
+    assert r['bend back'] == pytest.approx(0.1 + info['wrist_flex'])
+    assert r['data+'] == pytest.approx(24.0 - (info['elbow'] - p.elbow))
+    assert r['data-'] == pytest.approx(24.0 + info['elbow'] - p.elbow)
     assert r['edge'] == pytest.approx(1e3 * (p.edge_max - info['edge']))
     total, radial, palmar = info['thumb_mc']
     assert r['base least'] == pytest.approx(total - 23.0) and r['base radial'] == pytest.approx(51.5 - radial)
@@ -911,7 +916,8 @@ def _fake_order(st, z, monkeypatch, stand=lambda k: True):
 
 
 @pytest.mark.stl
-def test_the_order_answered_by_the_committed_poses_returns_the_committed_stroke(arm_stroke, armik_cache, monkeypatch, straightest_once):
+def test_the_order_answered_by_the_committed_poses_returns_the_committed_stroke(arm_stroke, armik_cache, monkeypatch,
+                                                                                straightest_once):
     """The whole order, every solve answered by the committed pose: the finish's nine stages, the chain from 18 back
     to the catch and from 20 on round the recovery, a round toward the neighbours' means, one with every forearm
     target 3 degrees on, and one at the fixed point's targets. Poses that did not move for 3 degrees are taken as
@@ -954,14 +960,16 @@ def test_the_order_answered_by_the_committed_poses_returns_the_committed_stroke(
         assert np.abs(out[q] - z[q]).max() < 1e-9, q
     assert out['rounds'].shape == (3, 3) and np.abs(out['rounds'] - z['rounds'][-1]).max() < 1e-9
     assert np.abs(out['starts'][:, 0] - z['starts'][:, 0]).max() < 1e-9
-    assert np.array_equal(out['starts'][:, 1], out['starts'][:, 0]) and np.array_equal(out['starts'][:, 2], out['starts'][:, 0])
+    assert np.array_equal(out['starts'][:, 1], out['starts'][:, 0])
+    assert np.array_equal(out['starts'][:, 2], out['starts'][:, 0])
     assert out['forearm_target'][:48] == pytest.approx(mean - shift, abs=1e-9) and not out['twin'].any()
     assert not out['status'].any() and set(out['nit']) == {3} and set(out['nfev']) == {80}
     assert np.array_equal(out['grip_x'], z['grip_x']) and out['grip_turn'] == z['grip_turn']
 
 
 @pytest.mark.stl
-def test_rounds_that_do_not_reach_a_fixed_point_are_refused_after_six(arm_stroke, armik_cache, monkeypatch, straightest_once):
+def test_rounds_that_do_not_reach_a_fixed_point_are_refused_after_six(arm_stroke, armik_cache, monkeypatch,
+                                                                      straightest_once):
     """With the fixed point's answer replaced by one 10 degrees off at every other sample, each round leaves every
     forearm target 10 degrees from what the neighbours ask; after ROUNDS_MAX rounds the stroke is refused with the
     state so far."""
@@ -972,8 +980,8 @@ def test_rounds_that_do_not_reach_a_fixed_point_are_refused_after_six(arm_stroke
     monkeypatch.setattr(armrow, 'fixed_point',
                         lambda m_a, f_a, m_b, f_b, stiff=None: (fore + zigzag, np.full(48, armrow.STIFF)))
     lines, kept = [], []
-    with pytest.raises(armrow.IkNotConverged, match=r'the rounds did not reach a fixed point: after 6 rounds sample \d+\'s '
-                       r'forearm target is 10\.00 deg from what its neighbours ask \(limit 0\.2\)') as e:
+    with pytest.raises(armrow.IkNotConverged, match=r'the rounds did not reach a fixed point: after 6 rounds sample '
+                       r'\d+\'s forearm target is 10\.00 deg from what its neighbours ask \(limit 0\.2\)') as e:
         armrow.solve(st, lines.append, kept.append)
     assert [k for k, _, _ in seen[56:]] == A_ROUND * armrow.ROUNDS_MAX and armrow.ROUNDS_MAX == 6
     named = [s for s in lines if not s.startswith(' ')]

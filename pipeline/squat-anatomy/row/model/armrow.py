@@ -66,6 +66,7 @@ The elbow (#956) turns about the arm model's own hinge (row/model/elbowaxis.py),
 """
 import dataclasses
 import math
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import numpy as np
@@ -74,6 +75,7 @@ from scipy.spatial import ConvexHull
 from scipy.spatial.distance import cdist
 from scipy.special import logsumexp
 from scipy.spatial.transform import Rotation as Rot
+from threadpoolctl import threadpool_info, threadpool_limits
 
 from core.geom import inv, tpts
 from core.skin import group_of_pid
@@ -273,6 +275,22 @@ class IkNotConverged(RuntimeError):
                          'elbow %.1f against %.1f, ulnar edge %.4f of %.4f m, thumb %+.1f mm' % (
                              sample, found['status'], found['pen'], found['snug'], found['elbow'], found['target'],
                              found['edge'], found['edge_max'], 1e3 * found['thumb']))
+
+
+class BlasRefused(RuntimeError):
+    """BLAS could not be put on one thread for the solve (CLI exit 6, one line)."""
+
+
+@contextmanager
+def one_blas_thread():
+    """Every BLAS thread pool on one thread while the block runs, and as it was after it."""
+    with threadpool_limits(limits=1, user_api='blas'):
+        pools = [p['num_threads'] for p in threadpool_info() if p['user_api'] == 'blas']
+        if not pools or max(pools) > 1:
+            raise BlasRefused('the arm solve runs with BLAS on one thread and ' + (
+                'one BLAS thread pool stayed on %d threads' % max(pools) if pools
+                else 'found no BLAS thread pool to limit'))
+        yield
 
 
 # ---------------------------------------------------------------- the trunk's front

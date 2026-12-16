@@ -5,7 +5,8 @@
 Exit codes: 0 ok (a spike NO-GO verdict included: the report is the product); 1 a built folder that is not the
 golden data; 2 usage; 3 a missing fixed input, cache or file, a shipped squat bin that is not the golden data, or
 an arm model archive or file that is missing or not its pin; 4 a missing STL; 5 missing or bad rowing data, skin
-or model file; 6 a gate, threshold or self-check failed (the report is written first); 7 a solve did not converge.
+or model file; 6 a gate, threshold or self-check failed (the report is written first), or the arm solve could not put
+BLAS on one thread; 7 a solve did not converge.
 """
 import argparse
 import sys
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from row.build import BuildRefused
 from row.fetch import ArmModelError, RowDataError
-from row.model.armrow import IkNotConverged
+from row.model.armrow import BlasRefused, IkNotConverged
 from row.model.engstrom import EngstromDataError
 from row.model.gate import GateError
 from row.model.kinetics import KineticsError
@@ -246,7 +247,7 @@ def main(argv=None):
         print(f'row: {e}', file=sys.stderr)
         return EXIT_MISSING
     except (PlacementError, GateError, StrokeRefused, UpperRefused, BlendRefused, MotionRefused, KineticsError,
-            BuildRefused, SkinFixtureError) as e:
+            BuildRefused, SkinFixtureError, BlasRefused) as e:
         print(f'row: {e}', file=sys.stderr)
         return EXIT_REFUSED
     except (PoseSolveError, IkNotConverged) as e:

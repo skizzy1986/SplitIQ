@@ -48,7 +48,7 @@ CLAUDE.md                  working rules for Claude Code sessions in this repo
 ## Build
 
 ```bash
-pip install -r requirements.txt          # pinned numpy, scipy, trimesh, fast-simplification, rtree
+pip install -r requirements.txt          # pinned numpy, scipy, trimesh, fast-simplification, rtree, threadpoolctl
 scripts/fetch_stl.sh                     # the 14 BodyParts3D STLs, at a pinned commit
 python -m squat build                    # page/* + cached stage outputs -> dist/squat.html
 python -m squat verify dist/squat.html   # decompressed data sha + manifest vs what /squat ships
@@ -143,7 +143,7 @@ What the stroke gives, and where it parts from the data:
 
 ### The arm, the upper body, the muscles and the tables (stages `armik`, `upper`, `motion`, `tables`)
 
-`armik` puts the arm and hand on the erg handle at the stroke's 49 samples (`armik.npz`): every joint inside a measured human range at every sample, steered toward measured rowers' arms and scored against them (`docs/ARCHITECTURE.md`, "The arm's pose"; the limits and their sources are in `docs/row/REFERENCES.md`, what stays simplified in `docs/SIMPLIFICATIONS.md`). `upper` builds the stroke's upper body, judges it with the squat's own weights and repairs the muscles that miss (`upper.npz`). `motion` bakes the stroke's frames and muscle-path curves from the path model and judges the legs at all 49 samples (`motion.npz`). `tables` writes the handle force, the activation, the readouts and the figures the evidence reads (`tables.json`). `armik`, `upper` and `tables` need the STLs; `motion` needs nothing fetched. `python -m row list` gives each stage's inputs, runtime and whether CI runs it; the tests read the committed caches, pinned by sha256.
+`armik` puts the arm and hand on the erg handle at the stroke's 49 samples (`armik.npz`): every joint held inside a human range at every sample, each range a measured one except the two no source gives (the shoulder's plane of elevation and the thumb base's reach past the index finger, both listed as design numbers); the pose is steered toward measured rowers' arms and scored against them (`docs/ARCHITECTURE.md`, "The arm's pose"; the limits and their sources are in `docs/row/REFERENCES.md`, what stays simplified in `docs/SIMPLIFICATIONS.md`). `upper` builds the stroke's upper body, judges it with the squat's own weights and repairs the muscles that miss (`upper.npz`). `motion` bakes the stroke's frames and muscle-path curves from the path model and judges the legs at all 49 samples (`motion.npz`). `tables` writes the handle force, the activation, the readouts and the figures the evidence reads (`tables.json`). `armik`, `upper` and `tables` need the STLs; `motion` needs nothing fetched. `armik` solves with BLAS on one thread whatever the caller's setting (`threadpoolctl`): its solver's path follows the thread count, and the committed cache was solved on one. `python -m row list` gives each stage's inputs, runtime and whether CI runs it; the tests read the committed caches, pinned by sha256.
 
 ### The data files (`python -m row build`)
 

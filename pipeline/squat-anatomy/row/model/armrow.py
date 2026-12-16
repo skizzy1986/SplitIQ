@@ -94,7 +94,8 @@ AXIAL = (-41 + AXIAL_SAGITTAL, 67)
 # soucie2011): supination 85.0, pronation 76.9, shoulder flexion 168.8, elbow flexion 144.6. The plane of elevation
 # has no source: it is the #754 spike's estimate for a rowing range (docs/SIMPLIFICATIONS.md).
 FOREARM = (-85.0, 76.9)
-LIMITS = dict(axial=AXIAL, elev=(0.0, 168.8), plane=(-100, 110), elbow=(0.0, 144.6), forearm=FOREARM)
+PLANE = (-100, 110)
+LIMITS = dict(axial=AXIAL, elev=(0.0, 168.8), plane=PLANE, elbow=(0.0, 144.6), forearm=FOREARM)
 # The wrist (deg), the forearm palm-down, men: its tilt, 28.0 toward the little finger and 23.9 toward the thumb, and
 # its bend, 62.7 toward the back of the hand and 70.3 toward the palm (row/references.py, fan2019).
 WRIST_TILT = (-28.0, 23.9)
@@ -109,6 +110,13 @@ ELBOW_BAND = 24.0                   # deg: the elbow no further than this from t
 # is 1.1 from Soucie's 85.0 of full supination.
 PRO_ZERO_DEG = 4.12
 WALL = 3e3                          # a limit's weight in the cost, per square radian past it
+# The cost's other weights. The hand in the handle and its snug fit are the squat's bar-grip expressions
+# (core/arm.py:cost3) with the squat's own numbers: per m2 of each bone point inside its flesh allowance; of the
+# fingers' bones and of the palm's (PALM_GAP, m, off the handle) from theirs.
+PEN_W, SNUG_W, PALM_W, PALM_GAP = 1e4, 3e3, 2e3, 0.009
+ELBOW_W = 2e2                       # per square radian of the elbow from the data's angle
+EDGE_W, EDGE_OVER_W = 5e2, 1e4      # per m2 of the hand's ulnar edge from its place along the grip; and past it
+TIP_W = 1e4                         # per m2 of the thumb's end bone above the handle's axis, at the catch
 THUMB_TIP = 29                      # the thumb's distal phalanx (core.skin's part id)
 # m: the hand's edge along the grip enters the cost as a smooth maximum of its bones' hull points (tau log-sum-exp),
 # never more than tau ln(n) above the true edge (0.7 mm for the hand's hull); the levels read the true edge
@@ -155,6 +163,7 @@ SCAN_DEG = 2.0                      # deg: the step of the scan for the elbow's 
 SWING_STEP = 15.0                   # deg: the finish's start is fitted from the arm swung about the shoulder by this
 START_SAME = 1.0                    # deg: two of those fits within this in every arm angle ended on one pose
 START_INSIDE = 1e-6                 # deg: the built start may be this far past a limit its fit holds it on
+BOUND_TOL = 1e-9                    # rad and m: a solved pose may be this far outside its own bounds, no further
 OFF = 99.0                          # the room of a level that does not apply at a sample
 _LIMITS = ('pen', 'snug', 'data+', 'data-', 'edge', 'thumb', 'tilt+', 'tilt-', 'bend+', 'bend-', 'forearm+',
            'forearm-', 'axial+', 'axial-', 'elev+', 'elev-', 'plane+', 'plane-', 'elbow+', 'elbow-', 'base least',
@@ -171,7 +180,82 @@ TERMS = ('steer', 'pen', 'snug', 'limits', 'elbow', 'grip', 'knuckle', 'thumb', 
          'near', 'forearm')
 INFO = ('elbow', 'shoulder', 'plane', 'elev', 'axial', 'wrist_dev', 'wrist_flex', 'knuckle', 'forearm', 'edge',
         'thumb', 'out', 'ante', 'turn', 'handle_y')
+UNKNOWNS = ('shoulder x', 'shoulder y', 'shoulder z', 'elbow', 'forearm', 'wrist bend', 'wrist tilt') + tuple(
+    f'{j} hinge' for j in rowarm.JOINTS) + ('thumb base palmar', 'thumb base radial', 'handle')
 FRONT_MUSCLES = dict(lb=('rectus abdominis', 'external oblique'), st=('pectoralis major',))
+# Every number of the arm's pose that is this project's own and not a measurement (docs/SIMPLIFICATIONS.md), as
+# docs/row/REFERENCES.md prints it (row/evidence.py): (what it is, its unit, the constants that hold it; none where it
+# is a choice and not a number). tests/row/test_row_armpose.py holds the table to the constants.
+DESIGN = (
+    ('The wrist\'s tilt, either way: what the rule allows, inside the measured range', 'deg', 'armrow.TILT_RULE'),
+    ('The wrist\'s bend toward the back of the hand: what the rule allows; and both wrist angles\' band in the closed '
+     'grip\'s own solve', 'deg', 'armrow.WRIST_PIN'),
+    ('The wrist\'s bend toward the palm: no more than measured rowers\' mean bend at the sample\'s elbow phase '
+     '(row/model/ertelgraphs.py)', '', ''),
+    ('The elbow: no further than this from the data\'s angle', 'deg', 'armrow.ELBOW_BAND'),
+    ('The plane of elevation\'s range: no published source', 'deg', 'armrow.PLANE'),
+    ('The hand in the handle and its snug fit: the levels held', '', 'thresholds.IK_PEN_OK, thresholds.IK_SNUG_OK'),
+    ('Every level and limit is held this far inside itself: a fraction of a level, mm, degrees', '',
+     'armrow.HOLD_MARGIN'),
+    ('The handle at the finish: within this of the trunk\'s stop', 'm', 'armrow.STOP_ON'),
+    ('The trunk\'s stop: the handle\'s surface this far off the trunk\'s front; the front read within this of the '
+     'handle\'s height and of the mid-plane; passes of "the stop at this height"', 'm, m, m, passes',
+     'armrow.CLEARANCE, armrow.BAND_Y, armrow.BAND_Z, armrow.STOP_PASSES'),
+    ('The handle is searched no further than this ahead of the hip centre', 'm', 'armrow.HANDLE_FWD'),
+    ('The handle\'s line: its rise and its catch end are the erg table\'s `handle_rise` and `handle_catch_x`', '', ''),
+    ('The thumb\'s end bone: drawn this near the index\'s and the middle finger\'s end bones; within this of them '
+     'away from the catch; no thumb bone nearer a finger bone than this', 'm',
+     'armrow.THUMB_GAP, armrow.THUMB_REACH, armrow.THUMB_CLEAR'),
+    ('The thumb\'s pull to that gap and to the two fingers\' place along the grip', 'per m²', 'armrow.THUMB_W'),
+    ('A finger bone\'s middle half: within this of its flesh allowance on the handle', 'm', 'armrow.BONE_OFF'),
+    ('A grip joint may open this far from the catch grip, and never close past it; what opening costs',
+     'deg, per deg²', 'armrow.OPEN_MAX, armrow.OPEN_W'),
+    ('The thumb\'s end joint: its extension held at this (the source measures 12)', 'deg', 'rowarm.THUMB_END_EXT'),
+    ('The thumb\'s base: its bound on the far side of the index; the box each base turn is searched in; each finger '
+     'hinge\'s box stops this far inside its limit', 'deg', 'rowarm.THUMB_FAR, rowarm.BASE_BOX, rowarm.BOX_INSIDE'),
+    ('The steering device: elbow-out weighs 1 and antepulsion the elbow\'s progress through its range, each in the '
+     'paper\'s own SDs, the targets read at the sample\'s elbow phase', '', ''),
+    ('The cost\'s weights taken from the squat\'s bar grip: the hand in the handle; the fingers\' snug fit; the '
+     'palm\'s, and the palm\'s gap', 'per m², per m², per m², m',
+     'armrow.PEN_W, armrow.SNUG_W, armrow.PALM_W, armrow.PALM_GAP'),
+    ('The cost\'s weights: a limit passed; the elbow from the data', 'per rad²', 'armrow.WALL, armrow.ELBOW_W'),
+    ('The hand\'s ulnar edge along the grip: its pull to its place; past it; the smoothing of the edge the cost '
+     'sees', 'per m², per m², m', 'armrow.EDGE_W, armrow.EDGE_OVER_W, armrow.EDGE_TAU'),
+    ('The thumb\'s end bone above the handle\'s axis, at the catch', 'per m²', 'armrow.TIP_W'),
+    ('Continuity: the forearm\'s turn from its neighbours\' mean', 'per deg²', 'armrow.CONTINUITY'),
+    ('The straight arm\'s anchor: the forearm turn it holds; its weight; the elbow\'s progress at which it is gone',
+     'deg, per deg², share', 'armrow.ANCHOR_AT, armrow.ANCHOR_W, armrow.ANCHOR_FADE'),
+    ('The grip\'s pull to its neighbours\' mean, a joint, in the joint\'s own spread', '', 'armrow.NEAR_W'),
+    ('The finish\'s stages: the handle allowed this far off the stop, in turn', 'm', 'armrow.FINISH_STAGES'),
+    ('The finish\'s built start: the arm swung about the shoulder by this between fits; two fits within this in every '
+     'arm angle ended on one pose; the start may be this far past a limit its fit holds it on', 'deg',
+     'armrow.SWING_STEP, armrow.START_SAME, armrow.START_INSIDE'),
+    ('The finish\'s built start: the two points of the handle\'s axis fixed in the hand are the hand\'s two ends '
+     'along the grip, where the catch grip holds them', '', ''),
+    ('A start\'s fit: a degree of the elbow off its target weighs as this much of the hand off its place', 'm',
+     'armrow.START_DEG_M'),
+    ('The rounds: the second round\'s forearm targets are moved by this; a forearm that moved less between two rounds '
+     'has its stiffness taken as the stiffest', 'deg', 'armrow.PROBE, armrow.RESPONSE'),
+    ('The rounds: the range a sample\'s stiffness in forearm turn is read in', 'per deg²', 'armrow.SOFT, armrow.STIFF'),
+    ('The rounds stop when every forearm target is within this of what its neighbours ask; no more rounds than this; '
+     'a round raising the objective by more than this is refused', 'deg, rounds, objective',
+     'armrow.FIXED_POINT, armrow.ROUNDS_MAX, armrow.ROUND_RISE'),
+    ('The three starts: one lower by more than this is taken (within it, a twin); one still lower by more than this '
+     'after one more round is refused; passes before the stroke is refused', 'objective, objective, passes',
+     'armrow.START_LOWER, armrow.START_REFUSE, armrow.STARTS_MAX'),
+    ('Twins: two poses further apart than this in any angle, or in the handle\'s place, differ', 'deg, m',
+     'armrow.TWIN_DEG, armrow.TWIN_M'),
+    ('The step ceiling between neighbouring samples: the forearm\'s turn, the hand\'s slip, the upper arm\'s turn '
+     'about its own length', 'deg', 'armik.STEP_CEILING'),
+    ('The solver: SLSQP\'s tolerance on the objective; the forward differences\' step; a second run ending this near '
+     'where it began reproduces the first; a solved pose may be this far outside its bounds',
+     'objective, rad and m, rad and m, rad and m',
+     'armrow.FTOL, armrow.HOLD_STEP, armrow.SAME_POINT, armrow.BOUND_TOL'),
+    ('The solver\'s iteration caps: the closed grip, its restart, a chain\'s solve, a stage of the finish, a round\'s',
+     'iterations', 'armrow.GRIP_IT, armrow.GRIP_AGAIN_IT, armrow.CHAIN_IT, armrow.FINISH_IT, armrow.ROUND_IT'),
+    ('The elbow\'s straightest angle is scanned in steps of this; the elbow\'s seat in steps of this', 'deg',
+     'armrow.SCAN_DEG, rowarm.SEAT_STEP'),
+)
 
 
 def units(names):
@@ -408,14 +492,15 @@ def slip(turn, grip_turn):
 
 
 def true_turn(Ha, Hb):
-    """How far the upper arm turns about its own length between two poses (deg), from its ISB frames (Arm.hum_frame)
-    in the thorax's: the twist of the rotation between them about the first frame's long axis, the swing set aside.
-    The shoulder's axial angle is one of three in a sequence, and near the pole of the sequence it jumps while the
-    bone turns little; this does not."""
+    """How far the upper arm turns about its own length between two poses (deg, + external, as ``axial``), from its
+    ISB frames (Arm.hum_frame): the twist of the rotation between them about the first frame's long axis, the swing
+    set aside. The shoulder's axial angle is one of three in a sequence: it does not move when the arm swings about
+    the sequence's first axis, though the bone then turns about its own length wherever it is held out to the side.
+    This reads the bone."""
     rv = Rot.from_matrix(Ha.T @ Hb).as_rotvec()
     th = float(np.linalg.norm(rv))
-    return 0.0 if th < 1e-12 else math.degrees(2.0 * math.atan2(float(rv[1] / th) * math.sin(th / 2.0),
-                                                                math.cos(th / 2.0)))
+    return 0.0 if th < 1e-12 else -math.degrees(2.0 * math.atan2(float(rv[1] / th) * math.sin(th / 2.0),
+                                                                 math.cos(th / 2.0)))
 
 
 def steps(st, v):
@@ -456,22 +541,22 @@ def terms(x, handle_x, p):
     (out_mean, out_sd), (ante_mean, ante_sd), ante_w = p.steer
     t = {}
     t['steer'] = ((out - out_mean) / out_sd) ** 2 + ante_w * ((ante - ante_mean) / ante_sd) ** 2
-    t['pen'] = sum(1e4 * np.sum(np.maximum(0, arm.MARG[q] - g[q]) ** 2) for q in arm.HP)
+    t['pen'] = sum(PEN_W * np.sum(np.maximum(0, arm.MARG[q] - g[q]) ** 2) for q in arm.HP)
     snug = 0.0
     for mc, p1, p2, p3 in arm.CH.values():
-        snug += 3e3 * (min(g[p1].min(), g[p2].min()) - arm.MARG[p1]) ** 2 + 3e3 * (g[p3].min() - arm.MARG[p3]) ** 2 \
-            + 2e3 * (g[mc].min() - 0.009) ** 2
+        snug += SNUG_W * (min(g[p1].min(), g[p2].min()) - arm.MARG[p1]) ** 2 \
+            + SNUG_W * (g[p3].min() - arm.MARG[p3]) ** 2 + PALM_W * (g[mc].min() - PALM_GAP) ** 2
     t['snug'] = snug
     t['limits'] = WALL * sum(max(0, np.radians(at[k] - LIMITS[k][1])) ** 2
                              + max(0, np.radians(LIMITS[k][0] - at[k])) ** 2 for k in at)
-    t['elbow'] = 2e2 * np.radians(ef - p.elbow) ** 2
+    t['elbow'] = ELBOW_W * np.radians(ef - p.elbow) ** 2
     s = np.concatenate([along(tpts(arm.bone_T(C, q), V), c, u)[0] for q, V in hand_hull(arm)])
     edge = float(s.max())
     smooth = EDGE_TAU * float(logsumexp(s / EDGE_TAU))          # what the cost sees: smooth, at most 0.7 mm above
-    t['grip'] = 5e2 * (smooth - p.edge_target) ** 2
-    t['knuckle'] = 1e4 * max(0.0, smooth - p.edge_target) ** 2
+    t['grip'] = EDGE_W * (smooth - p.edge_target) ** 2
+    t['knuckle'] = EDGE_OVER_W * max(0.0, smooth - p.edge_target) ** 2
     tip = thumb_height(arm, C, p.T_thorax, handle_y)
-    t['thumb'] = 1e4 * max(0.0, tip) ** 2 if p.catch else 0.0
+    t['thumb'] = TIP_W * max(0.0, tip) ** 2 if p.catch else 0.0
     chains = list(arm.CH.values())
     ends = [chains[0][3], chains[1][3]]                         # the index's and the middle finger's end bones
     reach = [float(cdist(P[THUMB_TIP], P[e], metric='euclidean').min()) for e in ends]
@@ -690,6 +775,12 @@ def bounds(st, k, grip=None, off=STOP_ON):
     for g in grip.x[14:]:
         out.append((max(-far, float(g) - most), min(far, float(g) + most)))
     return arm + out + [handle_bounds(st, k, off)]
+
+
+def outside_bounds(v, bounds):
+    """How far each of the 24 unknowns v is outside its bounds (rad, and m for the handle's place; 0 inside)."""
+    lo, hi = (np.array([b[i] for b in bounds], float) for i in (0, 1))
+    return np.maximum(0.0, np.maximum(lo - v, v - hi))
 
 
 def _hand_points(arm):
@@ -1151,13 +1242,19 @@ def final(st, S, grip):
         out['room'][k], out['margin'][k] = rm, rowarm.finger_margins(p.arm, S['v'][k])
         out['opening'][k], out['thumb_mc'][k] = info['opening'], info['thumb_mc']
     past = np.degrees([S['v'][k, 3] - straightest(st.arms[k], S['v'][k, :23]) for k in range(ns)])
-    if not (out['room'].min() >= 0.0 and out['margin'].min() >= -1e-6 and past.min() > 0.0):
+    outside = np.array([outside_bounds(S['v'][k], bounds(st, k, grip)) for k in range(ns)])
+    if not (out['room'].min() >= 0.0 and out['margin'].min() >= -1e-6 and past.min() > 0.0
+            and outside.max() <= BOUND_TOL):
         k = int(np.argmin(out['room'].min(1)))
         why = 'sample %d ends past a level or a limit: %s %+.3g' % (k, HOLD[int(np.argmin(out['room'][k]))],
                                                                    out['room'][k].min())
         if past.min() <= 0.0:
             k = int(np.argmin(past))
             why = 'sample %d ends with its elbow bent backward, %.2f deg past straight' % (k, -past[k])
+        elif out['room'].min() >= 0.0 and out['margin'].min() >= -1e-6:
+            k = int(np.argmax(outside.max(1)))
+            j = int(np.argmax(outside[k]))
+            why = 'sample %d ends outside its own bounds: %s by %.3g' % (k, UNKNOWNS[j], outside[k, j])
         e = IkNotConverged(k, dict(room=out['room'][k], past=past), why)
         e.partial = S
         raise e

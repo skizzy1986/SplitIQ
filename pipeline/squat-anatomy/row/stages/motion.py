@@ -80,7 +80,7 @@ def compute(sh, ctx, model, zs, za, log=print):
     P, Q, sig, shapes, hold, G, read, turn = motion.bake(model, refs, poses, log)
     front, keep = motion.held(model)
     frames = motion.frame_table(zs['frames'], za['C'], seat_x(sh, ctx, zs), value['seat_top_y'], za['handle_x'],
-                                value['handle_y'], ctx.skin.gk)
+                                za['handle_y'], ctx.skin.gk)
     cm, lq = cs.cm_arrays(sh), sh.meta['LQ']
     ref = judge.reference(sh, ('cm',))
     rows, V = [], []

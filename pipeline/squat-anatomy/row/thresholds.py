@@ -66,9 +66,9 @@ POSE_SEAT_DEG = 0.5
 # On the committed solve that is 35 of the 48 samples; the count moves with the solve.
 POSE_STRAIGHT_DEG = 30.5
 
-# The arm solve: the hand-in-handle penetration level the spike accepted, and how many SDs of the measured elbow
-# angle the solved one may sit from its target.
-IK_PEN_OK, IK_ELBOW_SD = spike.IK_PEN_OK, 1.0
+# The arm solve: the hand-in-handle penetration level the spike accepted. (How far the solved elbow may sit from the
+# data's angle is the solve's own band, row/model/armrow.py's ELBOW_BAND.)
+IK_PEN_OK = spike.IK_PEN_OK
 
 # The hand closed on the handle (spec-759 errata row 16): the snug-fit term no higher than it reads for /squat's
 # own hand on its bar (core.arm.cost3 at the squat's arm solution: 0.04526).

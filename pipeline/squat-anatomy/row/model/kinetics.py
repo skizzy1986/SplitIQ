@@ -218,13 +218,13 @@ def moments(seg, J, force, handle, seat):
 def cycle(frames, names, C, gk, handle_x, handle_y, seat, ctx, static):
     """The handle force and every sample's reactions and moments: {key: (49,)}, sample 48 the copy of sample 0, and
     the force's fit. ``frames`` (49, n, 4, 4) in ``names``' order; ``C`` (49, 21, 4, 4) in core.skin's ``gk`` order;
-    ``seat`` (49, 2)."""
+    ``handle_x``, ``handle_y`` (49,); ``seat`` (49, 2)."""
     F, fitted = handle_force(handle_x)
     rows = []
     for k in range(len(frames) - 1):
         Fr = dict(zip(names, frames[k]))
         seg, J = segments(Fr, dict(zip(gk, C[k])), ctx, static)
-        rows.append(moments(seg, J, F[k], (handle_x[k], handle_y), seat[k]))
+        rows.append(moments(seg, J, F[k], (handle_x[k], handle_y[k]), seat[k]))
     rows.append(rows[0])
     out = {key: np.array([r[key] for r in rows]) for key in rows[0]}
     out['F'] = F

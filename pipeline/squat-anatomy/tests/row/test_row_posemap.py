@@ -302,15 +302,15 @@ def test_the_summary_records_each_coordinate_at_every_sample_and_the_elbows_seat
 
 
 @pytest.mark.arm_models
-def test_the_real_arm_over_the_committed_stroke_is_refused(need_armmodels, stroke_cache, armik_cache, upper_cache):
-    """Holzbaur's elbow and forearm read from the committed stroke and arm solve, on the registrations of Seth's
-    humerus, ulna and radius, bound in the rest pose (every arm frame the identity). The committed solve turns its
-    elbow about the squat's hinge and holds its forearm by the reading #956 replaces, so the map refuses it on two
-    counts: the forearm is outside its range where the arm is straight, and the elbow's seat moves. The third reason
-    is the bind's own and no solve removes it: the rest pose's elbow is outside the model's range, which is why the
-    arm's curves are to be bound in a mid-stroke pose."""
-    # these pins describe the committed solve bound at rest; when #956's arm pose lands they give way to a test
-    # that the re-solved arm, bound in its own pose, is accepted
+def test_the_real_arm_over_the_committed_stroke_holds_but_for_the_elbow_at_the_finish(need_armmodels, stroke_cache,
+                                                                                    armik_cache, upper_cache):
+    """Holzbaur's elbow and forearm read from the committed stroke and arm solve (#956's), on the registrations of
+    Seth's humerus, ulna and radius. The solve turns its elbow about the row's own hinge and holds the forearm inside
+    its measured range, so the forearm is inside the model's range at every sample and the elbow's seat does not
+    move through the stroke. One thing is left, whatever pose the arm is bound in: at the finish the model's elbow
+    reads 139.56 degrees (the row's own reading there is 136.77, inside Soucie's 144.6), past the 130 the model's
+    coordinate ends at. Bound in the rest pose (every arm frame the identity) the map refuses two more things, the
+    rest pose's own: its elbow is outside the model's range, and its seat is not the stroke's."""
     from row import inputs
     from row.model import osim
     from row.stages.upper import poses
@@ -322,7 +322,8 @@ def test_the_real_arm_over_the_committed_stroke_is_refused(need_armmodels, strok
            for b in ('humerus', 'ulna', 'radius')}
     rest = {group: np.eye(4) for group in armreg.BODIES.values()}
     by_row = armik_cache['info'][:48, 0]
-    got = posemap.read(model, reg, poses(stroke_cache, armik_cache), rest)
+    frames = poses(stroke_cache, armik_cache)
+    got = posemap.read(model, reg, frames, rest)
     e, p = got['elbow_flexion'], got['pro_sup']
     elbow, forearm = np.degrees(e.values), np.degrees(p.values)
     assert len(elbow) == len(forearm) == 50 and elbow[49] == elbow[1] and forearm[49] == forearm[1]
@@ -330,38 +331,46 @@ def test_the_real_arm_over_the_committed_stroke_is_refused(need_armmodels, strok
     def span(a):
         return round(a.min(), 2), int(a.argmin()), round(a.max(), 2), int(a.argmax())
 
-    # the elbow: outside its range in the rest pose, inside it at all 49 samples, and beside the row's own angle
+    # the elbow: outside its range in the rest pose and at the finish, and beside the row's own angle
     stroke = elbow[1:49]
     assert np.degrees(e.range) == pytest.approx([0.0, 130.0]) and round(elbow[0], 2) == 140.05
-    assert span(stroke) == (3.94, 2, 129.77, 19)
-    assert (round((stroke - by_row).min(), 2), round((stroke - by_row).max(), 2)) == (-3.28, 6.61)
-    # its remainder is not constant: 41 of the 48 samples sit the seat limit or more from the rest pose's
+    assert span(stroke) == (1.99, 2, 139.56, 19) and np.flatnonzero(stroke > 130.0).tolist() == [19]
+    assert round(by_row[19], 2) == 136.77
+    assert (round((stroke - by_row).min(), 2), round((stroke - by_row).max(), 2)) == (-5.49, 2.80)
+    # its remainder is constant through the stroke, 10 degrees from the rest pose's
     over = e.remainder[1:49]
-    assert round(e.remainder[0], 2) == 30.01 and span(over) == (18.10, 2, 30.26, 21)
-    assert int((np.abs(over - e.remainder[0]) >= th.POSE_SEAT_DEG).sum()) == 41
-    assert [round(g * 1e3, 2) for g in (e.gap[0], e.gap[1:49].min(), e.gap[1:49].max())] == [16.27, 3.62, 15.45]
+    assert round(e.remainder[0], 2) == 30.01 and (round(over.min(), 2), round(over.max(), 2)) == (19.68, 19.68)
+    assert over.max() - over.min() < 1e-3
+    assert int((np.abs(over - e.remainder[0]) >= th.POSE_SEAT_DEG).sum()) == 48
+    assert [round(g * 1e3, 2) for g in (e.gap[0], e.gap[1:49].min(), e.gap[1:49].max())] == [16.27, 3.68, 3.75]
 
     # the forearm: the row's own forearm turn, x[4], less 4.12 degrees, at every sample and in the rest pose (x[4] 0)
     turn = forearm[1:49]
     assert np.abs(turn - (np.degrees(armik_cache['x'][:48, 4]) - 4.12)).max() < 0.01 and abs(forearm[0] + 4.12) < 0.01
     assert np.degrees(p.range) == pytest.approx([-90.0, 90.0]) and round(forearm[0], 2) == -4.13
-    assert span(turn) == (103.95, 19, 113.48, 24)
+    assert span(turn) == (11.97, 2, 71.43, 21)
     straight = by_row <= th.POSE_STRAIGHT_DEG
     assert int(straight.sum()) == 35
-    assert (round(turn[straight].min(), 2), round(turn[straight].max(), 2)) == (109.73, 110.68)
+    assert (round(turn[straight].min(), 2), round(turn[straight].max(), 2)) == (11.97, 39.11)
     # its joint follows our two bones closely: far under the guard
     assert p.remainder.max() < th.POSE_REMAINDER_DEG
-    assert [round(r, 2) for r in (p.remainder[0], p.remainder[1:49].min(), p.remainder[1:49].max())] == [1.73, 2.14, 2.17]
+    assert [round(r, 2) for r in (p.remainder[0], p.remainder[1:49].min(), p.remainder[1:49].max())] == [1.73, 1.88, 2.19]
 
-    said = ('elbow_flexion is 140.05 deg in the bind pose, outside 0 to 130; '
-            'pro_sup is outside -90 to 90 at 35 of the 35 samples with the arm straight, furthest at sample 2: '
-            '110.68 deg; '
-            'joint elbow misses our bones by 18.10 to 30.26 deg over the stroke against 30.01 in the bind pose: its '
-            'seat moves 11.91 deg at sample 2, limit 0.5')
+    finish = 'elbow_flexion is outside 0 to 130 at 1 of the 48 samples, furthest at sample 19: 139.56 deg'
+    said = ('elbow_flexion is 140.05 deg in the bind pose, outside 0 to 130; ' + finish + '; '
+            'joint elbow misses our bones by 19.68 to 19.68 deg over the stroke against 30.01 in the bind pose: its '
+            'seat moves 10.33 deg at sample 19, limit 0.5')
     assert posemap.refusal(got, by_row) == said
     with pytest.raises(posemap.PoseRefused, match=re.escape(f'pose map refused: {said}')):
         posemap.accept(got, by_row)
     seat = posemap.summary(got)['seat']
     assert (round(seat['remainder'], 2), round(seat['gap'] * 1e3, 2), round(seat['moved'], 2), seat['sample']) == (
-        30.01, 16.27, 11.91, 2)
+        30.01, 16.27, 10.33, 19)
     assert posemap.summary(got)['pro_sup']['samples'] == pytest.approx(turn.tolist(), abs=1e-12)
+
+    # bound in a pose of its own (the catch, mid-drive), only the finish's elbow is left
+    for k in (0, 10):
+        own = posemap.read(model, reg, frames, frames[k])
+        assert posemap.refusal(own, by_row) == finish
+        seat = posemap.summary(own)['seat']
+        assert (round(seat['remainder'], 2), round(seat['gap'] * 1e3, 2)) == (19.68, 3.68) and seat['moved'] < 1e-3

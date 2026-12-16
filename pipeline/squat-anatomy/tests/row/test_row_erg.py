@@ -22,6 +22,9 @@ def test_every_entry_has_a_value_a_unit_a_status_and_a_source_that_resolves():
     assert list(erg.ERG) == ['seat_top_y', 'ischial_tissue', 'footplate_deg', 'footrest_spacing', 'footrest_width',
                              'footrest_splay', 'footrest_len', 'ankle_x', 'ankle_y', 'handle_r', 'handle_len',
                              'handle_bend', 'handle_y', 'grip_tissue', 'rail_len', 'flywheel_dx']
+    # nor the handle's line (#956), for the same reason: beside the table, each entry held to the same rule
+    assert erg.check(erg.HANDLE_LINE) is erg.HANDLE_LINE and list(erg.HANDLE_LINE) == ['handle_rise', 'handle_catch_x']
+    assert all(set(e) == {'value', 'unit', 'status', 'ref', 'note'} and e['unit'] == 'm' for e in erg.HANDLE_LINE.values())
 
 
 def test_the_two_values_read_from_the_data_are_filled_in_on_a_copy():

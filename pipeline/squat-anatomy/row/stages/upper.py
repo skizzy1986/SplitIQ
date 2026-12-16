@@ -252,7 +252,8 @@ def held(rig, frames, ref):
 
 def compute(sh, ctx, zs, za, log=print):
     names = [m['name'] for m in sh.meta['muscles']]
-    rig = upper.rig(sh, ctx, upper.grip_of(za['C'][0], ctx.skin.gk))
+    rig = upper.rig(sh, ctx, upper.grip_of(za['C'][0], ctx.skin.gk),
+                    upper.thumb_of(za['C'][0], za['mc1'][0], ctx.skin.gk))
     frames = poses(zs, za)
     ref = judge.reference(sh, ('st', 'lb'))
     squat0 = judge.squat_body(sh, 0, ('st', 'lb'))

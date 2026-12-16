@@ -130,7 +130,7 @@ def compute(sh, ctx, zs, za, zm, log=print):
     setup = stroke.setup(sh, ctx, table, zs['girdle'])
     names = [m['name'] for m in sh.meta['muscles']]
     tendons = {i for i, m in enumerate(sh.meta['muscles']) if m['act'] is None}
-    handle_y = value['handle_y']
+    handle_y = za['handle_y']
     seat = zm['frames'][:, motion_model.FRAMES.index('seat'), :2]
 
     m, fit = kinetics.cycle(zs['frames'], stroke.FRAMES, za['C'], ctx.skin.gk, za['handle_x'], handle_y, seat, ctx,

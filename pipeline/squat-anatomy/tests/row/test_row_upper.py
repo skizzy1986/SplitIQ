@@ -67,7 +67,8 @@ from row.skinfixture import dense  # noqa: E402
 @pytest.fixture(scope='module')
 def rig(shipped, ctx, armik_cache, need_stl):
     need_stl(STL_BUILD)
-    return model_upper.rig(shipped, ctx, model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk))
+    return model_upper.rig(shipped, ctx, model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk),
+                           model_upper.thumb_of(armik_cache['C'][0], armik_cache['mc1'][0], ctx.skin.gk))
 
 
 def test_at_the_base_configuration_st_and_lb_rest_where_they_are(rig):

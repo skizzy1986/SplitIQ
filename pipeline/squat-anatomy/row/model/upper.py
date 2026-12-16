@@ -8,9 +8,11 @@ parts the squat rebuilds from their BodyParts3D STLs: those rest where squat/sta
 configuration (called, not copied). lb rests where the base page has it, in the trunk's shared rest space.
 
 Frames. thorax, clavicle_r, scapula_r, humerus_r, ulna_r, radius_r, hand_r; an arm frame is the thorax frame times
-that group's arm transform. The fingers do not get frames: the grip does not change through the stroke, so a
-vertex's rest position is pre-posed by the grip of each finger group it is weighted to (that group's transform
-relative to the hand), and the weight moves to the hand. The finger bones are baked into hand_r the same way.
+that group's arm transform. The fingers do not get frames: a vertex's rest position is pre-posed by the catch grip
+of each finger group it is weighted to (that group's transform relative to the hand at the catch), and the weight
+moves to the hand. The finger bones are baked into hand_r the same way, and the thumb's first metacarpal with its
+base joint's turn. So the hand that is posed keeps the catch grip through the stroke, where the arm solve lets the
+grip loosen (docs/SIMPLIFICATIONS.md).
 
 Starting weights. The squat's own: st_W for the st vertices it keeps; for the six rebuilt parts the two-frame
 weight upper3 gives each vertex, read back from upper3 itself by posing it with a pure translation of the humerus
@@ -35,6 +37,7 @@ from core.dqs import dqs
 from core.geom import inv
 from core.skin import adjacency, group_of_pid, smooth
 from row.model import collide, judge, trunkblend
+from row.model.rowarm import MC1
 from row.thresholds import UPPER_MAX_DEPTH_MM, VOLUME_BAND_PTS
 from row.model.squatdata import TRUNK
 from row.skinfixture import dense, pack_slots
@@ -196,14 +199,19 @@ def fold_fingers(V, W, grip):
     return out, W7
 
 
-def bone_split(base, gk, grip):
+def bone_split(base, gk, grip, thumb=None):
     """The squat's thoraxR bones at rest, split by part id into the six arm groups and what remains: group ->
-    (V, F, part id). The finger and thumb bones go into hand_r, posed by the grip."""
+    (V, F, part id). The finger and thumb bones go into hand_r, posed by the grip. ``thumb``: the thumb's first
+    metacarpal against the hand (thumb_of), which core.skin keeps in the hand's group; None leaves it where the
+    squat's hand has it."""
     V, pid = base.pr.copy(), base.pidr
     key = np.array([group_of_pid(int(p)) for p in pid])
     for j, g in enumerate(gk[NFIX:]):
         m = key == g
         V[m] = V[m] @ grip[j][:3, :3].T + grip[j][:3, 3]
+    if thumb is not None:
+        m = np.asarray(pid) == MC1
+        V[m] = V[m] @ thumb[:3, :3].T + thumb[:3, 3]
     group = np.array([FRAME_OF.get(k, 'hand_r') if k != 'thx' else 'thoraxR' for k in key])
     faces = np.asarray(base.ir, np.int64)
     if not (group[faces] == group[faces[:, :1]]).all():
@@ -267,9 +275,9 @@ def lb_frames_weights(sh, WL):
     return TRUNK + tuple(judge.ARM_GROUPS[j - len(TRUNK)] for j in used), W[:, cols]
 
 
-def rig(sh, ctx, grip):
+def rig(sh, ctx, grip, thumb=None):
     """The rig from the squat's own weights. ``grip`` (14, 4, 4): each finger group's transform relative to the
-    hand, from the arm solve."""
+    hand, from the arm solve; ``thumb``: the first metacarpal's (bone_split)."""
     S, W, L, WL, rest = weights(ctx, grip)
     st_bi, st_bw = pack_slots(W)
     lb_frames, WLf = lb_frames_weights(sh, WL)
@@ -278,7 +286,7 @@ def rig(sh, ctx, grip):
                st_idx=np.asarray(rest.SI, np.int64), st_mid=np.asarray(rest.SM, int), st_tw=np.asarray(rest.STW),
                lb=L, lb_bi=lb_bi, lb_bw=lb_bw, lb_W=dense(lb_bi, lb_bw, len(lb_frames)), lb_frames=lb_frames,
                lb_idx=ctx.base.arr['lb_idx'].reshape(-1, 3).astype(np.int64), lb_mid=sh.arr['lb_mid'].astype(int),
-               bones=bone_split(ctx.base, ctx.skin.gk, grip))
+               bones=bone_split(ctx.base, ctx.skin.gk, grip, thumb))
 
 
 def ends(rig, names):
@@ -309,6 +317,12 @@ def grip_of(C, gk):
     (21, 4, 4) in core.skin's group order."""
     hand = list(gk).index('hand')
     return np.array([inv(C[hand]) @ C[j] for j in range(hand + 1, len(gk))])
+
+
+def thumb_of(C, mc1, gk):
+    """The thumb's first metacarpal against the hand (4x4) at one sample: the arm solve's ``mc1``, which carries the
+    base joint's turn, in the hand's transform of C (21, 4, 4)."""
+    return inv(C[list(gk).index('hand')]) @ mc1
 
 
 def arm_frames(F, C):

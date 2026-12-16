@@ -40,8 +40,9 @@ JOINTS = tuple(f'{f} {j}' for f in FINGER_NAMES for j in ('knuckle', 'middle', '
 FINGERS = dict(index=((86.0, 25.7), (97.2, 13.7), (81.6, 6.0)), middle=((86.6, 24.7), (96.2, 15.6), (84.5, 8.4)),
                ring=((84.2, 22.3), (96.0, 16.2), (82.1, 8.1)), little=((85.0, 26.3), (91.8, 13.2), (84.6, 6.8)))
 # The thumb's knuckle and end joint (deg: flexion, extension): Barakat et al. 2013, the means of 100 thumbs
-# (barakat2013). The end joint's extension is held at 0, a design number of ours: the source measures 12.
-THUMB = ((60.0, 8.1), (88.0, 0.0))
+# (barakat2013). The end joint's extension is held at THUMB_END_EXT, a design number of ours: the source measures 12.
+THUMB_END_EXT = 0.0
+THUMB = ((60.0, 8.1), (88.0, THUMB_END_EXT))
 FINGER_LIMITS = np.array([FINGERS[f][j] for f in FINGER_NAMES for j in range(3)] + list(THUMB), float)
 # The thumb's first bone against the index finger's (deg): Holzbauer et al. 2021, the means of 29 adults, active
 # (holzbauer2021). The angle between the two bones is at least their adducted 23.0; its part in the palm's plane, away
@@ -258,8 +259,10 @@ def finger_margins(arm, x):
 
 def thumb_mc(arm, x):
     """The thumb's first metacarpal against the second, from the two bones' long axes (deg): the angle between them;
-    its radial part (the difference of the two axes' directions in the palm's plane, + the thumb away from the
-    index); its palmar part (the difference of their angles out of the palm's plane, + toward the palm's side)."""
+    its radial part (the difference of the two axes' directions in the plane of the third metacarpal and the palm's
+    radial direction, + the thumb away from the index); its palmar part (the difference of their angles out of the
+    palm's own plane, the one its normal gives, + toward the palm's side). The third metacarpal lies 4.5 degrees out
+    of the palm's own plane, so the two parts are read against planes that far apart (docs/SIMPLIFICATIONS.md)."""
     h = arm.hand
     palmar, radial = (x[21], x[22]) if len(x) > 21 else (0.0, 0.0)
     a1 = Rof(rot_about(h.radial_axis, radial, h.base) @ rot_about(h.palmar_axis, palmar, h.base)) @ h.mc1

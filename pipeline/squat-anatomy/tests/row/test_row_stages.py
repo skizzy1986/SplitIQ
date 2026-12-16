@@ -317,7 +317,7 @@ def test_an_arm_solve_that_is_refused_leaves_its_partial_solution_and_one_line(t
     import numpy as np
     found = dict(status=0, pen=0.1834, snug=1.8174, elbow=111.1, target=124.7, edge=0.24, edge_max=0.2513, thumb=-0.02)
 
-    def refuse(sh, ctx, z, log=print):
+    def refuse(sh, ctx, z, log=print, keep=None):
         e = armrow.IkNotConverged(19, found)
         e.partial = dict(x=np.zeros((49, 21)), status=np.where(np.arange(49) == 19, 1, 0))
         raise e

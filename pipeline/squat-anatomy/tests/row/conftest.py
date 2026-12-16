@@ -75,6 +75,49 @@ def armik_cache(paths):
 
 
 @pytest.fixture(scope='session')
+def x_squat(paths):
+    """The squat's own arm solution (the committed cache)."""
+    import numpy as np
+    return np.load(paths.v3 / 'armik4_x.npy')
+
+
+@pytest.fixture(scope='session')
+def arm_stroke(shipped, ctx, stroke_cache, x_squat, need_stl):
+    """The arm solve's inputs, rebuilt from the committed stroke (the arm reads six STLs)."""
+    from row.stages import armik
+    from squat.inputs import STL_BUILD
+    need_stl(STL_BUILD)
+    return armik.setup(shipped, ctx, stroke_cache, x_squat)
+
+
+@pytest.fixture(scope='session')
+def catch_grip(arm_stroke):
+    """The recorded catch grip, read back onto the level handle (armrow.catch_grip)."""
+    from row.model import armrow
+    return armrow.catch_grip(arm_stroke, log=lambda *a: None)[0]
+
+
+_STRAIGHTEST = {}       # (arm, the pose but for its elbow) -> the arm (kept, so its id is not reused) and the angle
+
+
+@pytest.fixture
+def straightest_once(monkeypatch):
+    """armrow.straightest worked out once a session for each arm and pose. Every test that ends a stroke asks it of the
+    committed stroke's 48 poses, and its scan is most of what ending a stroke costs."""
+    import numpy as np
+
+    from row.model import armrow
+    real = armrow.straightest
+
+    def once(arm, x):
+        key = (id(arm), np.asarray(x[:3], float).tobytes(), np.asarray(x[4:23], float).tobytes())
+        if key not in _STRAIGHTEST:
+            _STRAIGHTEST[key] = (arm, real(arm, x))
+        return _STRAIGHTEST[key][1]
+    monkeypatch.setattr(armrow, 'straightest', once)
+
+
+@pytest.fixture(scope='session')
 def upper_cache(paths):
     """The committed upper body (pipeline/row/upper.npz) as a dict of arrays, in the file's order."""
     return _cache(paths, 'upper.npz')

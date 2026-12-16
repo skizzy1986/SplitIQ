@@ -77,8 +77,8 @@ def pose7(M):
 
 def frame_table(F, C, seat_x, seat_y, handle_x, handle_y, gk):
     """(49, 21, 7). F (49, 13, 4, 4): the stroke's frames in FRAMES' first 13; C (49, 21, 4, 4): the arm's group
-    transforms in core.skin's order ``gk``; seat_x, handle_x (49,). Each frame's quaternion keeps its sign from
-    sample to sample; the last sample is the first."""
+    transforms in core.skin's order ``gk``; seat_x, handle_x, handle_y (49,). Each frame's quaternion keeps its sign
+    from sample to sample; the last sample is the first."""
     ns = len(F)
     keys = dict(clavicle_r='cla', scapula_r='sca', humerus_r='hum', ulna_r='uln', radius_r='rad', hand_r='hand')
     out = np.zeros((ns, len(FRAMES), 7))
@@ -89,7 +89,7 @@ def frame_table(F, C, seat_x, seat_y, handle_x, handle_y, gk):
         for g in ARM_GROUPS:
             out[k, FRAMES.index(g)] = pose7(F[k, thorax] @ C[k, list(gk).index(keys[g])])
         out[k, FRAMES.index('seat')] = [seat_x[k], seat_y, 0, 0, 0, 0, 1]
-        out[k, FRAMES.index('handle')] = [handle_x[k], handle_y, 0, 0, 0, 0, 1]
+        out[k, FRAMES.index('handle')] = [handle_x[k], handle_y[k], 0, 0, 0, 0, 1]
     for k in range(1, ns):
         flip = np.einsum('jk,jk->j', out[k, :, 3:], out[k - 1, :, 3:]) < 0
         out[k, flip, 3:] *= -1

@@ -2,12 +2,14 @@
 armik.npz.
 
 Reads stroke.npz, the shipped squat, the squat's arm (which reads six BodyParts3D STLs: scripts/fetch_stl.sh) and
-the squat's own arm solution, whose closed hand the catch grip starts from. CI has the STLs but does not run this:
-it is about an hour of solving in one process, and its result may differ in the last bits between CPUs; CI reads the
-committed cache.
+the squat's own arm solution, whose closed thumb says which way the row's thumb bends. CI has the STLs but does not
+run this: it is most of an hour of solving in one process, and its result may differ in the last bits between CPUs;
+CI reads the committed cache.
 
 While it runs, the state so far is kept in out/row/armik-partial.npz after every step of the solve's order. A solve
 that is refused leaves that file, writes nothing else and is refused in one line; a solve that ends well removes it.
+A solved stroke is refused too if the forearm's turn, the hand's slip round the handle or the upper arm's turn about
+its own length moves more than STEP_CEILING between two neighbouring samples.
 """
 from dataclasses import dataclass, fields
 
@@ -22,7 +24,11 @@ from squat.stages._io import cache as squat_cache
 
 OUTPUTS = ('armik.npz',)
 PARTIAL = 'armik-partial.npz'
-STEP_CEILING = 15.0                 # deg: the most the forearm, the slip or the upper arm's own turn may move in a step
+STEP_CEILING = 15.0                 # deg: the most each of CEILED may move between two neighbouring samples
+# armrow.steps' names. The shoulder's axial reading is reported beside them and not held: it is one angle of three in
+# a sequence and jumps near the sequence's pole while the bone turns little (armrow.true_turn).
+CEILED = dict(forearm='the forearm\'s turn', slip='the hand\'s slip round the handle',
+              turn='the upper arm\'s turn about its own length')
 
 
 @dataclass(frozen=True, eq=False)
@@ -43,9 +49,7 @@ class Result:
     #                         this plus its radius plus 5 mm
     C: np.ndarray           # (49, 21, 4, 4) the arm's group transforms in thorax rest space, in core.skin's group
     #                         order (thorax, clavicle, scapula, humerus, ulna, radius, hand, 14 phalanx groups)
-    grip_runs: np.ndarray   # (1 or 2, 4) the catch grip's solve and its restart: status, iterations, evaluations,
-    #                         objective
-    grip_x: np.ndarray      # (24,) its solution: 23 angles and the handle's x
+    grip_x: np.ndarray      # (24,) the catch grip's own pose (row/model/catchgrip.py): 23 angles and the handle's x
     thumb_base: np.ndarray  # (49, 2) the thumb base joint's two turns (rad): palmar, radial
     thumb_mc: np.ndarray    # (49, 3) the thumb's first bone against the index finger's (deg): total, radial, palmar
     handle_y: np.ndarray    # (49,) the handle axis's height (m): the erg's line at handle_x
@@ -64,6 +68,8 @@ class Result:
     grip_turn: np.ndarray   # () the hand's turn round the handle at the catch grip's own solve (rad): slip's zero
     line: np.ndarray        # (2, 2) the handle line's ends: (x, y) at the catch, (x, y) at the finish
     elbow_past: np.ndarray  # (49,) how far each elbow is on its flexing side of straight (deg): armrow.straightest
+    twin: np.ndarray        # (49,) where two poses cost the same and the tie rule chose (armrow.three_starts), how
+    #                         far apart they were (deg); 0 at every other sample
 
 
 def frames_at(z, k):
@@ -160,7 +166,19 @@ def report(st, r, log):
         'ended on a line search a second run reproduced (status %d): %s' % (
             f['slip'].min(), f['slip'].max(), r['elbow_past'].min(), armrow.LINESEARCH,
             np.flatnonzero(r['status'][:-1] == armrow.LINESEARCH).tolist() or 'none'))
+    log('twins, where two poses cost the same and the one nearer its neighbours stands (sample: degrees apart): %s' % (
+        ', '.join('%d: %.2f' % (k, r['twin'][k]) for k in np.flatnonzero(r['twin'][:-1])) or 'none'))
     return f
+
+
+def ceiling(f):
+    """The step of a solved stroke's figures that passes STEP_CEILING by most: (what moved, deg, the sample it
+    moved from), or None."""
+    over = {q: f['largest'][q] for q in CEILED if f['largest'][q][0] > STEP_CEILING}
+    if not over:
+        return None
+    q = max(over, key=lambda name: over[name][0])
+    return CEILED[q], over[q][0], over[q][1]
 
 
 def compute(sh, ctx, z, log=print, keep=None):
@@ -172,19 +190,25 @@ def compute(sh, ctx, z, log=print, keep=None):
         'at the catch; hip centre %.3f and %.3f m' % (
             yc, xc, yf, xf, 1e3 * (yf - yc), xc - xf, np.degrees(np.arctan((yf - yc) / (xc - xf))), st.handle_y,
             st.front[0], st.hip_x[0], st.hip_x[stroke.DRIVE]))
-    r = armrow.solve(st, x_squat, log, keep)
+    r = armrow.solve(st, log, keep)
     f = report(st, r, log)
     v = r['v']
+    past = ceiling(f)
+    if past:
+        e = armrow.IkNotConverged(past[2], dict(steps=f['largest']), '%s moves %.2f deg from sample %d to the next, '
+                                  'past the ceiling of %g deg' % (*past, STEP_CEILING))
+        e.partial = r
+        raise e
     C = [arm.transforms(vk[:23]) for arm, vk in zip(st.arms, v)]
     return Result(x=v[:, :21], handle_x=v[:, 23], grip=r['grip_x'][7:21], girdle=np.asarray(z['girdle'], float),
                   terms=r['terms'], nfev=r['nfev'], status=r['status'], info=r['info'], nit=r['nit'], front=st.front,
-                  C=np.array([[c.get(g, np.eye(4)) for g in ctx.skin.gk] for c in C]), grip_runs=r['grip_runs'],
-                  grip_x=r['grip_x'], thumb_base=v[:, 21:23], thumb_mc=r['thumb_mc'],
+                  C=np.array([[c.get(g, np.eye(4)) for g in ctx.skin.gk] for c in C]), grip_x=r['grip_x'],
+                  thumb_base=v[:, 21:23], thumb_mc=r['thumb_mc'],
                   handle_y=r['info'][:, armrow.INFO.index('handle_y')],
                   slip=np.r_[f['slip'], f['slip'][0]], mc1=np.array([c['mc1'] for c in C]), room=r['room'],
                   margin=r['margin'], opening=r['opening'], forearm_target=r['forearm_target'], starts=r['starts'],
                   rounds=r['rounds'], grip_turn=np.array(r['grip_turn']), line=np.array(st.line),
-                  elbow_past=r['elbow_past'])
+                  elbow_past=r['elbow_past'], twin=r['twin'])
 
 
 def run(paths, in_dir, out_dir, log=print, workers=1):

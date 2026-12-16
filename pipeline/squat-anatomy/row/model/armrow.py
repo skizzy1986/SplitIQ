@@ -12,12 +12,14 @@ grip allows with the whole hand on it.
 The unknowns at a sample, 24: the shoulder (a rotation vector), the elbow, the forearm's turn, the wrist's bend and
 tilt, the fingers' twelve hinges and the thumb's two, the thumb base joint's two turns, and the handle's place.
 
-The grip. It is solved once, at the catch (``catch_grip``): the fingers curled on the handle, the thumb underneath
-with its end bone drawn to the index and middle fingers' end bones, the wrist straight, the handle level at the erg's
-own height (the stroke's line is 0.3 mm above that at the catch). At the catch the grip is that grip. At every other
-sample it may loosen and never tighten: each hinge may open by up to OPEN_MAX and not close past the catch grip,
-opening costs a little, the fingers' middle and end bones stay on the handle and the thumb's end bone by the two
-fingers' ends. So the hand may turn a little round the handle as the arm bends (the slip), as a rower's does.
+The grip. The closed grip's rule (``grip_solve``): the fingers curled on the handle, the thumb underneath with its
+end bone drawn to the index and middle fingers' end bones, the wrist straight, the handle level at the erg's own
+height (the stroke's line is 0.3 mm above that at the catch). That rule leaves some joints of the thumb and the
+fingers free inside a flat cost, so the stroke is built on one solution of it, recorded (row/model/catchgrip.py) and
+read back (``catch_grip``). At the catch the grip is that grip. At every other sample it may loosen and never
+tighten: each hinge may open by up to OPEN_MAX and not close past the catch grip, opening costs a little, the
+fingers' middle and end bones stay on the handle and the thumb's end bone by the two fingers' ends. So the hand may
+turn a little round the handle as the arm bends (the slip), as a rower's does.
 
 The rule at a sample (``rule``). Every limit is a constraint, held HOLD_MARGIN inside itself (HOLD): the shoulder's,
 the elbow's and the forearm's sourced ranges, the wrist's, the fingers' and the thumb's (the hinges' boxes), the
@@ -38,25 +40,26 @@ in the body decides how the forearm is turned, an anchor holds it near ANCHOR_AT
 one objective (``objective``).
 
 The order (``solve``), each step named in the log:
-1. the catch grip;
-2. a chain along the drive to the sample before the finish, each sample from the one before, the rule alone;
-3. the finish by stages: the handle allowed FINISH_STAGES off the trunk's stop, each stage from the one before (a
-   start carried straight onto the stop does not solve);
-4. a chain outward from the finish, back to the catch and on round the recovery; these poses replace step 2's;
-5. rounds, each sample re-solved from its own pose against its neighbours: one plain, one with every forearm target
+1. the catch grip, read back;
+2. the finish, from a start built on the handle (``finish_start``), by stages: the handle allowed FINISH_STAGES off
+   the trunk's stop, each stage from the one before (a start put straight onto the stop does not solve);
+3. a chain outward from the finish, back to the catch and on round the recovery, each sample from the one nearer
+   the finish, the rule alone;
+4. rounds, each sample re-solved from its own pose against its neighbours: one plain, one with every forearm target
    moved by PROBE, from which each sample's stiffness and preference in forearm turn are read and the linked
    equations of the fixed point solved (``fixed_point``), then one at that solution's targets, until every sample
    was solved against the forearm target its neighbours now give it, within FIXED_POINT;
-6. three starts at every sample under the whole objective: the pose held, and one carried from each neighbour (the
+5. three starts at every sample under the whole objective: the pose held, and one carried from each neighbour (the
    finish by its stages from each side). The lowest standing objective stands; of two poses that cost the same the
-   one nearer its neighbours' mean stands.
+   one nearer its neighbours' mean stands, and the sample is reported as a twin.
 
 A solve is SLSQP on the rule, slopes by one set of forward differences. One that ends on an iteration cap, or
 outside a level or limit, does not stand; one whose line search gives up is run once more from where it stopped
 and stands only if that run ends on a tolerance or reproduces it. Nothing is loosened to get past a solve that does
-not stand: the catch grip not converging after one restart, a stage of the finish failing, a sample standing
-neither after its chain nor after a round, a round raising the objective, a start still lower after one more round,
-or an elbow that ends bent backward (``straightest``) is refused (IkNotConverged).
+not stand: the recorded grip not standing, the finish's built start lying outside the arm's limits, a stage of the
+finish failing, a sample standing neither after its chain nor after a round, a round raising the objective, a start
+still lower after one more round, or an elbow that ends bent backward (``straightest``) is refused
+(IkNotConverged).
 
 The forearm (#956). What ``forearm`` names is the radius's own turn on the ulna (``pronation``), zero at neutral.
 The elbow (#956) turns about the arm model's own hinge (row/model/elbowaxis.py), on which the row's arm is seated.
@@ -75,7 +78,7 @@ from scipy.spatial.transform import Rotation as Rot
 from core.geom import inv, tpts
 from core.skin import group_of_pid
 from row.model import curveskin as cs
-from row.model import ertelgraphs, rowarm
+from row.model import catchgrip, ertelgraphs, rowarm
 from row.model.erg import handle_line
 from row.thresholds import IK_PEN_OK, IK_SNUG_OK
 
@@ -149,10 +152,14 @@ SAME_POINT = 1e-6                   # rad and m: a second run ending this close 
 # a start's fit: a degree off the elbow's target weighs as 5 mm of the hand off its place
 START_DEG_M = 0.005
 SCAN_DEG = 2.0                      # deg: the step of the scan for the elbow's straightest angle
+SWING_STEP = 15.0                   # deg: the finish's start is fitted from the arm swung about the shoulder by this
+START_SAME = 1.0                    # deg: two of those fits within this in every arm angle ended on one pose
+START_INSIDE = 1e-6                 # deg: the built start may be this far past a limit its fit holds it on
 OFF = 99.0                          # the room of a level that does not apply at a sample
 _LIMITS = ('pen', 'snug', 'data+', 'data-', 'edge', 'thumb', 'tilt+', 'tilt-', 'bend+', 'bend-', 'forearm+',
            'forearm-', 'axial+', 'axial-', 'elev+', 'elev-', 'plane+', 'plane-', 'elbow+', 'elbow-', 'base least',
            'base radial', 'base palmar')
+_ARM = tuple(n for n in _LIMITS if n[:-1] in ('forearm', 'axial', 'elev', 'plane', 'elbow'))
 _WRIST = ('bend top', 'bend back', 'tilt rule+', 'tilt rule-')
 _BONES = tuple(f'{f} {b}' for f in rowarm.FINGER_NAMES for b in ('first', 'middle', 'end'))
 # the rule's constraints at a sample, in order, and the catch grip's own solve's
@@ -263,11 +270,11 @@ def arm_at(arm, girdle_model, gp0, retraction, handle_r, elb=None):
 
 @dataclass(frozen=True, eq=False)
 class Grip:
-    """The catch grip, once solved."""
+    """The catch grip."""
     x: np.ndarray           # (16,) rad: the fingers' and thumb's 14 hinges, then the thumb base's two turns
     flexion: np.ndarray     # (14,) deg: the hinges read as flexion (rowarm.finger_angles)
-    turn: float             # rad: the hand's turn round the handle at the grip's own solve, the slip's zero
-    v: np.ndarray           # (24,) that solve's unknowns
+    turn: float             # rad: the hand's turn round the handle in the grip's own pose, the slip's zero
+    v: np.ndarray           # (24,) that pose: the unknowns of the grip's own solve
 
 
 @dataclass(frozen=True, eq=False)
@@ -628,7 +635,7 @@ class Stroke:
     steer: np.ndarray       # (n, 5) ``steering``'s targets
     progress: np.ndarray    # (n,) how far the data's elbow is through its range
     finish: int             # the finish's sample
-    base: object            # the squat's core.arm.Arm, whose closed hand the catch grip starts from
+    base: object            # the squat's core.arm.Arm, whose closed hand the closed grip's own solve starts from
     line: tuple             # the handle's line (erg.line_ends)
     handle_y: float         # m: the erg's own handle height, where the catch grip is solved
     handle_r: float
@@ -729,12 +736,13 @@ def tidy(x7):
 
 
 def overhand_start(p, x_squat, base, handle_bounds):
-    """The catch grip's start. The squat's own closed hand is turned about its bar's axis until its palm faces the
-    floor at this sample, its bar's axis laid along the grip's, and moved onto the grip with the hand's ulnar edge at
-    its target. The row's arm and the handle's place are fitted to that hand by least squares, the fingers and thumb
-    kept as the squat closed them and the thumb's base as the squat's hand has it. A nearly straight arm leaves that
-    fit two choices nothing in it makes, so they are made: the forearm is turned as the rule's own anchor holds a
-    straight arm's (ANCHOR_AT), and the elbow, pulled to its target, is kept on its flexing side."""
+    """The closed grip's start (``grip_solve``). The squat's own closed hand is turned about its bar's axis until its
+    palm faces the floor at this sample, its bar's axis laid along the grip's, and moved onto the grip with the
+    hand's ulnar edge at its target. The row's arm and the handle's place are fitted to that hand by least squares,
+    the fingers and thumb kept as the squat closed them and the thumb's base as the squat's hand has it. A nearly
+    straight arm leaves that fit two choices nothing in it makes, so they are made: the forearm is turned as the
+    rule's own anchor holds a straight arm's (ANCHOR_AT), and the elbow, pulled to its target, is kept on its flexing
+    side."""
     arm = p.arm
     Cs = base.transforms(x_squat)
     P = np.vstack([arm.HV[q] for q in arm.HV if group_of_pid(q) == 'hand'])
@@ -775,39 +783,122 @@ def overhand_start(p, x_squat, base, handle_bounds):
 
 # ---------------------------------------------------------------- the order
 
-def catch_grip(st, x_squat, log=print):
-    """Step 1: the catch grip, from the overhand start, on the handle level at the erg's own height. If the solve
-    does not end on a tolerance with every level met it is restarted once from its own end; a restart that does not
-    is refused. Returns the Grip and the runs (status, iterations, evaluations, objective)."""
-    p = dataclasses.replace(problem(st, 0), line=tuple((x, st.handle_y) for x, _ in st.line))
-    b = bounds(st, 0)
+def grip_problem(st):
+    """The closed grip's own problem: the catch sample's, the handle level at the erg's own height."""
+    return dataclasses.replace(problem(st, 0), line=tuple((x, st.handle_y) for x, _ in st.line))
+
+
+def grip_solve(st, x_squat, log=print):
+    """The closed grip's rule solved from nothing: from the overhand start, on the handle level at the erg's own
+    height. If the solve does not end on a tolerance with every level met it is restarted once from its own end; a
+    restart that does not is refused. Returns the Grip and the runs (status, iterations, evaluations, objective).
+    The build does not run this (row/model/catchgrip.py says why); the recorded grip's test solves it once, to show
+    that grip is one of its solutions."""
+    p, b = grip_problem(st), bounds(st, 0)
     h = hold(overhand_start(p, x_squat, st.base, b[-1]), p, b, GRIP_IT, again=False)
     runs = [(h.status, h.nit, h.nfev, h.J)]
-    log('catch grip: status %d after %d iterations, objective %.4f; %s' % (h.status, h.nit, h.J, tightest(h, p)))
+    log('closed grip: status %d after %d iterations, objective %.4f; %s' % (h.status, h.nit, h.J, tightest(h, p)))
     if not (h.status == 0 and h.stands):
         h = hold(h.v, p, b, GRIP_AGAIN_IT, again=False)
         runs.append((h.status, h.nit, h.nfev, h.J))
-        log('catch grip, restarted from its end: status %d after %d iterations, objective %.4f; %s' % (
+        log('closed grip, restarted from its end: status %d after %d iterations, objective %.4f; %s' % (
             h.status, h.nit, h.J, tightest(h, p)))
     if not (h.status == 0 and h.stands):
-        e = IkNotConverged(0, found(h, p), 'the catch grip did not converge after one restart: SLSQP status %d after '
-                           '%d iterations; %s' % (h.status, h.nit, tightest(h, p)))
-        e.partial = dict(grip_x=h.v, grip_runs=np.array(runs, float))
-        raise e
+        raise IkNotConverged(0, found(h, p), 'the closed grip did not converge after one restart: SLSQP status %d '
+                             'after %d iterations; %s' % (h.status, h.nit, tightest(h, p)))
     return Grip(x=h.v[7:23].copy(), flexion=h.info['flexion'], turn=float(h.info['turn']), v=h.v.copy()), runs
 
 
-def finish_route(st, a, va, grip, near=None, log=None):
-    """Step 3: the finish from sample a's pose va carried in, the handle allowed each of FINISH_STAGES off the
-    trunk's stop in turn, each stage from the one before. Returns the last stage's solve, or None with the stage
-    (m) that did not stand."""
-    k, v = st.finish, None
+def catch_grip(st, log=print):
+    """Step 1: the catch grip, read back (row/model/catchgrip.py) onto the handle level at the erg's own height.
+    Refused if it does not stand there: every level and limit met, inside the bounds of the grip's own solve.
+    Returns the Grip and the rule's objective at it."""
+    p, v = grip_problem(st), np.array(catchgrip.POSE, float)
+    J, rm, t, info = rule(v, p)
+    h = Held(v=v, J=float(J), status=0, nit=0, nfev=1, ok=True, room=rm, margin=rowarm.finger_margins(p.arm, v),
+             terms=t, info=info)
+    inside = all(lo <= q <= hi for q, (lo, hi) in zip(v, bounds(st, 0)))
+    log('catch grip, recorded: objective %.4f; %s' % (h.J, tightest(h, p)))
+    if not (h.stands and inside):
+        raise IkNotConverged(0, found(h, p), 'the recorded catch grip does not stand on the level handle: %s%s' % (
+            tightest(h, p), '' if inside else '; it is outside the bounds of the grip\'s own solve'))
+    return Grip(x=v[7:23].copy(), flexion=info['flexion'], turn=float(info['turn']), v=v.copy()), h.J
+
+
+def finish_fits(st, grip, off):
+    """The fits ``finish_start`` chooses among: (the rule's objective, the pose) of each, the lowest first."""
+    k = st.finish
+    arm0, arm, x, p = st.arms[0], st.arms[k], grip.v[:23], problem(st, k, grip)
+    C0 = arm0.transforms(x)
+    c0, u0 = grip_line(st.thorax[0], grip.v[23], st.handle_y, st.bend)
+    s = np.concatenate([along(tpts(arm0.bone_T(C0, q), V), c0, u0)[0] for q, V in hand_hull(arm0)])
+    ends = np.array([s.min(), s.max()])
+    Q = tpts(inv(C0['hand']), c0 + ends[:, None] * u0)
+    lo, hi = handle_bounds(st, k, off)
+    least = straightest(arm, x)
+    fore = np.radians(np.array(FOREARM) + PRO_ZERO_DEG)
+
+    def whole(y):
+        return np.r_[y[:5], x[5:]]
+
+    def resid(y):
+        C = arm.transforms(whole(y))
+        c, u = grip_line(p.T_thorax, y[5], handle_line(y[5], p.line), p.bend)
+        return np.r_[(tpts(C['hand'], Q) - (c + ends[:, None] * u)).ravel(),
+                     START_DEG_M * (arm.elbow_flex(C) - p.elbow)]
+    low = np.r_[[-np.inf] * 3, least, fore[0], lo]
+    high = np.r_[[np.inf] * 3, least + math.radians(LIMITS['elbow'][1]), fore[1], hi]
+    fits = []
+    for swing in np.arange(-180.0, 180.0, SWING_STEP):
+        y0 = np.r_[0.0, 0.0, math.radians(swing), least + math.radians(p.elbow), x[4], 0.5 * (lo + hi)]
+        y = least_squares(resid, y0, bounds=(low, high)).x
+        v = np.r_[tidy(whole(y)[:7]), x[7:], y[5]]
+        fits.append((float(rule(v, p)[0]), v))
+    return sorted(fits, key=lambda fit: fit[0])
+
+
+def finish_start(st, grip, off, log=None):
+    """Step 2's start, built on the handle and not carried in. A carried start keeps the hand's orientation in the
+    world, and across the arm's whole bend that is not a pose: its wrist is bent and tilted by tens of degrees, and
+    which such start a solve recovers from is chance. So the catch grip's hand is laid on the handle at the finish.
+    The hand's two ends along the grip, as points of the handle's axis fixed in the hand where the catch grip holds
+    them, go on the grip's line, which leaves the hand free to turn round the handle. The wrist's two angles and the
+    grip stay as the catch grip has them; the shoulder, the elbow (on its flexing side, pulled to its target), the
+    forearm (inside its range) and the handle's place (within ``off`` of the trunk's stop) are fitted by least
+    squares. That fit has more than one pose (the upper arm forward of the trunk, or back beside it), so it is run
+    from the arm hanging along the trunk and swung about the shoulder every SWING_STEP, and the start is, of the
+    poses the fits end on, the one the rule scores lowest. Refused if that pose has its elbow bent backward or lies
+    outside a limit of the shoulder, the elbow or the forearm."""
+    fits = finish_fits(st, grip, off)
+    (J, v), k = fits[0], st.finish
+    _, rm, _, info = rule(v, problem(st, k, grip))
+    room = {n: float(rm[HOLD.index(n)]) for n in _ARM}
+    tight = min(room, key=room.get)
+    past = math.degrees(v[3] - straightest(st.arms[k], v[:23]))
+    rest = [j for j, w in fits if np.degrees(np.abs(w[:7] - v[:7])).max() >= START_SAME]
+    if log:
+        log('the finish\'s start, built: %d of %d fits end on the pose the rule scores lowest (objective %.4f; %s): '
+            'elbow %.1f, elbow-out %.1f, forearm %.1f, slip %+.1f; in the arm\'s limits, least room %s %+.3g' % (
+                len(fits) - len(rest), len(fits), J, 'the others %.4f and over' % rest[0] if rest else 'no other',
+                info['elbow'], info['out'], info['forearm'], slip(info['turn'], grip.turn), tight, room[tight]))
+    if not (past > 0.0 and room[tight] >= -START_INSIDE):
+        raise IkNotConverged(k, dict(objective=J, room=room, past=past), 'the finish\'s built start is not a pose '
+                             'inside the arm\'s limits: of %d fits the one the rule scores lowest (%.4f) has %s '
+                             '%+.2f deg and its elbow %+.2f deg on its flexing side of straight' % (
+                                 len(fits), J, tight, room[tight], past))
+    return v
+
+
+def finish_route(st, v0, grip, near=None, log=None):
+    """The finish by stages from the start v0, a pose for the handle within the first stage of the trunk's stop: the
+    handle allowed each of FINISH_STAGES off the stop in turn, each stage from the one before. Returns the last
+    stage's solve, or the solve and the stage (m) that did not stand."""
+    k, v = st.finish, v0
     for off in FINISH_STAGES:
-        b = bounds(st, k, grip, off)
-        h = hold(carry(st, a, k, va, off) if v is None else v, problem(st, k, grip, near), b, FINISH_IT)
+        h = hold(v, problem(st, k, grip, near), bounds(st, k, grip, off), FINISH_IT)
         if log:
-            log('  the finish from sample %d, the handle within %.1f mm of the stop: status %d after %d iterations, '
-                'objective %.4f, %s' % (a, 1e3 * off, h.status, h.nit, h.J, 'stands' if h.stands else 'does not stand'))
+            log('  the finish, the handle within %.1f mm of the stop: status %d after %d iterations, objective %.4f, '
+                '%s' % (1e3 * off, h.status, h.nit, h.J, 'stands' if h.stands else 'does not stand'))
         if not h.stands:
             return h, off
         v = h.v
@@ -857,21 +948,22 @@ def fixed_point(m_a, f_a, m_b, f_b, stiff=None):
     return np.linalg.solve(M, c * pref), c
 
 
-def solve(st, x_squat, log=print, keep=None):
+def solve(st, log=print, keep=None):
     """The whole stroke, in the module docstring's order. ``keep``: called with the state so far after every step
     (name -> array), for a run that is stopped or refused. Returns a dict of arrays, one row per sample with the
     closing copy of the first last: v (n, 24), terms (n, len(TERMS)), info (n, len(INFO)), room (n, len(HOLD)),
     margin (n, 14), opening (n, 16), status, nit, nfev (n), forearm_target (n: the forearm turn each sample was last
     solved against), starts (n, 3: the objective of the pose held and of the starts carried from the sample before
-    and after, inf where one did not stand); and grip_x (24), grip_turn (), grip_runs (runs, 4), rounds (rounds, 3:
-    the objective after each round, its own part and the pairs'), elbow_past (n: how far each elbow is on its flexing
-    side of straight, deg). Raises IkNotConverged with ``partial`` set to the state so far."""
+    and after, inf where one did not stand), twin (n: where the tie rule decided the sample, how far apart its two
+    poses were, deg; else 0), elbow_past (n: how far each elbow is on its flexing side of straight, deg); and grip_x
+    (24), grip_turn (), rounds (rounds, 3: the objective after each round, its own part and the pairs'). Raises
+    IkNotConverged, with ``partial`` set to the state so far once the finish is reached."""
     ns, fin = len(st.arms) - 1, st.finish
-    grip, runs = catch_grip(st, x_squat, log)
+    grip, _ = catch_grip(st, log)
     S = dict(v=np.zeros((ns, 24)), stood=np.zeros(ns, bool), status=np.zeros(ns, int), nit=np.zeros(ns, int),
              nfev=np.zeros(ns, int), forearm=np.zeros(ns), forearm_target=np.full(ns, np.nan),
-             starts=np.full((ns, 3), np.inf), grip_x=grip.v, grip_turn=np.array(grip.turn),
-             grip_runs=np.array(runs, float), rounds=np.zeros((0, 3)))
+             starts=np.full((ns, 3), np.inf), twin=np.zeros(ns), grip_x=grip.v, grip_turn=np.array(grip.turn),
+             rounds=np.zeros((0, 3)))
 
     def put(k, h):
         S['v'][k], S['stood'][k], S['forearm'][k] = h.v, h.stands, h.info['forearm']
@@ -899,28 +991,21 @@ def solve(st, x_squat, log=print, keep=None):
                     i['wrist_flex'], i['forearm'], slip(i['turn'], grip.turn), i['elbow'], i['elbow'] - st.elbow[k],
                     h.v[23]))
 
-    # 2: along the drive, only to reach the sample before the finish
-    S['v'][0], S['forearm'][0] = grip.v, pronation(st.arms[0], st.arms[0].transforms(grip.v[:23]))
-    for k in range(1, fin):
-        h, _ = one(k, carry(st, k - 1, k, S['v'][k - 1]))
-        put(k, h)
-        log('  chain, ' + line(k, h))
-    done('the chain along the drive reached sample %d' % (fin - 1))
-    # 3: the finish by stages
-    h, off = finish_route(st, fin - 1, S['v'][fin - 1], grip, log=log)
+    # 2: the finish by stages, from its built start
+    h, off = finish_route(st, finish_start(st, grip, FINISH_STAGES[0], log), grip, log=log)
     if off is not None:
         raise refuse(fin, h, problem(st, fin, grip), 'the finish did not stand with the handle within %.1f mm of the '
                      'trunk\'s stop: SLSQP status %d after %d iterations; %s' % (
                          1e3 * off, h.status, h.nit, tightest(h, problem(st, fin, grip))))
     put(fin, h)
     done('the finish: ' + line(fin, h))
-    # 4: outward from the finish
+    # 3: outward from the finish
     for k in list(range(fin - 1, -1, -1)) + list(range(fin + 1, ns)):
         h, _ = one(k, carry(st, k + 1 if k < fin else k - 1, k, S['v'][k + 1 if k < fin else k - 1]))
         put(k, h)
         log('  outward, ' + line(k, h))
     done('the chain outward from the finish: %d of %d samples stand' % (S['stood'].sum(), ns))
-    # 5: rounds to the fixed point
+    # 4: rounds to the fixed point
     order = list(range(0, ns, 2)) + list(range(1, ns, 2))
 
     def round_(targets=None):
@@ -980,7 +1065,7 @@ def solve(st, x_squat, log=print, keep=None):
             raise stop(k, dict(asked=asked()), 'the rounds did not reach a fixed point: after %d rounds sample %d\'s '
                        'forearm target is %.2f deg from what its neighbours ask (limit %g)' % (
                            n, k, asked()[k], FIXED_POINT))
-    # 6: three starts at every sample, until none is lower
+    # 5: three starts at every sample, until none is lower
     for check in range(STARTS_MAX):
         gain, twins = three_starts(st, S, grip, put, log)
         k = max(gain, key=gain.get) if gain else int(np.argmax(asked()))
@@ -1005,11 +1090,12 @@ def solve(st, x_squat, log=print, keep=None):
 
 
 def three_starts(st, S, grip, put, log=print):
-    """Step 6, in place on the state S: at every sample, against its neighbours as they stand, the objective of the
+    """Step 5, in place on the state S: at every sample, against its neighbours as they stand, the objective of the
     pose held and of a start carried from each neighbour (at the finish, by its stages). A carried start that stands
     with an objective lower by more than START_LOWER is taken. One that costs the same within START_LOWER but is
-    another pose (TWIN_DEG, TWIN_M) is taken if it is nearer the mean of its neighbours' poses, over the 23 angles.
-    Returns {sample: how much lower} and the samples where a twin was taken."""
+    another pose (TWIN_DEG, TWIN_M) is taken if it is nearer the mean of its neighbours' poses, over the 23 angles:
+    the tie rule, which leaves how far apart the two poses were in S['twin']. Returns {sample: how much lower} and
+    the samples where a twin was taken."""
     ns, gain, twins = len(S['v']), {}, []
     for k in range(ns):
         near = near_of(S['v'], S['forearm'], k)
@@ -1018,7 +1104,7 @@ def three_starts(st, S, grip, put, log=print):
         S['starts'][k, 0] = held = rule(S['v'][k], p)[0]
         for i, a in ((1, (k - 1) % ns), (2, (k + 1) % ns)):
             if k == st.finish:
-                h, off = finish_route(st, a, S['v'][a], grip, near)
+                h, off = finish_route(st, carry(st, a, k, S['v'][a], FINISH_STAGES[0]), grip, near)
                 if off is not None:
                     log('  start at the finish from sample %d: does not stand with the handle within %.1f mm of the '
                         'stop' % (a, 1e3 * off))
@@ -1031,19 +1117,20 @@ def three_starts(st, S, grip, put, log=print):
                 continue
             S['starts'][k, i] = h.J
             mean = 0.5 * (S['v'][(k - 1) % ns, :23] + S['v'][(k + 1) % ns, :23])
-            other = bool(np.degrees(np.abs(h.v[:23] - S['v'][k, :23])).max() > TWIN_DEG
-                         or abs(h.v[23] - S['v'][k, 23]) > TWIN_M)
+            apart, moved = float(np.degrees(np.abs(h.v[:23] - S['v'][k, :23])).max()), abs(h.v[23] - S['v'][k, 23])
+            other = bool(apart > TWIN_DEG or moved > TWIN_M)
             lower = h.J < held - START_LOWER
             twin = bool(not lower and abs(h.J - held) <= START_LOWER and other
                         and np.abs(h.v[:23] - mean).max() < np.abs(S['v'][k, :23] - mean).max())
-            log('  start at sample %d from sample %d: objective %.5f against %.5f held%s' % (
-                k, a, h.J, held,
-                '; lower, taken' if lower else '; a twin nearer its neighbours, taken' if twin else ''))
+            log('  start at sample %d from sample %d: objective %.5f against %.5f held, %.3f deg and %.3f mm from '
+                'the pose held%s' % (k, a, h.J, held, apart, 1e3 * moved, '; lower, taken' if lower else
+                                     '; a twin nearer its neighbours, taken' if twin else ''))
             if lower or twin:
                 if lower:
                     gain[k] = gain.get(k, 0.0) + held - h.J
                 else:
                     twins.append(k)
+                S['twin'][k] = 0.0 if lower else apart
                 put(k, h)
                 S['forearm_target'][k], held = near.forearm, h.J
     return gain, twins
@@ -1056,7 +1143,7 @@ def final(st, S, grip):
     out = dict(v=S['v'], terms=np.zeros((ns, len(TERMS))), info=np.zeros((ns, len(INFO))),
                room=np.zeros((ns, len(HOLD))), margin=np.zeros((ns, 14)), opening=np.zeros((ns, 16)),
                thumb_mc=np.zeros((ns, 3)), status=S['status'], nit=S['nit'], nfev=S['nfev'],
-               forearm_target=S['forearm_target'], starts=S['starts'])
+               forearm_target=S['forearm_target'], starts=S['starts'], twin=S['twin'])
     for k in range(ns):
         p = problem(st, k, grip, near_of(S['v'], S['forearm'], k))
         _, rm, t, info = rule(S['v'][k], p)
@@ -1075,6 +1162,5 @@ def final(st, S, grip):
         e.partial = S
         raise e
     out = {q: np.concatenate([a, a[:1]]) for q, a in out.items()}
-    out.update(grip_x=S['grip_x'], grip_turn=S['grip_turn'], grip_runs=S['grip_runs'], rounds=S['rounds'],
-               elbow_past=np.r_[past, past[:1]])
+    out.update(grip_x=S['grip_x'], grip_turn=S['grip_turn'], rounds=S['rounds'], elbow_past=np.r_[past, past[:1]])
     return out

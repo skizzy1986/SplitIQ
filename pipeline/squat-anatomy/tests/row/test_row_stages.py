@@ -252,7 +252,7 @@ def _rerun(name, paths, tmp_path, lines, drift=None):
 
 
 # Spec-956 T-12: two poses within SAME are one pose (deg in any angle, mm in the handle's place). A pose of the same
-# cost may be FAR from the committed one and no further.
+# cost may be FAR from the committed one and no further, unless a stroke reports the sample as a twin.
 SAME, FAR = (0.05, 0.1), (1.0, 1.0)
 # Where a solve of the stroke on eight BLAS threads ended at sample 14 (the 23 angles, rad, and the handle's place,
 # m): 0.136 degrees from the committed pose in the forearm's turn and the upper arm's, its cost 2.2e-5 higher
@@ -263,13 +263,24 @@ OTHER_PATH_14 = (
     -0.2827452374301849, 0.15032536790956533, 0.06104632459765382, -0.3291197461065832, -0.4813861381853003,
     0.06609099857495364, 0.4629042891162138, -0.78415640867584, -0.39956145353577194,
 )
+# The other pose the rule is flat to at sample 7, which the committed stroke reports as a twin: where a solve of the
+# same rule that reached the finish by another route ended (docs/SIMPLIFICATIONS.md, row 25). Its wrist is 1.9
+# degrees from the committed pose's and the handle 1 mm away, its cost 2.6e-5 lower
+OTHER_TWIN_7 = (
+    -2.3017852143342603, 1.058974029905101, -1.3212550329563215, -2.2948207906319062, 0.29071171020074277,
+    0.09768360689306271, -0.022966924747911874, 0.19393221743368186, -0.23645060462278308, -0.07318772200351661,
+    0.04869924450219559, 0.10910348082142804, -0.7182705765290542, 0.11216734103499552, -0.023510720796938646,
+    -0.28267183443525523, 0.15152576030452625, 0.06104632459534101, -0.32911974610636885, -0.48153150628765645,
+    0.066281319479513, 0.4625532995864286, -0.7831980876101498, 0.14486236748403192,
+)
 
 
 def _same_stroke(st, grip, produced, committed, far=FAR):
     """A solved stroke that is not the committed bytes, held to spec-956 T-12 against the committed one. At each
     sample its pose is the committed one within SAME, or another pose of the same cost: one that stands under the
     rule in the committed stroke's own context (its neighbours and their forearm turns), costs within START_LOWER of
-    the committed pose there, and is no further than ``far`` from it. Says what it found."""
+    the committed pose there and, unless either stroke reports the sample as a twin, is no further than ``far`` from
+    it. Says what it found."""
     import numpy as np
     with np.load(produced) as f, np.load(committed) as g:
         assert f.files == g.files, f'armik.npz: members {f.files} != {g.files}'
@@ -277,6 +288,7 @@ def _same_stroke(st, grip, produced, committed, far=FAR):
         new, old = (np.c_[z['x'], z['thumb_base'], z['handle_x']][:-1] for z in (f, g))
         rise = 1e3 * np.abs(f['handle_y'] - g['handle_y'])[:-1]
         fore = g['info'][:-1, armrow.INFO.index('forearm')]
+        twin = ((f['twin'] > 0) | (g['twin'] > 0))[:-1]
     others = []
     for k in range(len(old)):
         deg = float(np.degrees(np.abs(new[k, :23] - old[k, :23])).max())
@@ -288,7 +300,7 @@ def _same_stroke(st, grip, produced, committed, far=FAR):
         cost = abs(J - armrow.rule(old[k], p)[0])
         stands = bool(room.min() >= 0.0 and rowarm.finger_margins(p.arm, new[k]).min() >= -1e-6
                       and armrow.outside_bounds(new[k], armrow.bounds(st, k, grip)).max() <= armrow.BOUND_TOL)
-        assert stands and cost <= armrow.START_LOWER and deg <= far[0] and mm <= far[1], (
+        assert stands and cost <= armrow.START_LOWER and (twin[k] or (deg <= far[0] and mm <= far[1])), (
             f'armik.npz, sample {k}: {deg:.3f} deg and {mm:.3f} mm from the committed pose, '
             f'{"standing" if stands else "not standing"}, its cost {cost:.1e} from the committed pose\'s')
         others.append((deg, mm, cost, k))
@@ -303,36 +315,46 @@ def _same_stroke(st, grip, produced, committed, far=FAR):
 @pytest.mark.stl
 def test_a_stroke_from_another_arithmetic_path_is_the_same_stroke_where_its_poses_cost_the_same(
         arm_stroke, catch_grip, armik_cache, tmp_path):
-    """_same_stroke's known answers, at sample 14: the elbow is 30 degrees bent, and the forearm's turn and the upper
-    arm's turn about its own length trade at almost no cost. The committed stroke itself; the same with the pose
-    another path ended on, 0.136 degrees away at the same cost; the committed pose with the forearm alone turned half
-    a degree, which takes the fingers off the handle (refused); and the other path's pose with no more than 0.1
-    degrees allowed (refused)."""
+    """_same_stroke's known answers. At sample 14 the elbow is 30 degrees bent, and the forearm's turn and the upper
+    arm's turn about its own length trade at almost no cost: the committed stroke itself; the same with the pose
+    another path ended on, 0.136 degrees away at the same cost; that pose with no more than 0.1 degrees allowed
+    (refused); and the committed pose with the forearm alone turned half a degree, which takes the fingers off the
+    handle (refused). At sample 7, which the committed stroke reports as a twin, its other pose stands at the same
+    cost 1.9 degrees away and passes; the same pose where neither stroke reports a twin is refused."""
     import math
 
     import numpy as np
-    z, k = armik_cache, 14
-    committed = tmp_path / 'committed.npz'
-    np.savez(committed, **z)
+    z = armik_cache
 
-    def stroke_with(v):
+    def stroke(name, k=None, v=None, twins=True):
         x, base, handle = z['x'].copy(), z['thumb_base'].copy(), z['handle_x'].copy()
-        x[k], base[k], handle[k] = v[:21], v[21:23], v[23]
-        np.savez(tmp_path / 'other.npz', **{**z, 'x': x, 'thumb_base': base, 'handle_x': handle})
-        return tmp_path / 'other.npz'
+        if v is not None:
+            x[k], base[k], handle[k] = v[:21], v[21:23], v[23]
+        np.savez(tmp_path / name, **{**z, 'x': x, 'thumb_base': base, 'handle_x': handle,
+                                     'twin': z['twin'] * twins})
+        return tmp_path / name
+    committed = stroke('committed.npz')
     same = _same_stroke(arm_stroke, catch_grip, committed, committed)
     assert same == 'every sample within 0.05 deg and 0.1 mm of the committed stroke'
-    other = stroke_with(np.array(OTHER_PATH_14))
+    other = stroke('other.npz', 14, np.array(OTHER_PATH_14))
     assert _same_stroke(arm_stroke, catch_grip, other, committed) == (
         '1 of 48 samples on another pose of the same cost (within 2.2e-05), the furthest 0.136 deg and 0.007 mm '
         'from the committed one, at sample 14')
-    refused = r'sample 14: %s from the committed pose, %s, its cost %s from'
-    with pytest.raises(AssertionError, match=refused % (r'0\.136 deg and 0\.007 mm', 'standing', r'2\.2e-05')):
+    refused = r'sample %d: %s from the committed pose, %s, its cost %s from'
+    with pytest.raises(AssertionError, match=refused % (14, r'0\.136 deg and 0\.007 mm', 'standing', r'2\.2e-05')):
         _same_stroke(arm_stroke, catch_grip, other, committed, far=(0.1, 1.0))
-    turned = np.r_[z['x'][k], z['thumb_base'][k], z['handle_x'][k]]
+    turned = np.r_[z['x'][14], z['thumb_base'][14], z['handle_x'][14]]
     turned[4] += math.radians(0.5)
-    with pytest.raises(AssertionError, match=refused % (r'0\.500 deg and 0\.000 mm', 'not standing', r'4\.7e-04')):
-        _same_stroke(arm_stroke, catch_grip, stroke_with(turned), committed)
+    with pytest.raises(AssertionError,
+                       match=refused % (14, r'0\.500 deg and 0\.000 mm', 'not standing', r'4\.7e-04')):
+        _same_stroke(arm_stroke, catch_grip, stroke('turned.npz', 14, turned), committed)
+    assert z['twin'][7] > 0.0
+    assert _same_stroke(arm_stroke, catch_grip, stroke('twin.npz', 7, np.array(OTHER_TWIN_7)), committed) == (
+        '1 of 48 samples on another pose of the same cost (within 2.6e-05), the furthest 1.887 deg and 0.988 mm '
+        'from the committed one, at sample 7')
+    with pytest.raises(AssertionError, match=refused % (7, r'1\.887 deg and 0\.988 mm', 'standing', r'2\.6e-05')):
+        _same_stroke(arm_stroke, catch_grip, stroke('unreported.npz', 7, np.array(OTHER_TWIN_7), twins=False),
+                     stroke('committed-unreported.npz', twins=False))
 
 
 @pytest.mark.slow

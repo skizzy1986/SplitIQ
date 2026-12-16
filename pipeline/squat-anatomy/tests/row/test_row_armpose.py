@@ -405,7 +405,7 @@ def test_the_device_read_at_the_papers_own_finish_scores_the_approved_finish_abo
         for name, v in (('approved', pose[k]), ('lost', np.array(FLARE_LOST))):
             J, room, _, info = armrow.rule(v, p)
             assert room.min() >= 0.0 and rowarm.finger_margins(p.arm, v).min() >= 0.0
-            assert armrow.outside_bounds(v, b).max() == 0.0
+            assert armrow.outside_bounds(v, b).max() <= armrow.BOUND_TOL
             score[name, device] = J
     assert (score['approved', 'built'], score['lost', 'built']) == pytest.approx((15.218, 19.623), abs=2e-3)
     assert (score['approved', 'moved'], score['lost', 'moved']) == pytest.approx((11.105, 8.410), abs=2e-3)

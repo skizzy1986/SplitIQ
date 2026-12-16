@@ -246,12 +246,19 @@ def _rerun(name, paths, tmp_path, lines):
 @pytest.mark.slow
 @pytest.mark.stl
 def test_stage_armik_rewrites_its_cache(paths, need_stl, tmp_path):
-    """About an hour: the grip from five cold starts, then the chain carried round (errata row 15)."""
+    """About half an hour (#956): the recorded catch grip, the finish by stages from its built start, the chain outward,
+    the rounds to the forearm's fixed point and the three starts, ending on the committed bytes."""
     need_stl(STL_BUILD)
     lines = []
     _rerun('armik', paths, tmp_path, lines)
-    assert sum(ln.startswith('  grip start') for ln in lines) == 5 and any(ln.startswith('lap 1: ') for ln in lines)
-    assert any(ln.endswith('carried all the way round') for ln in lines)
+    assert any(ln.startswith('catch grip, recorded: objective 0.4890') for ln in lines)
+    assert any(ln.startswith("the finish's start, built: 2 of 24 fits end on the pose the rule scores lowest")
+               for ln in lines)
+    assert any(ln.startswith('the chain outward from the finish: ') for ln in lines)
+    assert sum(ln.startswith('round ') for ln in lines) == 5
+    starts = [ln for ln in lines if ln.startswith('three starts: ')]
+    assert len(starts) == 2 and starts[-1].startswith('three starts: 0 lower')
+    assert any(ln.endswith('(sample: degrees apart): 7: 0.20, 8: 0.25, 29: 0.06, 30: 0.05') for ln in lines)
 
 
 @pytest.mark.slow

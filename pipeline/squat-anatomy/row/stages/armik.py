@@ -3,7 +3,7 @@ armik.npz.
 
 Reads stroke.npz, the shipped squat, the squat's arm (which reads six BodyParts3D STLs: scripts/fetch_stl.sh) and
 the squat's own arm solution, whose closed thumb says which way the row's thumb bends. CI has the STLs but does not
-run this: it is most of an hour of solving in one process, and its result may differ in the last bits between CPUs;
+run this: it is about half an hour of solving in one process, and its result may differ in the last bits between CPUs;
 CI reads the committed cache.
 
 While it runs, the state so far is kept in out/row/armik-partial.npz after every step of the solve's order. A solve

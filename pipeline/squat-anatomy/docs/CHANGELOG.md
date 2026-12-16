@@ -1,5 +1,10 @@
 # Changelog
 
+## Rowing: the arm's pose (#956, December 2026)
+- The rowing arm is solved again, inside a sourced human range at every joint and every sample: the shoulder, the elbow about its own hinge, the forearm's turn, the wrist's bend and tilt, each finger joint and the thumb with its base joint, which the hand did not have (`row/model/armrow.py`, `row/model/rowarm.py`). The pose is steered toward measured rowers' arms and its drive is scored against them (Ertel et al. 2023, read off the paper's graphs).
+- The handle rides one line from the catch's height to the breastbone's lower end at the finish; the elbow finishes at 136.8° with the handle on the body.
+- Every limit's source and every number of the project's own is printed in `docs/row/REFERENCES.md`; `docs/SIMPLIFICATIONS.md` lists what the arm still simplifies. The squat page is unchanged.
+
 ## Rowing: the arm's foundations (#956, December 2026)
 - Readers for the two published arm models the row's arm paths are to be fitted from (`core/simm.py`, `row/model/osim.py`), their nine pinned files and `python -m row fetch armmodels --from <folder>`, a bone registration per model body (`row/model/armreg.py`) and the pose map that reads the model's elbow and forearm from the row's bone frames (`row/model/posemap.py`). No data moves and no stage calls them yet; the squat page is unchanged.
 

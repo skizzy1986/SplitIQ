@@ -24,7 +24,7 @@ STAGES = {s.name: s for s in [
     Stage('stroke', stroke.run, ('the shipped squat', 'frames3', 'base', 'Tcur', 'girdle_p', 'armik4_x'), stroke.OUTPUTS,
           'the rowing data', '~30', False),
     Stage('armik', armik.run, ('stroke.npz', 'the shipped squat', 'base', 'Tcur', 'girdle_p', 'armik4_x'), armik.OUTPUTS,
-          'the STLs', '~4600', False),
+          'the STLs', '~2000', False),
     Stage('upper', upper.run, ('stroke.npz', 'armik.npz', 'the shipped squat', 'base', 'st_W', 'Tcur'), upper.OUTPUTS,
           'the STLs', '~1600', False),
     Stage('motion', motion.run, ('pathmodel.json', 'stroke.npz', 'armik.npz', 'the shipped squat'), motion.OUTPUTS,
@@ -41,6 +41,6 @@ PINS = {
     'stroke.npz': '48c60627f56e48d2840feff0f1bce7b91e98db125b148cec04efcf8a964d6314',
     'armik.npz': '3e0345de04a102cc09e6694f9f1d803d58e0e1b71f96c8e91e5ed2092fe203fa',
     'upper.npz': 'a99d33a5525632d968fa35bd1c8b3779a6a0830f27fcfdbef0bd99deda3da227',
-    'motion.npz': 'e07bfb8502087a148805f329e5ee31b2f38c5a2dbe44fe620f710a56c5b0d321',
-    'tables.json': '89e7fbacfb6a3c46dc961ebbef15e06acb6af0fd7b3c6872d79226d67e0d8192',
+    'motion.npz': '87d46a2994a25a6ef784b9b21cda105845a5171c8f30e490c46ee241911846a4',
+    'tables.json': '3fbbd44a222295f0eb7170a94642f9a5c80fa0a30d3f55f29a4259b139545077',
 }

@@ -666,7 +666,8 @@ REFS = {
         )),
     'armPose956': dict(
         citation='SplitIQ #956, the rowing arm\'s pose: the numbers this project set where no source gives one, each '
-                 'named a design number where it is used and listed in docs/SIMPLIFICATIONS.md',
+                 'named a design number where it is used and printed with its value in docs/row/REFERENCES.md, "The '
+                 'arm and the hand"',
         locator='issue #956 of this repository; row/model/armrow.py, row/model/rowarm.py and row/model/erg.py',
         read='FULL TEXT', quotes=()),
     'ertel2023': dict(

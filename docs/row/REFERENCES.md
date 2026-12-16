@@ -634,7 +634,7 @@ Each key, its citation, where it is found, how much of it was read, and what thi
 
 ### `armPose956`
 
-- Citation: SplitIQ #956, the rowing arm's pose: the numbers this project set where no source gives one, each named a design number where it is used and listed in docs/SIMPLIFICATIONS.md
+- Citation: SplitIQ #956, the rowing arm's pose: the numbers this project set where no source gives one, each named a design number where it is used and printed with its value in docs/row/REFERENCES.md, "The arm and the hand"
 - Where: issue #956 of this repository; row/model/armrow.py, row/model/rowarm.py and row/model/erg.py
 - Read: FULL TEXT
 

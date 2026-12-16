@@ -23,17 +23,36 @@ every sample converged.
 
 The cost: the hand neither inside the handle nor off it, a flat wrist, the shoulder, elbow and forearm within their
 limits (the humerus's axial rotation within a measured range, read in the Z-X-Y sequence; its plane of elevation,
-elevation and the elbow within the #754 spike's estimates; the forearm's rotation within Soucie et al.'s measured
+elevation and the elbow within the #754 spike's estimates; the forearm's turn within Soucie et al.'s measured
 range), the elbow at the data's angle (flat inside one SD of it at a sample where the trunk stops the handle short
 of it: errata row 17), the hand's ulnar bone edge at the grip's end less the soft tissue and never past the end,
 the thumb's tip no higher than the handle's axis (thumbs underneath), and a small pull toward the previous sample. There is no shoulder-angle term: with the hands on the handle and the elbow from the data, the
 shoulder follows from geometry. And there is no body term: the handle is kept out of the trunk by a bound, its x
 no nearer than the posed trunk's front at handle height plus the handle's radius plus 5 mm.
 
+The forearm (#956). What the forearm's limit holds, and what ``forearm`` names in LIMITS and INFO, is the radius's
+own turn on the ulna (``pronation``), zero at neutral. Before #956 the same names held a reading of the two styloids
+against the humerus's epicondyle line, which moved 16.9 degrees when only the elbow moved, so that the radius itself
+ran 104 to 113 degrees from neutral while the reading sat on its limit.
+
+One rule for the whole stroke, in two passes per sample (#956). Pass 1 is the solve above with the forearm's upper
+wall left out: every L-BFGS-B solve here (the grip stage's, a carry's steps, the band's). Pass 2 (``hold``) starts
+where pass 1 ended. It holds every level of ``converged``, the wrist's flat range and every limit but the forearm's
+upper one as constraints, keeps the elbow no further from the data than pass 1 left it, and within those minimises
+the whole cost, the forearm's wall at full weight. So the forearm is inside its range wherever the hand allows, and
+elsewhere at the least turn those allow: where the elbow is bent, the hand closed on the handle with flat wrists
+fixes the forearm's turn. A wall in the cost alone cannot do that at any weight: stiff, it pulls the hand off the
+handle where the elbow is bent; soft, it lets the forearm past its range where the arm is straight. And the levels
+cannot be constraints from the start: SLSQP needs a start that meets them, which pass 1 gives it.
+
+The elbow (#956). ``arm_at`` can give the arm another hinge than the squat's: the row's is the arm model's own
+elbow axis (row/model/elbowaxis.py). The squat's arm is never changed.
+
 A solve that ends on an evaluation or iteration cap, or whose hand, elbow, grip or thumb is outside its level, is
 refused (IkNotConverged): no limit, tolerance or clearance is loosened to get past it. A solve whose line search
 gives up (L-BFGS-B's status 2, not a cap) is restarted once from where it stopped; it stands only if the restart
-reproduces it and every level is met (errata row 27), and the lap must still close.
+reproduces it and every level is met (errata row 27), and the lap must still close. A hold that does not end on a
+tolerance with every level met and nothing past its limit is refused the same way.
 """
 import dataclasses
 from dataclasses import dataclass
@@ -58,10 +77,17 @@ AXIAL_SAGITTAL = -90.0
 AXIAL = (-41 + AXIAL_SAGITTAL, 67)
 # ISB humerothoracic plane of elevation and elevation, and elbow flexion (deg): estimated limits for a rowing
 # range, as the #754 spike set them. No source gives them for this specimen.
-# The forearm's rotation (deg, + pronation, 0 with the thumb up): Soucie et al. 2011, males aged 20 to 44, the means
-# of CDC's reference table, supination 85.0 and pronation 76.9 (row/references.py, soucie2011).
+# The forearm's turn (deg, + pronation, 0 at neutral: ``pronation``): Soucie et al. 2011, males aged 20 to 44, the
+# means of CDC's reference table, supination 85.0 and pronation 76.9 (row/references.py, soucie2011).
 FOREARM = (-85.0, 76.9)
 LIMITS = dict(axial=AXIAL, elev=(0, 120), plane=(-100, 110), elbow=(0, 145), forearm=FOREARM)
+# x[4] (deg) at which the forearm is neutral. Measured two ways (tests/row/test_row_armrow.py and
+# test_row_elbowaxis.py): there the arm model's own forearm coordinate (Holzbaur's pro_sup, read through
+# row/model/posemap.py) is 0 within 0.01 degrees; and BodyParts3D's own pose, palm forward, then reads -83.92, which
+# is 1.1 from Soucie's 85.0 of full supination.
+PRO_ZERO_DEG = 4.12
+WALL = 3e3                          # a limit's weight, per square radian past it
+WRIST_DEV, WRIST_FLEX = 6.0, (-15.0, 5.0)       # deg: the wrist's flat range, inside which only its weak pull acts
 THUMB_TIP = 29                      # the thumb's distal phalanx (core.skin's part id)
 # m: the hand's edge along the grip enters the cost as a smooth maximum of its bones' hull points (tau log-sum-exp),
 # never more than tau ln(n) above the true edge (0.7 mm for the hand's hull); the levels read the true edge
@@ -74,6 +100,21 @@ SAMPLE_OPTIONS = dict(maxfun=20000, maxiter=2000)
 MAX_LAPS, LAP_RAD = 3, 1e-3
 STEP = 0.005                        # m: the most the handle moves against the hand in one step of a carry
 ON_BOUND = 1e-6                     # m: a handle this close to its lower bound is on it (L-BFGS-B projects onto it)
+# The hold (pass 2 of each sample). Each level and limit is held HOLD_MARGIN inside itself, in its own unit: a
+# fraction of the level for the penetration and the snug fit, mm for the ulnar edge and the thumb, degrees for the
+# angles. So a hold that ends on a constraint ends inside the level, not on it.
+HOLD_MARGIN = 0.01
+HOLD_ELBOW = 0.1                    # deg: how much further from the data than pass 1 left it the elbow may go
+# the hold minimises the cost times this: the same minimum, with the objective of the constraints' order (the
+# forearm's wall takes the cost to several hundred where the elbow is bent)
+HOLD_SCALE = 1e-2
+HOLD_STEP = 1e-7                    # rad and m: the forward differences' step
+HOLD_OPTIONS = dict(maxiter=500, ftol=1e-9)
+# the hold's constraints, in order: the levels of ``converged`` (data: the elbow against the data's angle), the
+# wrist's flat range, the forearm's lower limit, then both sides of the shoulder's and the elbow's limits
+HOLD = ('pen', 'snug', 'data+', 'data-', 'edge', 'thumb', 'dev+', 'dev-', 'flex+', 'flex-', 'forearm-', 'axial+',
+        'axial-', 'elev+', 'elev-', 'plane+', 'plane-', 'elbow+', 'elbow-')
+HOLD_UNIT = np.array([1.0] * 2 + [0.1] * 2 + [1.0] * 2 + [0.1] * 13)       # SLSQP sees the angles in tens of degrees
 TERMS = ('pen', 'snug', 'wrist', 'limits', 'elbow', 'grip', 'knuckle', 'reg', 'thumb')
 INFO = ('elbow', 'shoulder', 'plane', 'elev', 'axial', 'wrist_dev', 'wrist_flex', 'knuckle', 'forearm', 'edge', 'thumb')
 FRONT_MUSCLES = dict(lb=('rectus abdominis', 'external oblique'), st=('pectoralis major',))
@@ -146,11 +187,14 @@ def lower_bound(front, handle_r):
 
 # ---------------------------------------------------------------- the arm at a sample, and the cost
 
-def arm_at(arm, girdle_model, gp0, retraction, handle_r):
+def arm_at(arm, girdle_model, gp0, retraction, handle_r, elb=None):
     """The squat's arm with its shoulder girdle at ``retraction`` (deg) and the erg handle where the bar was. The
-    girdle's five parameters are scaled together from the squat's own (gp0), as the stroke's acromion was."""
+    girdle's five parameters are scaled together from the squat's own (gp0), as the stroke's acromion was. ``elb``:
+    another elbow hinge, (axis, point) in thorax rest space, in place of the squat's; x[3] then turns the ulna about
+    it. The squat's arm itself is not changed."""
     Rsc, Rs = girdle_model.girdle(retraction / gp0[0] * np.asarray(gp0, float))
-    return dataclasses.replace(arm, RSC=Rsc, RS=Rs, GH_NEW=tpts(Rs, arm.GH[None])[0], RB=handle_r)
+    out = dataclasses.replace(arm, RSC=Rsc, RS=Rs, GH_NEW=tpts(Rs, arm.GH[None])[0], RB=handle_r)
+    return out if elb is None else dataclasses.replace(out, ELB=(elb[0], elb[1], arm.ELB[2]))
 
 
 @dataclass(frozen=True, eq=False)
@@ -188,19 +232,14 @@ def along(P, c, u):
     return s, np.linalg.norm(D - s[:, None] * u, axis=1)
 
 
-def forearm(arm, C):
-    """The forearm's rotation (deg, + pronation, 0 with the thumb up): the line from the ulnar to the radial styloid
-    against the elbow's epicondyle axis (lateral to medial), both seen along the pronation axis."""
-    a = C['uln'][:3, :3] @ arm.PRO[0]
-    a = a / np.linalg.norm(a)
-    em, el = (tpts(C['hum'] @ arm.Tcur[0], p[None])[0] for p in (arm.EPI_M, arm.EPI_L))
-    rs = tpts(C['rad'] @ arm.Tcur[2], arm.RS_[None])[0]
-    us = tpts(C['uln'] @ arm.Tcur[1], arm.US_[None])[0]
-    if a @ ((rs + us) / 2 - (em + el) / 2) < 0:
-        a = -a
-    e = (em - el) - ((em - el) @ a) * a
-    r = (rs - us) - ((rs - us) @ a) * a
-    return float(np.degrees(np.arctan2(r @ e / np.linalg.norm(e), r @ np.cross(a, e) / np.linalg.norm(e))))
+def pronation(arm, C):
+    """The forearm's own turn (deg, + pronation, 0 at neutral): how far the radius is turned against the ulna about
+    the arm's pronation axis, less PRO_ZERO_DEG. It is x[4] in degrees less PRO_ZERO_DEG whatever the rest of the
+    arm does: no landmark of the humerus is read, so the elbow cannot move it. It is a rotation angle, read back from
+    the two bones' transforms, so it wraps: where x[4] passes half a turn either way the reading jumps by 360, which
+    is about 99 degrees beyond either end of the forearm's range."""
+    turn = Rot.from_matrix((inv(C['uln']) @ C['rad'])[:3, :3]).as_rotvec()
+    return float(np.degrees(turn @ arm.PRO[0] / np.linalg.norm(arm.PRO[0]))) - PRO_ZERO_DEG
 
 
 _HULLS = {}
@@ -254,10 +293,11 @@ def axial(arm, Th):
     return zxy_axial(arm.TF.T @ H)
 
 
-def terms(x, handle_x, p):
+def terms(x, handle_x, p, forearm_wall=True):
     """The cost's terms (TERMS) at arm angles x (21,) and handle position handle_x, and the angles they are read
     from (INFO). The hand-in-handle penetration, the snug fit and the flat wrist are the squat's bar-grip
-    expressions (core/arm.py:cost3), measured from the grip's own axis."""
+    expressions (core/arm.py:cost3), measured from the grip's own axis. ``forearm_wall`` False leaves the forearm's
+    upper limit out of the cost (pass 1); its lower one stays."""
     arm = p.arm
     C = arm.transforms(x)
     c, u = grip_line(p.T_thorax, handle_x, p.handle_y, p.bend)
@@ -270,14 +310,17 @@ def terms(x, handle_x, p):
             + 2e3 * (g[mc].min() - 0.009) ** 2
     t['snug'] = snug + 1e3 * (min(g[28].min(), g[29].min()) - arm.MARG[28]) ** 2
     dev, fl, _ = arm.wrist_angles(C)
-    t['wrist'] = 3e2 * (max(0, np.radians(abs(dev) - 6)) ** 2 + max(0, np.radians(fl - 5)) ** 2
-                        + max(0, np.radians(-fl - 15)) ** 2) + 2 * np.radians(fl) ** 2 + 2 * np.radians(dev) ** 2
+    t['wrist'] = 3e2 * (max(0, np.radians(abs(dev) - WRIST_DEV)) ** 2 + max(0, np.radians(fl - WRIST_FLEX[1])) ** 2
+                        + max(0, np.radians(WRIST_FLEX[0] - fl)) ** 2) \
+        + 2 * np.radians(fl) ** 2 + 2 * np.radians(dev) ** 2
     Th = C['hum'] @ arm.Tcur[0]
     a = arm.isb_angles(Th)
     ef = elbow(arm, C)
-    at = dict(axial=axial(arm, Th), elev=a['elev'], plane=a['plane'], elbow=ef, forearm=forearm(arm, C))
-    t['limits'] = 3e3 * sum(max(0, np.radians(at[k] - hi)) ** 2 + max(0, np.radians(lo - at[k])) ** 2
-                            for k, (lo, hi) in LIMITS.items())
+    at = dict(axial=axial(arm, Th), elev=a['elev'], plane=a['plane'], elbow=ef, forearm=pronation(arm, C))
+    over = {k: max(0, np.radians(at[k] - hi)) for k, (lo, hi) in LIMITS.items()}
+    if not forearm_wall:
+        over['forearm'] = 0
+    t['limits'] = WALL * sum(over[k] ** 2 + max(0, np.radians(lo - at[k])) ** 2 for k, (lo, hi) in LIMITS.items())
     t['elbow'] = 2e2 * np.radians(max(0.0, abs(ef - p.elbow) - p.band)) ** 2
     s = np.concatenate([along(tpts(C[grp], P), c, u)[0] for grp, P in hand_hull(arm)])
     edge = float(s.max())
@@ -297,30 +340,98 @@ def _unknowns(z, fingers):
     return (z[:-1], z[-1]) if fingers is None else (np.r_[z[:-1], fingers], z[-1])
 
 
-def cost(z, p, fingers=None):
+def cost(z, p, fingers=None, forearm_wall=True):
     x, handle_x = _unknowns(z, fingers)
-    return sum(terms(x, handle_x, p)[0].values())
+    return sum(terms(x, handle_x, p, forearm_wall)[0].values())
 
 
 # ---------------------------------------------------------------- the solves
 
 def _solve(z0, p, bounds, options, fingers=None):
-    """One L-BFGS-B run from z0 with both caps passed. If its line search gives up (status 2, not a cap), it is
-    restarted once from where it stopped, the evaluations and iterations of both counted; what the restart ends on
-    stands. ``reproduced`` on the result: the restart ended on status 2 too, within SAME_POINT of where it began
-    (spec-759 errata row 27). Returns the result, the terms and the angles."""
+    """Pass 1: one L-BFGS-B run from z0 with both caps passed, the forearm's upper wall left out of the cost. If its
+    line search gives up (status 2, not a cap), it is restarted once from where it stopped, the evaluations and
+    iterations of both counted; what the restart ends on stands. ``reproduced`` on the result: the restart ended on
+    status 2 too, within SAME_POINT of where it began (spec-759 errata row 27). Returns the result, the terms (the
+    wall left out of them too) and the angles."""
     lo, hi = bounds[-1]
     z0 = np.r_[z0[:-1], np.clip(z0[-1], lo, hi)]
-    r = minimize(cost, z0, args=(p, fingers), method='L-BFGS-B', bounds=bounds,
+    r = minimize(cost, z0, args=(p, fingers, False), method='L-BFGS-B', bounds=bounds,
                  options=dict(maxfun=options['maxfun'], maxiter=options['maxiter']))
     r.reproduced = False
     if r.status == ABNORMAL:
-        r2 = minimize(cost, r.x, args=(p, fingers), method='L-BFGS-B', bounds=bounds,
+        r2 = minimize(cost, r.x, args=(p, fingers, False), method='L-BFGS-B', bounds=bounds,
                       options=dict(maxfun=options['maxfun'], maxiter=options['maxiter']))
         r2.nfev, r2.nit = r2.nfev + r.nfev, r2.nit + r.nit
         r2.reproduced = bool(r2.status == ABNORMAL and np.abs(r2.x - r.x).max() <= SAME_POINT)
         r = r2
+    t, info = terms(*_unknowns(r.x, fingers), p, forearm_wall=False)
+    return r, t, info
+
+
+def room(t, info, p, elbow_room):
+    """How far inside each of the hold's levels and limits a pose is (HOLD's order; negative: past it), each in its
+    own unit: a fraction of the level for the penetration and the snug fit, mm for the ulnar edge and the thumb,
+    degrees for the angles. ``elbow_room``: how far from the data's angle the elbow may be (deg)."""
+    e = info['elbow'] - p.elbow
+    out = [1 - t['pen'] / IK_PEN_OK, 1 - t['snug'] / IK_SNUG_OK, elbow_room - e, elbow_room + e,
+           1e3 * (p.edge_max - info['edge']), -1e3 * info['thumb'],
+           WRIST_DEV - info['wrist_dev'], WRIST_DEV + info['wrist_dev'],
+           WRIST_FLEX[1] - info['wrist_flex'], info['wrist_flex'] - WRIST_FLEX[0], info['forearm'] - FOREARM[0]]
+    for k in ('axial', 'elev', 'plane', 'elbow'):
+        out += [LIMITS[k][1] - info[k], info[k] - LIMITS[k][0]]
+    return np.array(out)
+
+
+def hold(z, p, bounds, fingers, elbow_sd, elbow_free, sample):
+    """Pass 2 of ``sample``: from z, where pass 1 ended (the seven arm angles and the handle's x, ``fingers``
+    frozen), the whole cost is minimised, the forearm's wall at full weight, with every level of ``converged``, the
+    wrist's flat range and every limit but the forearm's upper one held as constraints (HOLD), each HOLD_MARGIN
+    inside itself, and the elbow no further from the data's angle than ``elbow_free`` (pass 1's, deg) plus
+    HOLD_ELBOW. The forearm's wall is then the one thing that gives way, and only as far as the others make it.
+
+    SLSQP; the objective's gradient and the constraints' Jacobian come from one set of forward differences. The hold
+    stands only if SLSQP ends on a tolerance (status 0), every level of ``converged`` is met and nothing is past its
+    level or limit; anything else is refused. Returns the result, the terms and the angles; on the result, ``room``
+    is ``room`` where it ended, nfev counts every evaluation of the cost (the differences' too) and fun is the cost
+    itself."""
+    elbow_room = abs(elbow_free - p.elbow) + HOLD_ELBOW
+    seen, count = {}, [0]
+
+    def at(v):
+        count[0] += 1
+        t, info = terms(*_unknowns(v, fingers), p)
+        return HOLD_SCALE * sum(t.values()), (room(t, info, p, elbow_room) - HOLD_MARGIN) * HOLD_UNIT
+
+    def value(v):
+        key = v.tobytes()
+        if key not in seen:
+            seen[key] = at(v)
+        return seen[key]
+
+    def slope(v):
+        key = b'slope' + v.tobytes()
+        if key not in seen:
+            f0, c0 = value(v)
+            g, J = np.zeros(len(v)), np.zeros((len(c0), len(v)))
+            for j in range(len(v)):
+                w = v.copy()
+                w[j] += HOLD_STEP
+                f1, c1 = at(w)
+                g[j], J[:, j] = (f1 - f0) / HOLD_STEP, (c1 - c0) / HOLD_STEP
+            seen[key] = g, J
+        return seen[key]
+
+    r = minimize(lambda v: value(v)[0], np.r_[z[:-1], np.clip(z[-1], *bounds[-1])], jac=lambda v: slope(v)[0],
+                 method='SLSQP', bounds=bounds, options=dict(HOLD_OPTIONS),
+                 constraints=[dict(type='ineq', fun=lambda v: value(v)[1], jac=lambda v: slope(v)[1])])
     t, info = terms(*_unknowns(r.x, fingers), p)
+    r.room, r.nfev, r.fun = room(t, info, p, elbow_room), count[0], float(sum(t.values()))
+    f = found(r, t, info, p)
+    if not (r.status == 0 and converged(f, elbow_sd) and r.room.min() >= 0.0):
+        tight = int(np.argmin(r.room))
+        raise IkNotConverged(sample, f, 'the hold did not stand at sample %d: SLSQP status %d after %d iterations; %s; '
+                             'the least room is %s\'s, %+.3g' % (sample, r.status, r.nit, levels(f, elbow_sd),
+                                                               HOLD[tight], r.room[tight]))
     return r, t, info
 
 
@@ -403,7 +514,7 @@ def overhand_starts(p, x_squat, base, handle_bounds, seed=7):
 
     def resid(y):
         C = arm.transforms(np.r_[y[:7], x_squat[7:]])
-        f = forearm(arm, C)
+        f = pronation(arm, C)
         miss = [arm.elbow_flex(C) - p.elbow, max(0.0, f - FOREARM[1]) + min(0.0, f - FOREARM[0])]
         return np.r_[(tpts(C['hand'], P) - target(y[7])).ravel(), START_DEG_M * np.array(miss)]
     lo, hi = handle_bounds
@@ -460,6 +571,7 @@ class Stroke:
     bend: float             # rad (Problem.bend)
     edge_target: float      # m along the grip (Problem.edge_target)
     edge_max: float         # m along the grip: the handle's end
+    elb: object = None      # the hinge ``arms`` were given (arm_at's ``elb``), for a carry's in-between arms
 
 
 def problem(st, k, ref):
@@ -497,6 +609,7 @@ def carry(st, a, b, za, fingers, options=SAMPLE_OPTIONS, log=None):
     with the handle on its trunk bound and a level of ``converged`` missed, it is run again from the same start with
     the elbow term flat inside one SD of the data (errata row 17: there the trunk stops the handle short of where
     the data's elbow angle would put it, and the term's pull only presses the hand into the handle).
+    Every solve here is pass 1; the chain then holds the sample (``hold``).
     Returns sample b's unknowns (8,), the last step's result, terms, angles and problem, the step count, and
     whether the band was used. A step that ends on a cap is refused at once."""
     m = abs(_implied(st.thorax[a], za[-1], st.thorax[b], st.handle_y)[1] - st.handle_y)
@@ -509,7 +622,7 @@ def carry(st, a, b, za, fingers, options=SAMPLE_OPTIONS, log=None):
             def lerp(v):
                 return float(v[a] + f * (v[b] - v[a]))
             T = _between(st.thorax[a], st.thorax[b], f)
-            p = Problem(arm=arm_at(st.base, st.girdle_model, st.gp0, lerp(st.girdle), st.handle_r), T_thorax=T,
+            p = Problem(arm=arm_at(st.base, st.girdle_model, st.gp0, lerp(st.girdle), st.handle_r, st.elb), T_thorax=T,
                         handle_y=st.handle_y, bend=st.bend, edge_target=st.edge_target, edge_max=st.edge_max,
                         elbow=lerp(st.elbow),
                         ref=np.r_[z[:7], fingers])
@@ -542,21 +655,36 @@ def carry(st, a, b, za, fingers, options=SAMPLE_OPTIONS, log=None):
     return z, r, t, info, p, n, band
 
 
-def _chain(st, g, drive, options, log):
-    """The grip g (result, terms, angles of the grip stage) carried along the drive to the finish, then round
-    until the finish comes back within LAP_RAD of where the lap started. Every sample of every pass must be
-    converged. Returns the closing lap's samples."""
+def _chain(st, g, p0, drive, options, log):
+    """The grip g (result, terms, angles of the grip stage; p0 its problem) held at the catch, carried along the
+    drive to the finish, then round until the finish comes back within LAP_RAD of where the lap started. Each sample
+    is carried (pass 1), then held (pass 2): what is kept, carried on and read for the lap's closure is the hold's,
+    and a hold that does not stand refuses the chain. Returns the closing lap's samples."""
     ns = len(st.arms)
     last = ns - 1                                               # the closing copy of sample 0
     fingers = g[0].x[7:-1].copy()
     out = dict(x=np.zeros((ns, 21)), handle_x=np.zeros(ns), terms=np.zeros((ns, len(TERMS))),
                info=np.zeros((ns, len(INFO))), nfev=np.zeros(ns, int), nit=np.zeros(ns, int),
-               status=np.zeros(ns, int), steps=np.zeros(ns, int), band=np.zeros(ns, bool), fingers=fingers)
-    r, t, info = g
-    out['x'][0], out['handle_x'][0] = r.x[:-1], r.x[-1]
-    out['terms'][0], out['info'][0] = [t[n] for n in TERMS], [info[n] for n in INFO]
-    out['nfev'][0], out['nit'][0], out['status'][0], out['steps'][0] = r.nfev, r.nit, r.status, 0
+               status=np.zeros(ns, int), steps=np.zeros(ns, int), band=np.zeros(ns, bool), fingers=fingers,
+               forearm_free=np.zeros(ns), elbow_free=np.zeros(ns), hold=np.zeros((ns, 3), int),
+               on_limit=np.zeros((ns, len(HOLD)), bool))
     count = dict(solves=0, nfev=0)
+
+    def held(b, z, r, free, p, n, band):
+        """Sample b, where pass 1 ended at z (its result r, its angles ``free``, its problem p): held, and kept."""
+        try:
+            h, t, info = hold(z, p, [(None, None)] * 7 + [handle_bounds(st, b)], fingers, float(st.elbow_sd[b]),
+                              free['elbow'], b)
+        except IkNotConverged as e:
+            e.partial = out
+            raise
+        out['x'][b], out['handle_x'][b] = np.r_[h.x[:7], fingers], h.x[-1]
+        out['terms'][b], out['info'][b] = [t[k] for k in TERMS], [info[k] for k in INFO]
+        out['nfev'][b], out['nit'][b], out['status'][b], out['steps'][b] = r.nfev, r.nit, r.status, n
+        out['band'][b] = band
+        out['forearm_free'][b], out['elbow_free'][b] = free['forearm'], free['elbow']
+        out['hold'][b], out['on_limit'][b] = (h.status, h.nit, h.nfev), h.room <= 2 * HOLD_MARGIN
+        return h.x.copy()
 
     def sample(a, b, za):
         try:
@@ -564,19 +692,10 @@ def _chain(st, g, drive, options, log):
         except IkNotConverged as e:
             e.partial = out
             raise
-        f = found(r, t, info, p)
-        out['x'][b], out['handle_x'][b] = np.r_[z[:7], fingers], z[-1]
-        out['terms'][b], out['info'][b] = [t[k] for k in TERMS], [info[k] for k in INFO]
-        out['nfev'][b], out['nit'][b], out['status'][b], out['steps'][b] = r.nfev, r.nit, r.status, n
-        out['band'][b] = band
         count['solves'] += n
-        if not converged(f, st.elbow_sd[b]):
-            e = IkNotConverged(b, f)
-            e.partial = out
-            raise e
-        return z
+        return held(b, z, r, info, p, n, band)
 
-    warm = np.r_[r.x[:7], r.x[-1]]
+    warm = held(0, np.r_[g[0].x[:7], g[0].x[-1]], g[0], g[2], p0, 0, False)
     for k in range(1, drive + 1):
         warm = sample(k - 1, k, warm)
     log('the grip carried along the drive: %d steps' % count['solves'])
@@ -598,7 +717,8 @@ def _chain(st, g, drive, options, log):
                            'still moves %.4f rad a lap (limit %g)' % (MAX_LAPS, changes[-1], LAP_RAD))
         e.partial = out
         raise e
-    for k in ('x', 'handle_x', 'terms', 'info', 'nfev', 'nit', 'status', 'steps', 'band'):
+    for k in ('x', 'handle_x', 'terms', 'info', 'nfev', 'nit', 'status', 'steps', 'band', 'forearm_free', 'elbow_free',
+              'hold', 'on_limit'):
         out[k][last] = out[k][0]
     out['lap_change'] = np.array(changes)
     out['solves'] = count['solves']
@@ -607,9 +727,11 @@ def _chain(st, g, drive, options, log):
 
 def solve(st, x_squat, drive, log=print, grip_options=GRIP_OPTIONS, sample_options=SAMPLE_OPTIONS):
     """The whole stroke. ``drive``: the finish's sample index (the stroke's 19). Returns a dict of arrays: x
-    (49, 21), handle_x (49), fingers (14), terms (49, 8), info (49, 8), nfev, nit, status, steps, band (49),
-    grip_runs (5, 6), grip_start, grip_x (22), lap_change (laps,). Raises IkNotConverged with ``partial`` set to what was
-    solved so far."""
+    (49, 21), handle_x (49), fingers (14), terms (49, 9) and info (49, 11) of the held samples, nfev, nit, status
+    (pass 1's last solve), steps, band (49), forearm_free and elbow_free (49: pass 1's turn and elbow), hold (49, 3:
+    the hold's status, iterations and evaluations), on_limit (49, 19: the constraints of HOLD a held sample is within
+    two margins of), grip_runs (5, 6), grip_start, grip_x (22), lap_change (laps,). Raises IkNotConverged with
+    ``partial`` set to what was solved so far."""
     p0 = problem(st, 0, x_squat)
     grips = grip(p0, x_squat, st.base, handle_bounds(st, 0), float(st.elbow_sd[0]), grip_options, log)
     met = [converged(found(r, t, info, p0), st.elbow_sd[0]) for r, t, info in grips]
@@ -623,7 +745,7 @@ def solve(st, x_squat, drive, log=print, grip_options=GRIP_OPTIONS, sample_optio
     log('grip starts meeting every level at the catch, lowest cost first: %s' % ', '.join(str(i + 1) for i in order))
     for i in order:
         try:
-            out = _chain(st, grips[i], drive, sample_options, log)
+            out = _chain(st, grips[i], p0, drive, sample_options, log)
         except IkNotConverged as e:
             log('grip start %d cannot be carried round: %s' % (i + 1, e))
             if i == order[-1]:

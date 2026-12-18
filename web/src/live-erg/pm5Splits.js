@@ -175,9 +175,17 @@ export function trackSample(state, sample, workout, now) {
         state.phase === 'rest' &&
         state.last &&
         sample.elapsedTime >= state.last.elapsedTime;
+      // Defence in depth (#981): a fresh tracker joining an already-running
+      // PM5 anchors to that sample instead of (0, 0), preventing interval 1
+      // from absorbing prior metres or cascade-closing subsequent intervals.
+      const midPiece =
+        state.phase === 'ready' &&
+        (sample.elapsedTime > 5 || sample.distance > 50);
       next.base = resumed
         ? { t: state.last.elapsedTime, d: state.last.distance }
-        : { t: 0, d: 0 };
+        : midPiece
+          ? { t: sample.elapsedTime, d: sample.distance }
+          : { t: 0, d: 0 };
       next.phase = 'work';
       next.spmSum = 0;
       next.spmTime = 0;

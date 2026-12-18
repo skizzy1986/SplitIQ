@@ -600,3 +600,51 @@ describe('pm5Splits, progress on a piece the PM5 runs (#881 Gate 3)', () => {
     });
   });
 });
+
+describe('pm5Splits, defensive mid-piece baseline (#981)', () => {
+  const threeByK = createWorkout({
+    type: 'int',
+    ints: [
+      { work: 1000, unit: 'm', rest: 120, watts: 210, rate: 24 },
+      { work: 1000, unit: 'm', rest: 120, watts: 210, rate: 24 },
+      { work: 1000, unit: 'm', rest: 0, watts: 210, rate: 24 },
+    ],
+  });
+
+  it('anchors base on a mid-piece first sample so subsequent packets cannot dump prior metres or cascade-close intervals', () => {
+    const first = { ...s(900, 3228, ROW), strokeRate: 50 };
+    const second = { ...s(901, 3231, ROW), strokeRate: 24 };
+    const third = { ...s(902, 3233, ROW), strokeRate: 24 };
+
+    const st = run([first, second, third], threeByK);
+
+    expect(st.phase).toBe('work');
+    expect(st.base).toEqual({ t: 900, d: 3228 });
+    expect(st.splits).toHaveLength(0);
+    expect(st.intervalNo).toBe(1);
+
+    const cur = currentSplitOf(st, threeByK);
+    expect(cur.m).toBe(5);
+    expect(cur.time).toBe(2);
+    expect(cur.spm).toBe(24);
+  });
+
+  it('keeps base at (0, 0) for normal starts up to 5 s and 50 m inclusive, and anchors when either threshold is exceeded', () => {
+    // At the exact boundary (t === 5, d === 50): normal start keeps (0, 0).
+    const atBoundary = run([s(5, 50, ROW)], threeByK);
+    expect(atBoundary.phase).toBe('work');
+    expect(atBoundary.base).toEqual({ t: 0, d: 0 });
+
+    // Normal start at (0, 0): unchanged.
+    const normal = run([s(0, 0, ROW), s(2, 8, ROW)], threeByK);
+    expect(normal.base).toEqual({ t: 0, d: 0 });
+
+    // Exceeds elapsedTime threshold (> 5 s) with small distance: anchors.
+    const overTime = run([s(5.1, 10, ROW)], threeByK);
+    expect(overTime.base).toEqual({ t: 5.1, d: 10 });
+
+    // Exceeds distance threshold (> 50 m) with small elapsedTime: anchors.
+    const overDist = run([s(2, 51, ROW)], threeByK);
+    expect(overDist.base).toEqual({ t: 2, d: 51 });
+  });
+});

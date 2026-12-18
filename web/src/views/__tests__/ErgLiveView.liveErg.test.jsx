@@ -168,3 +168,208 @@ describe('ErgLiveView v10 opt-in', () => {
     expect(screen.queryByTestId('live-erg-planner')).not.toBeInTheDocument();
   });
 });
+
+describe('ErgLiveView v10 rest/pause mount stability and split persistence (#981)', () => {
+  const plan = {
+    type: 'int',
+    ints: [
+      { work: 500, unit: 'm', rest: 120, watts: 210, rate: 24 },
+      { work: 500, unit: 'm', rest: 0, watts: 200, rate: 24 },
+    ],
+    reps: 2,
+  };
+
+  function sample(elapsedTime, distance, workoutState, rowingState = 1) {
+    return {
+      elapsedTime,
+      distance,
+      workoutState,
+      rowingState,
+      strokeRate: 24,
+      pace500: 12000,
+      paceStr: '2:00.0',
+      watts: 203,
+      elapsedStr: '0:00',
+      calories: 0,
+    };
+  }
+
+  afterEach(() => {
+    window.localStorage.removeItem('splitiq.liveErg.workout');
+  });
+
+  it('AC1: keeps LiveErgSession mounted and preserves splits when status drops to connected during rest or pause without tapping Start', async () => {
+    window.localStorage.setItem(LIVE_ERG_FLAG_KEY, 'v10');
+    window.localStorage.setItem(
+      'splitiq.liveErg.workout',
+      JSON.stringify(plan)
+    );
+    let savedTracker = null;
+    pm5State = {
+      ...pm5State,
+      status: 'rowing',
+      pieceActive: true,
+      metrics: sample(0, 0, 5, 1),
+      splitTracker: savedTracker,
+      setSplitTracker: (next) => {
+        savedTracker = next;
+      },
+    };
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <ErgLiveView />
+      </QueryClientProvider>
+    );
+    expect(await screen.findByTestId('live-erg-session')).toBeVisible();
+
+    // Complete interval 1 on the PM5, then enter rest (status -> 'connected',
+    // pieceActive remains true).
+    pm5State = {
+      ...pm5State,
+      status: 'rowing',
+      pieceActive: true,
+      metrics: sample(105, 500, 5, 1),
+      splitTracker: savedTracker,
+    };
+    rerender(
+      <QueryClientProvider client={client}>
+        <ErgLiveView />
+      </QueryClientProvider>
+    );
+
+    // PM5 enters interval rest (status drops from 'rowing' to 'connected').
+    pm5State = {
+      ...pm5State,
+      status: 'connected',
+      pieceActive: true,
+      metrics: sample(106, 500, 3, 0),
+      splitTracker: savedTracker,
+    };
+    rerender(
+      <QueryClientProvider client={client}>
+        <ErgLiveView />
+      </QueryClientProvider>
+    );
+    expect(screen.getByTestId('live-erg-session')).toBeVisible();
+    expect(screen.queryByTestId('live-erg-planner')).toBeNull();
+    expect(screen.getByTestId('live-erg-split-table')).toBeVisible();
+    expect(savedTracker?.splits).toHaveLength(1);
+    expect(savedTracker?.splits[0].m).toBe(500);
+
+    // Just Row pause (workoutState: 1, rowingState: 0, status: 'connected').
+    pm5State = {
+      ...pm5State,
+      status: 'connected',
+      pieceActive: true,
+      metrics: sample(110, 500, 1, 0),
+      splitTracker: savedTracker,
+    };
+    rerender(
+      <QueryClientProvider client={client}>
+        <ErgLiveView />
+      </QueryClientProvider>
+    );
+    expect(screen.getByTestId('live-erg-session')).toBeVisible();
+    expect(screen.queryByTestId('live-erg-planner')).toBeNull();
+  });
+
+  it('AC2: unmounting and remounting ErgLiveView mid-piece restores LiveErgSession and accumulated splits from provider state', async () => {
+    window.localStorage.setItem(LIVE_ERG_FLAG_KEY, 'v10');
+    window.localStorage.setItem(
+      'splitiq.liveErg.workout',
+      JSON.stringify(plan)
+    );
+    let savedTracker = null;
+    const setSplitTracker = (next) => {
+      savedTracker = next;
+    };
+    const m0 = sample(0, 0, 5, 1);
+    const m1 = sample(105, 500, 5, 1);
+    const mRest = sample(106, 500, 3, 0);
+
+    pm5State = {
+      ...pm5State,
+      status: 'rowing',
+      pieceActive: true,
+      metrics: m0,
+      splitTracker: savedTracker,
+      setSplitTracker,
+    };
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { rerender, unmount } = render(
+      <QueryClientProvider client={client}>
+        <ErgLiveView />
+      </QueryClientProvider>
+    );
+    expect(await screen.findByTestId('live-erg-session')).toBeVisible();
+
+    pm5State = { ...pm5State, metrics: m1, splitTracker: savedTracker };
+    rerender(
+      <QueryClientProvider client={client}>
+        <ErgLiveView />
+      </QueryClientProvider>
+    );
+    pm5State = {
+      ...pm5State,
+      status: 'connected',
+      metrics: mRest,
+      splitTracker: savedTracker,
+    };
+    rerender(
+      <QueryClientProvider client={client}>
+        <ErgLiveView />
+      </QueryClientProvider>
+    );
+    expect(savedTracker?.splits).toHaveLength(1);
+    expect(savedTracker?.intervalNo).toBe(2);
+    expect(savedTracker?.phase).toBe('rest');
+
+    // Simulate switching away to another tab (unmounts ErgLiveView while
+    // PM5Provider retains pieceActive and splitTracker).
+    unmount();
+
+    // Return to Live tab while still in rest (status === 'connected').
+    pm5State = {
+      ...pm5State,
+      status: 'connected',
+      pieceActive: true,
+      metrics: mRest,
+      splitTracker: savedTracker,
+      setSplitTracker,
+    };
+    render(
+      <QueryClientProvider client={client}>
+        <ErgLiveView />
+      </QueryClientProvider>
+    );
+    const session = await screen.findByTestId('live-erg-session');
+    expect(session).toBeVisible();
+    expect(session).toHaveAttribute('data-phase', 'rest');
+    expect(screen.queryByTestId('live-erg-planner')).toBeNull();
+    const splitTable = screen.getByTestId('live-erg-split-table');
+    expect(splitTable).toBeVisible();
+    const doneRows = splitTable.querySelectorAll('tr[data-kind="split"]');
+    expect(doneRows).toHaveLength(1);
+    expect(doneRows[0]).toHaveTextContent('1:45');
+    expect(savedTracker?.splits).toHaveLength(1);
+  });
+
+  it('AC3: returns to planner when pieceActive is false while connected before a new piece', async () => {
+    window.localStorage.setItem(LIVE_ERG_FLAG_KEY, 'v10');
+    pm5State = {
+      ...pm5State,
+      status: 'connected',
+      pieceActive: false,
+      metrics: null,
+      splitTracker: null,
+    };
+    renderView();
+    expect(await screen.findByTestId('live-erg-planner')).toBeVisible();
+    expect(screen.queryByTestId('live-erg-session')).toBeNull();
+  });
+});

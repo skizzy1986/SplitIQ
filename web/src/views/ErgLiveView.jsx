@@ -714,6 +714,9 @@ export default function ErgLiveView({
     summary,
     error,
     errorCode,
+    pieceActive,
+    splitTracker,
+    setSplitTracker,
     connect: connectPM5,
     reset,
     finish,
@@ -876,6 +879,7 @@ export default function ErgLiveView({
   const preSession =
     liveErgV10 &&
     !sessionStarted &&
+    !pieceActive &&
     status !== 'rowing' &&
     !(status === 'finished' && summary);
 
@@ -973,6 +977,8 @@ export default function ErgLiveView({
           todaySession={todaySession}
           onEnd={finish}
           simulated={simulated}
+          splitTracker={splitTracker}
+          setSplitTracker={setSplitTracker}
         />
       </Suspense>
     ) : (

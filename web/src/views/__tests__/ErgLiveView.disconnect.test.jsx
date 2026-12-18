@@ -435,3 +435,134 @@ describe('ErgLiveView Disconnect in Spanish (AC8, TRA F3)', () => {
     ).toBeInTheDocument();
   });
 });
+
+// All 15 PM5 workout-state inputs (no packet yet, plus states 0..13) on both
+// live screens before any work has been rowed (#958 fix round 3, TRA F1-F3).
+// The expected set is literal rather than imported from pm5Bluetooth.js so a
+// classifier regression goes red.
+const ALL_WORKOUT_STATES = [null, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+const UNDERWAY_STATES = new Set([1, 3, 4, 5, 6, 7, 8, 9]);
+const examinedStates = new Set();
+afterAll(() => {
+  expect(examinedStates.size).toBe(30);
+});
+
+describe.each(SHELLS)(
+  'ErgLiveView Disconnect across all 15 PM5 workout states (%s)',
+  (shell) => {
+    beforeEach(() => {
+      if (shell === 'v10')
+        window.localStorage.setItem(LIVE_ERG_FLAG_KEY, 'v10');
+    });
+
+    it.each(ALL_WORKOUT_STATES)(
+      'connected with workoutState %s before work: prompts iff working or rest',
+      async (workoutState) => {
+        const metrics =
+          workoutState == null
+            ? null
+            : { ...WAITING, workoutState, rowingState: 0 };
+        setStatus('connected', metrics);
+        // Set null explicitly when workoutState is null (setStatus defaults null to WAITING).
+        if (workoutState == null) pm5State = { ...pm5State, metrics: null };
+        render(view('without onExit'));
+        if (shell === 'v10') await screen.findByTestId('live-erg-planner');
+        else await screen.findByText('END');
+        fireEvent.click(disconnectButton());
+        if (UNDERWAY_STATES.has(workoutState)) {
+          const dialog = screen.getByRole('alertdialog');
+          expect(dialog).toHaveTextContent(
+            'Disconnect now? This piece is not saved.'
+          );
+          expect(pm5State.disconnect).not.toHaveBeenCalled();
+        } else {
+          expect(screen.queryByRole('alertdialog')).toBeNull();
+          expect(pm5State.disconnect).toHaveBeenCalledTimes(1);
+        }
+        examinedStates.add(shell + '|' + String(workoutState));
+      }
+    );
+  }
+);
+
+// After work has been rowed, a PM5 that drops to waitToBegin (0),
+// countDownPause (2) or rearm (13) with zeroed counters still leaves an
+// unsaved piece in the hook (CR-1 / RC-1, #958 fix round 3).
+const AFTER_WORK_DROP_STATES = [
+  [0, 'waitToBegin'],
+  [2, 'countDownPause'],
+  [13, 'rearm'],
+];
+const examinedAfterWork = new Set();
+afterAll(() => {
+  expect(examinedAfterWork.size).toBe(6);
+});
+
+describe.each(SHELLS)(
+  'ErgLiveView Disconnect after work when PM5 drops to 0, 2 or 13 (%s)',
+  (shell) => {
+    beforeEach(() => {
+      if (shell === 'v10')
+        window.localStorage.setItem(LIVE_ERG_FLAG_KEY, 'v10');
+    });
+
+    it.each(AFTER_WORK_DROP_STATES)(
+      'still asks in state %i (%s) after work; Stay keeps it; Confirm discards',
+      async (state) => {
+        setStatus('rowing');
+        const { rerender } = render(view('without onExit'));
+        await settle(shell, 'rowing');
+
+        // PM5 drops back to state 0, 2 or 13 with counters zeroed.
+        setStatus('connected', {
+          ...WAITING,
+          workoutState: state,
+          rowingState: 0,
+          elapsedTime: 0,
+          distance: 0,
+        });
+        rerender(view('without onExit'));
+
+        fireEvent.click(disconnectButton());
+        const dialog = screen.getByRole('alertdialog');
+        expect(dialog).toHaveTextContent(
+          'Disconnect now? This piece is not saved.'
+        );
+        expect(pm5State.disconnect).not.toHaveBeenCalled();
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(pm5State.disconnect).not.toHaveBeenCalled();
+
+        fireEvent.click(disconnectButton());
+        fireEvent.click(
+          within(screen.getByRole('alertdialog')).getByRole('button', {
+            name: 'Disconnect',
+          })
+        );
+        expect(pm5State.disconnect).toHaveBeenCalledTimes(1);
+        expect(pm5State.finish).not.toHaveBeenCalled();
+        examinedAfterWork.add(shell + '|' + String(state));
+      }
+    );
+
+    it('clears the work latch when the piece finishes so the next fresh connection has no prompt', async () => {
+      setStatus('rowing');
+      const { rerender } = render(view('without onExit'));
+      await settle(shell, 'rowing');
+
+      setStatus('finished');
+      rerender(view('without onExit'));
+      await settle(shell, 'finished');
+
+      setStatus('connected', { ...WAITING, workoutState: 0, rowingState: 0 });
+      rerender(view('without onExit'));
+      if (shell === 'v10') await screen.findByTestId('live-erg-planner');
+      else await screen.findByText('END');
+
+      fireEvent.click(disconnectButton());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(pm5State.disconnect).toHaveBeenCalledTimes(1);
+    });
+  }
+);

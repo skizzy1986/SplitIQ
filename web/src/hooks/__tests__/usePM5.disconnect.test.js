@@ -318,6 +318,17 @@ describe('usePM5 mid-piece rests and pauses read connected', () => {
       expect(isState(found.workoutState)).toBe(true);
       expect(found.rowingState).toBe(0);
       expect(found.distance).toBeGreaterThan(0);
+      if (id === 'p1') {
+        let sawIntervalRest = found.workoutState === 3;
+        for (let s = 0; s < 40 && !sawIntervalRest; s += 1) {
+          await advance(500);
+          const { status, metrics } = hook.result.current;
+          if (status === 'connected' && metrics?.workoutState === 3) {
+            sawIntervalRest = true;
+          }
+        }
+        expect(sawIntervalRest).toBe(true);
+      }
       hook.unmount();
     }
   );

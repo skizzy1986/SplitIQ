@@ -1,94 +1,183 @@
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import LogEntry from '../components/LogEntry.jsx';
 import ScreenHeader from '../components/ScreenHeader.jsx';
-import Button from '../components/Button.jsx';
+import WeekStrip from '../components/train/WeekStrip.jsx';
+import StartPanel from '../components/train/StartPanel.jsx';
+import EmptyPlanCue from '../components/train/EmptyPlanCue.jsx';
+import ToolsRow from '../components/train/ToolsRow.jsx';
 import { THEME } from '../constants/theme.js';
+import { RADIUS, SPACE, TYPE } from '../constants/tokens.js';
+import { useEasyBand } from '../hooks/useEasyBand.js';
+import { todayIso, upNext, weekDays } from '../utils/trainPlan.js';
 
-// ── PLAN VIEW (today + future prescriptions from status='planned') ──
+function Section({ id, first = false, children }) {
+  return (
+    <h2
+      id={id}
+      style={{
+        margin: `${first ? 0 : SPACE.xl}px 0 ${SPACE.sm}px`,
+        fontSize: TYPE.label.size,
+        fontWeight: TYPE.label.weight,
+        letterSpacing: TYPE.label.letterSpacing,
+        color: THEME.textSubtle,
+      }}
+    >
+      {children}
+    </h2>
+  );
+}
+
+// ── PLAN VIEW (desktop Train Option A, #869) ──
+// Two columns on wide desktop (isWide >= 900 px), stacked below:
+// left has the 7-day strip and Up next (reusing LogEntry); right has the
+// Start rail and Tools. Loading/error replaces only the left plan column.
 export default function PlanView({
-  plannedSessions,
-  loggedKeys,
-  isWide,
-  onLog,
+  plannedSessions = [],
+  sessions = [],
+  loggedKeys = new Set(),
+  dbStatus = 'ok',
+  isWide = false,
+  onStartErg,
+  onStartStrength,
 }) {
-  // session dates are "M/D/YY" → Date for sorting/today-filtering
-  const parsePlanDate = (k) => {
-    const [m, d, y] = (k || '').split('/').map(Number);
-    return new Date(2000 + (y || 0), (m || 1) - 1, d || 1);
-  };
-  const now = new Date();
-  const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const items = plannedSessions
-    .map((e) => ({
-      e,
-      dt: parsePlanDate(e.date),
-      done: loggedKeys.has(`${e.date}|${e.type}`),
-    }))
-    .filter((x) => x.dt >= today0)
-    .sort((a, b) => a.dt - b.dt);
+  const { t, i18n } = useLingui();
+  const band = useEasyBand();
+  const today = todayIso();
+  const { low: from, high: to } = band ?? {};
+  const hasRows = sessions.length > 0 || plannedSessions.length > 0;
+  // selectSessionLog drops `id` and keeps `_id`; restore `id` so same-day
+  // tie-breaks in trainPlan.upNext match the phone's order.
+  const next = upNext(
+    plannedSessions.map((e) => ({ ...e, id: e._id })),
+    today,
+    3
+  );
+
+  const statusCard = (message) => (
+    <div
+      style={{
+        background: THEME.surface,
+        border: `1px solid ${THEME.border}`,
+        borderRadius: RADIUS.md,
+        padding: SPACE.lg,
+        fontSize: TYPE.bodySm.size,
+        color: THEME.muted,
+      }}
+    >
+      {message}
+    </div>
+  );
+
+  let planColumn;
+  if (dbStatus === 'loading') {
+    planColumn = statusCard(t`Loading sessions…`);
+  } else if (dbStatus === 'error' && !hasRows) {
+    planColumn = statusCard(t`Sessions could not be loaded.`);
+  } else {
+    planColumn = (
+      <>
+        <Section id="plan-week" first>
+          <Trans comment="Section heading, all capitals">THIS WEEK</Trans>
+        </Section>
+        <WeekStrip
+          labelledBy="plan-week"
+          days={weekDays(sessions, today)}
+          locale={i18n.locale}
+          markText={{
+            done: t({ message: 'Done', comment: 'A day with a session done' }),
+            planned: t({
+              message: 'Planned',
+              comment: 'A day with a session planned',
+            }),
+            none: t`Nothing planned`,
+          }}
+        />
+
+        <Section id="plan-next">
+          <Trans comment="Section heading, all capitals">UP NEXT</Trans>
+        </Section>
+        {next.length > 0 ? (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: SPACE.xs,
+            }}
+          >
+            {next.map((e, i) => (
+              <LogEntry
+                key={`plan-${e._id ?? e.date}-${e.label}-${i}`}
+                entry={e}
+                done={loggedKeys.has(`${e.date}|${e.type}`)}
+              />
+            ))}
+          </div>
+        ) : (
+          <EmptyPlanCue
+            heading={t`Nothing planned`}
+            text={t`Easy base work is steady rowing you could keep going for a long time.`}
+            guide={
+              band
+                ? t`Keep your heart rate between ${from} and ${to} bpm.`
+                : t`Keep the effort easy enough to speak in full sentences.`
+            }
+          />
+        )}
+      </>
+    );
+  }
+
+  const startEntries = [
+    {
+      mode: 'erg',
+      label: t({ message: 'Erg session', comment: 'Start a rowing session' }),
+      detail: t`Connect the PM5 and row against a watt band`,
+    },
+    {
+      mode: 'strength',
+      label: t({
+        message: 'Strength session',
+        comment: 'Start a strength session',
+      }),
+      detail: t`Log sets against today’s template`,
+    },
+  ];
+
   return (
     <>
       <ScreenHeader title={<Trans>Plan</Trans>} />
       <div
+        data-testid="plan-layout"
         style={{
-          background: THEME.raised,
-          border: `1px solid ${THEME.border}`,
-          borderLeft: `3px dashed ${THEME.accent}`,
-          borderRadius: 6,
-          padding: '11px 14px',
-          marginBottom: 14,
-          fontSize: 11,
-          color: THEME.textSubtle,
-          lineHeight: 1.6,
+          display: isWide ? 'grid' : 'flex',
+          gridTemplateColumns: isWide ? 'minmax(0, 1fr) 300px' : undefined,
+          flexDirection: isWide ? undefined : 'column',
+          gap: SPACE.xl,
+          alignItems: isWide ? 'start' : undefined,
         }}
       >
-        <span style={{ color: THEME.accent, fontWeight: 700 }}>
-          <Trans comment="Banner lead-in, all capitals">THE PLAN.</Trans>{' '}
-        </span>
-        <Trans>
-          Upcoming planned sessions (today forward). A dashed border marks a
-          planned session; tap any card for the targets. Cards mark ✓ done once
-          you log the matching session.
-        </Trans>
+        <div>{planColumn}</div>
+        <aside>
+          <StartPanel
+            entries={startEntries}
+            onStart={(mode) =>
+              mode === 'erg' ? onStartErg?.() : onStartStrength?.()
+            }
+            locale={i18n.locale}
+          />
+          <ToolsRow
+            heading={t({
+              message: 'TOOLS',
+              comment: 'Section heading, all capitals',
+            })}
+            label={t({
+              message: 'Squat',
+              comment: 'Link to the squat movement tool',
+            })}
+            note={t`Modelled reference, not a measurement of you`}
+          />
+        </aside>
       </div>
-      {items.length === 0 ? (
-        <div
-          style={{
-            background: THEME.raised,
-            border: `1px solid ${THEME.border}`,
-            borderRadius: 6,
-            padding: '18px 16px',
-            fontSize: 11,
-            color: THEME.muted,
-            textAlign: 'center',
-          }}
-        >
-          <Trans>No upcoming planned sessions.</Trans>
-          <div style={{ marginTop: 12 }}>
-            <Button onClick={() => onLog?.()}>
-              <Trans>Log a session</Trans>
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div
-          style={{
-            display: isWide ? 'grid' : 'flex',
-            gridTemplateColumns: isWide ? '1fr 1fr' : undefined,
-            flexDirection: 'column',
-            gap: 6,
-            alignItems: isWide ? 'start' : undefined,
-          }}
-        >
-          {items.map(({ e, done }, i) => (
-            <LogEntry
-              key={`plan-${e.date}-${e.label}-${i}`}
-              entry={e}
-              done={done}
-            />
-          ))}
-        </div>
-      )}
     </>
   );
 }

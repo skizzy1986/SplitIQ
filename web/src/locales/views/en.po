@@ -639,6 +639,7 @@ msgid "Connect Strava to import rowing and cycling activities into the training 
 msgstr "Connect Strava to import rowing and cycling activities into the training calendar automatically."
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Connect the PM5 and row against a watt band"
 msgstr "Connect the PM5 and row against a watt band"
 
@@ -865,7 +866,9 @@ msgid "Do you have a heart-rate strap?"
 msgstr "Do you have a heart-rate strap?"
 
 #. A day with a session done
+#. A day with a session done
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Done"
 msgstr "Done"
 
@@ -912,6 +915,7 @@ msgid "Easy (UT2)"
 msgstr "Easy (UT2)"
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Easy base work is steady rowing you could keep going for a long time."
 msgstr "Easy base work is steady rowing you could keep going for a long time."
 
@@ -968,7 +972,9 @@ msgid "ERG DISTANCE"
 msgstr "ERG DISTANCE"
 
 #. Start a rowing session
+#. Start a rowing session
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Erg session"
 msgstr "Erg session"
 
@@ -1177,10 +1183,12 @@ msgid "Just Row, 15 s pause"
 msgstr "Just Row, 15 s pause"
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Keep the effort easy enough to speak in full sentences."
 msgstr "Keep the effort easy enough to speak in full sentences."
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Keep your heart rate between {from} and {to} bpm."
 msgstr "Keep your heart rate between {from} and {to} bpm."
 
@@ -1282,6 +1290,7 @@ msgid "load from your sRPE and duration"
 msgstr "load from your sRPE and duration"
 
 #: src/views/CalendarView.jsx
+#: src/views/PlanView.jsx
 msgid "Loading sessions…"
 msgstr "Loading sessions…"
 
@@ -1305,11 +1314,11 @@ msgstr "Loading…"
 
 #: src/views/CalendarView.jsx
 #: src/views/mobile/MobileSessionLog.jsx
-#: src/views/PlanView.jsx
 msgid "Log a session"
 msgstr "Log a session"
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Log sets against today’s template"
 msgstr "Log sets against today’s template"
 
@@ -1368,6 +1377,7 @@ msgid "Mobility"
 msgstr "Mobility"
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Modelled reference, not a measurement of you"
 msgstr "Modelled reference, not a measurement of you"
 
@@ -1536,10 +1546,6 @@ msgstr "No successful sync in {span}"
 msgid "No trace was recorded for this session."
 msgstr "No trace was recorded for this session."
 
-#: src/views/PlanView.jsx
-msgid "No upcoming planned sessions."
-msgstr "No upcoming planned sessions."
-
 #: src/views/mobile/MobileAnalytics.jsx
 msgid "No upcoming sessions"
 msgstr "No upcoming sessions"
@@ -1591,6 +1597,7 @@ msgid "Nothing in your log came from Strava."
 msgstr "Nothing in your log came from Strava."
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Nothing planned"
 msgstr "Nothing planned"
 
@@ -1742,7 +1749,9 @@ msgid "Plan intervals"
 msgstr "Plan intervals"
 
 #. A day with a session planned
+#. A day with a session planned
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Planned"
 msgstr "Planned"
 
@@ -2144,6 +2153,7 @@ msgid "SESSIONS"
 msgstr "SESSIONS"
 
 #: src/views/CalendarView.jsx
+#: src/views/PlanView.jsx
 msgid "Sessions could not be loaded."
 msgstr "Sessions could not be loaded."
 
@@ -2292,7 +2302,9 @@ msgid "Sprint"
 msgstr "Sprint"
 
 #. Link to the squat movement tool
+#. Link to the squat movement tool
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Squat"
 msgstr "Squat"
 
@@ -2446,7 +2458,9 @@ msgid "STRENGTH"
 msgstr "STRENGTH"
 
 #. Start a strength session
+#. Start a strength session
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Strength session"
 msgstr "Strength session"
 
@@ -2595,11 +2609,6 @@ msgstr "The number in each name is the serial on your monitor's Connect screen."
 msgid "The password could not be changed. Try again."
 msgstr "The password could not be changed. Try again."
 
-#. Banner lead-in, all capitals
-#: src/views/PlanView.jsx
-msgid "THE PLAN."
-msgstr "THE PLAN."
-
 #: src/utils/stravaStatus.js
 msgid "The scheduled import has not run recently. Sync now to catch up."
 msgstr "The scheduled import has not run recently. Sync now to catch up."
@@ -2670,8 +2679,10 @@ msgstr "This session has no power reading, so no time in zone."
 
 #. Section heading, all capitals
 #. Section heading, all capitals
+#. Section heading, all capitals
 #: src/views/mobile/MobileToday.jsx
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "THIS WEEK"
 msgstr "THIS WEEK"
 
@@ -2715,7 +2726,9 @@ msgid "TODAY'S SESSION · PLANNED"
 msgstr "TODAY'S SESSION · PLANNED"
 
 #. Section heading, all capitals
+#. Section heading, all capitals
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "TOOLS"
 msgstr "TOOLS"
 
@@ -2825,7 +2838,9 @@ msgid "unvalidated"
 msgstr "unvalidated"
 
 #. Section heading, all capitals
+#. Section heading, all capitals
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "UP NEXT"
 msgstr "UP NEXT"
 
@@ -2833,10 +2848,6 @@ msgstr "UP NEXT"
 #: src/views/mobile/MobileAnalytics.jsx
 msgid "UPCOMING"
 msgstr "UPCOMING"
-
-#: src/views/PlanView.jsx
-msgid "Upcoming planned sessions (today forward). A dashed border marks a planned session; tap any card for the targets. Cards mark ✓ done once you log the matching session."
-msgstr "Upcoming planned sessions (today forward). A dashed border marks a planned session; tap any card for the targets. Cards mark ✓ done once you log the matching session."
 
 #. Privacy note under the year-of-birth field. Backups: an earlier backup copy can still hold a removed value.
 #: src/components/BirthYearForm.jsx

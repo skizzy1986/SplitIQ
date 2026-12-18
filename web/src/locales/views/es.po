@@ -639,6 +639,7 @@ msgid "Connect Strava to import rowing and cycling activities into the training 
 msgstr "Conecta Strava para importar automáticamente tus actividades de remo y ciclismo al calendario de entrenamiento."
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Connect the PM5 and row against a watt band"
 msgstr "Conecta el PM5 y rema dentro de una banda de vatios"
 
@@ -865,7 +866,9 @@ msgid "Do you have a heart-rate strap?"
 msgstr "¿Tienes una banda de frecuencia cardíaca?"
 
 #. A day with a session done
+#. A day with a session done
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Done"
 msgstr "Hecho"
 
@@ -912,6 +915,7 @@ msgid "Easy (UT2)"
 msgstr "Fácil (UT2)"
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Easy base work is steady rowing you could keep going for a long time."
 msgstr "El trabajo de base suave es remar a un ritmo constante que podrías mantener durante mucho tiempo."
 
@@ -968,7 +972,9 @@ msgid "ERG DISTANCE"
 msgstr "DISTANCIA EN ERGÓMETRO"
 
 #. Start a rowing session
+#. Start a rowing session
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Erg session"
 msgstr "Sesión de ergómetro"
 
@@ -1177,10 +1183,12 @@ msgid "Just Row, 15 s pause"
 msgstr "Just Row, pausa de 15 s"
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Keep the effort easy enough to speak in full sentences."
 msgstr "Mantén un esfuerzo tan suave que puedas hablar en oraciones completas."
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Keep your heart rate between {from} and {to} bpm."
 msgstr "Mantén tu frecuencia cardíaca entre {from} y {to} bpm."
 
@@ -1282,6 +1290,7 @@ msgid "load from your sRPE and duration"
 msgstr "carga a partir de tu sRPE y la duración"
 
 #: src/views/CalendarView.jsx
+#: src/views/PlanView.jsx
 msgid "Loading sessions…"
 msgstr "Cargando sesiones…"
 
@@ -1305,11 +1314,11 @@ msgstr "Cargando…"
 
 #: src/views/CalendarView.jsx
 #: src/views/mobile/MobileSessionLog.jsx
-#: src/views/PlanView.jsx
 msgid "Log a session"
 msgstr "Registrar una sesión"
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Log sets against today’s template"
 msgstr "Registra series según la plantilla de hoy"
 
@@ -1368,6 +1377,7 @@ msgid "Mobility"
 msgstr "Movilidad"
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Modelled reference, not a measurement of you"
 msgstr "Referencia modelada, no una medición tuya"
 
@@ -1536,10 +1546,6 @@ msgstr "Ninguna sincronización exitosa en {span}"
 msgid "No trace was recorded for this session."
 msgstr "No se registró ningún trazado para esta sesión."
 
-#: src/views/PlanView.jsx
-msgid "No upcoming planned sessions."
-msgstr "No hay sesiones planificadas próximas."
-
 #: src/views/mobile/MobileAnalytics.jsx
 msgid "No upcoming sessions"
 msgstr "No hay sesiones próximas"
@@ -1591,6 +1597,7 @@ msgid "Nothing in your log came from Strava."
 msgstr "Nada de tu registro vino de Strava."
 
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Nothing planned"
 msgstr "Nada planificado"
 
@@ -1742,7 +1749,9 @@ msgid "Plan intervals"
 msgstr "Planificar intervalos"
 
 #. A day with a session planned
+#. A day with a session planned
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Planned"
 msgstr "Planificado"
 
@@ -2144,6 +2153,7 @@ msgid "SESSIONS"
 msgstr "SESIONES"
 
 #: src/views/CalendarView.jsx
+#: src/views/PlanView.jsx
 msgid "Sessions could not be loaded."
 msgstr "No se pudieron cargar las sesiones."
 
@@ -2292,7 +2302,9 @@ msgid "Sprint"
 msgstr "Sprint"
 
 #. Link to the squat movement tool
+#. Link to the squat movement tool
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Squat"
 msgstr "Sentadilla"
 
@@ -2446,7 +2458,9 @@ msgid "STRENGTH"
 msgstr "FUERZA"
 
 #. Start a strength session
+#. Start a strength session
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "Strength session"
 msgstr "Sesión de fuerza"
 
@@ -2595,11 +2609,6 @@ msgstr "El número de cada nombre es el número de serie que aparece en la panta
 msgid "The password could not be changed. Try again."
 msgstr "No se pudo cambiar la contraseña. Inténtalo de nuevo."
 
-#. Banner lead-in, all capitals
-#: src/views/PlanView.jsx
-msgid "THE PLAN."
-msgstr "EL PLAN."
-
 #: src/utils/stravaStatus.js
 msgid "The scheduled import has not run recently. Sync now to catch up."
 msgstr "La importación programada no se ha ejecutado últimamente. Sincroniza ahora para ponerte al día."
@@ -2670,8 +2679,10 @@ msgstr "Esta sesión no tiene lectura de potencia, así que no hay tiempo en zon
 
 #. Section heading, all capitals
 #. Section heading, all capitals
+#. Section heading, all capitals
 #: src/views/mobile/MobileToday.jsx
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "THIS WEEK"
 msgstr "ESTA SEMANA"
 
@@ -2715,7 +2726,9 @@ msgid "TODAY'S SESSION · PLANNED"
 msgstr "SESIÓN DE HOY · PLANIFICADA"
 
 #. Section heading, all capitals
+#. Section heading, all capitals
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "TOOLS"
 msgstr "HERRAMIENTAS"
 
@@ -2825,7 +2838,9 @@ msgid "unvalidated"
 msgstr "sin validar"
 
 #. Section heading, all capitals
+#. Section heading, all capitals
 #: src/views/mobile/MobileTrain.jsx
+#: src/views/PlanView.jsx
 msgid "UP NEXT"
 msgstr "PRÓXIMAS"
 
@@ -2833,10 +2848,6 @@ msgstr "PRÓXIMAS"
 #: src/views/mobile/MobileAnalytics.jsx
 msgid "UPCOMING"
 msgstr "PRÓXIMAS"
-
-#: src/views/PlanView.jsx
-msgid "Upcoming planned sessions (today forward). A dashed border marks a planned session; tap any card for the targets. Cards mark ✓ done once you log the matching session."
-msgstr "Sesiones planificadas de hoy en adelante. Un borde discontinuo indica una sesión planificada; toca cualquier tarjeta para ver los objetivos. Las tarjetas muestran ✓ cuando registras la sesión correspondiente."
 
 #. Privacy note under the year-of-birth field. Backups: an earlier backup copy can still hold a removed value.
 #: src/components/BirthYearForm.jsx

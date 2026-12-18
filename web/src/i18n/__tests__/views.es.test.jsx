@@ -343,17 +343,39 @@ describe('Calendar in Spanish', () => {
 });
 
 describe('Plan and Log in Spanish', () => {
-  it('Plan: banner and empty state', () => {
+  it('Plan: desktop week strip, Up next, Start rail, cue and no banner', () => {
     const { enText, esText } = both(
-      <PlanView plannedSessions={[]} loggedKeys={new Set()} />
+      <PlanView plannedSessions={[]} sessions={[]} loggedKeys={new Set()} />
     );
-    expect(esText).toContain(
-      'EL PLAN. Sesiones planificadas de hoy en adelante.'
-    );
-    expect(esText).toContain('No hay sesiones planificadas próximas.');
-    expect(enText).toContain(
-      'THE PLAN. Upcoming planned sessions (today forward).'
-    );
+    for (const text of [
+      'ESTA SEMANA',
+      'PRÓXIMAS',
+      'Nada planificado',
+      'Sesión de ergómetro',
+      'Sesión de fuerza',
+      'HERRAMIENTAS',
+      'Sentadilla',
+    ]) {
+      expect(esText).toContain(text);
+    }
+    expect(esText).not.toContain('EL PLAN.');
+    expect(esText).not.toContain('No hay sesiones planificadas próximas.');
+    expect(esText).not.toContain('Registrar una sesión');
+
+    for (const text of [
+      'THIS WEEK',
+      'UP NEXT',
+      'Nothing planned',
+      'Erg session',
+      'Strength session',
+      'TOOLS',
+      'Squat',
+    ]) {
+      expect(enText).toContain(text);
+    }
+    expect(enText).not.toContain('THE PLAN.');
+    expect(enText).not.toContain('No upcoming planned sessions.');
+    expect(enText).not.toContain('Log a session');
   });
 
   it('Log: the sRPE guide from its descriptors, and the banner', () => {

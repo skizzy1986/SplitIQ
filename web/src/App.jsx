@@ -428,9 +428,12 @@ export default function App({ sidebarFoot = null }) {
             {view === 'plan' && (
               <PlanView
                 plannedSessions={plannedSessions}
+                sessions={sessions.data ?? []}
                 loggedKeys={loggedKeys}
+                dbStatus={dbStatus}
                 isWide={isWide}
-                onLog={() => navigate('progress/history')}
+                onStartErg={() => navigate('train/live')}
+                onStartStrength={() => navigate('train/logger')}
               />
             )}
 
@@ -523,24 +526,26 @@ export default function App({ sidebarFoot = null }) {
           </Suspense>
         </ErrorBoundary>
 
-        <div
-          style={{
-            marginTop: 16,
-            padding: '12px 16px',
-            background: THEME.surfaceAlt,
-            border: `1px solid ${THEME.border}`,
-            borderRadius: 6,
-            fontSize: 10,
-            color: THEME.muted,
-            textAlign: 'center',
-            lineHeight: 1.7,
-          }}
-        >
-          <Trans comment="Desktop footer hint. Concept2 and Fitbod are brand names: keep them.">
-            Tap any session to expand · Share Concept2 links or Fitbod
-            screenshots to log sessions
-          </Trans>
-        </div>
+        {route.destination !== 'train' && (
+          <div
+            style={{
+              marginTop: 16,
+              padding: '12px 16px',
+              background: THEME.surfaceAlt,
+              border: `1px solid ${THEME.border}`,
+              borderRadius: 6,
+              fontSize: 10,
+              color: THEME.muted,
+              textAlign: 'center',
+              lineHeight: 1.7,
+            }}
+          >
+            <Trans comment="Desktop footer hint. Concept2 and Fitbod are brand names: keep them.">
+              Tap any session to expand · Share Concept2 links or Fitbod
+              screenshots to log sessions
+            </Trans>
+          </div>
+        )}
       </div>
     </div>
   );

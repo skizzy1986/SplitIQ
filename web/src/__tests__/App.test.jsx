@@ -179,7 +179,19 @@ vi.mock('../views/CalendarView.jsx', () => ({
   ),
 }));
 vi.mock('../views/PlanView.jsx', () => ({
-  default: () => <div>PlanView-stub</div>,
+  default: (props) => (
+    <div>
+      <div>PlanView-stub</div>
+      <div data-testid="plan-sessions">{props.sessions?.length}</div>
+      <div data-testid="plan-status">{props.dbStatus}</div>
+      <button type="button" onClick={() => props.onStartErg?.()}>
+        Start erg from plan
+      </button>
+      <button type="button" onClick={() => props.onStartStrength?.()}>
+        Start strength from plan
+      </button>
+    </div>
+  ),
 }));
 vi.mock('../views/LogView.jsx', () => ({
   default: (props) => (
@@ -466,5 +478,67 @@ describe('App', () => {
     await hashTo('#/missing');
     await screen.findByText('OverviewView-stub');
     expect(window.location.hash).toBe('#/today');
+  });
+
+  it('AC8 renders the footer hint on Today and Progress and on none of the four Train panes', async () => {
+    const footerRe = /Tap any session to expand/i;
+    render(<App />);
+    await screen.findByText('OverviewView-stub');
+    expect(screen.getByText(footerRe)).toBeInTheDocument();
+
+    press('Calendar');
+    await screen.findByText('CalendarView-stub');
+    expect(screen.getByText(footerRe)).toBeInTheDocument();
+
+    press('Progress');
+    await screen.findByText('LoadView-stub');
+    expect(screen.getByText(footerRe)).toBeInTheDocument();
+
+    press('History');
+    await screen.findByText('LogView-stub');
+    expect(screen.getByText(footerRe)).toBeInTheDocument();
+
+    press('Body');
+    await screen.findByText('RecoveryView-stub');
+    expect(screen.getByText(footerRe)).toBeInTheDocument();
+
+    press('Settings');
+    await screen.findByText('SettingsView-stub');
+    expect(screen.getByText(footerRe)).toBeInTheDocument();
+
+    press('Train');
+    await screen.findByText('PlanView-stub');
+    expect(screen.queryByText(footerRe)).toBeNull();
+
+    press('Live');
+    await screen.findByText('ErgLiveView-stub');
+    expect(screen.queryByText(footerRe)).toBeNull();
+
+    press('Logger');
+    await screen.findByText('StrengthLogger-stub');
+    expect(screen.queryByText(footerRe)).toBeNull();
+
+    press('Mobility');
+    await screen.findByText('MobilityView-stub');
+    expect(screen.queryByText(footerRe)).toBeNull();
+  });
+
+  it('passes raw sessions, dbStatus and Start rail handlers to PlanView', async () => {
+    render(<App />);
+    await screen.findByText('OverviewView-stub');
+    press('Train');
+    await screen.findByText('PlanView-stub');
+    expect(screen.getByTestId('plan-status')).toHaveTextContent('ok');
+    expect(screen.getByTestId('plan-sessions')).toHaveTextContent('5');
+
+    press('Start erg from plan');
+    await screen.findByText('ErgLiveView-stub');
+    expect(window.location.hash).toBe('#/train/live');
+
+    press('Plan');
+    await screen.findByText('PlanView-stub');
+    press('Start strength from plan');
+    await screen.findByText('StrengthLogger-stub');
+    expect(window.location.hash).toBe('#/train/logger');
   });
 });

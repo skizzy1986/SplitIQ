@@ -59,7 +59,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hdxhKx` | We could not sign you in. Try again. | No pudimos iniciar sesión. Inténtalo de nuevo. | Login error for any unrecognised cause. Only shown in Spanish. · src/utils/authError.js |
 | `y1oEoC` | Wrong email or password. | Correo o contraseña incorrectos. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 
-## Dashboard views (src/locales/views, 640 strings)
+## Dashboard views (src/locales/views, 637 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -199,7 +199,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `rJ7VtO` | Connect Google Health to populate this view | Conecta Google Health para llenar esta vista | Google Health is a brand name: keep it · src/views/mobile/MobileRecovery.jsx |
 | `OPQd1-` | Connect Strava | Conectar Strava | Button · src/components/StravaConnectPanel.jsx |
 | `nnqtTB` | Connect Strava to import rowing and cycling activities into the training calendar automatically. | Conecta Strava para importar automáticamente tus actividades de remo y ciclismo al calendario de entrenamiento. | src/utils/stravaStatus.js |
-| `xf6cmU` | Connect the PM5 and row against a watt band | Conecta el PM5 y rema dentro de una banda de vatios | src/views/mobile/MobileTrain.jsx |
+| `xf6cmU` | Connect the PM5 and row against a watt band | Conecta el PM5 y rema dentro de una banda de vatios | src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `BCvl1O` | Connect the PM5 to start. | Conecta el PM5 para empezar. | src/live-erg/LiveErgSession.jsx |
 | `6wE9JV` | Connect to PM5 | Conectar al PM5 | src/live-erg/LiveErgSession.jsx |
 | `7TPyc_` | CONNECT TO PM5 | CONECTAR AL PM5 | Button, all capitals; PM5 is the rowing machine's monitor · src/views/ErgLiveView.jsx |
@@ -245,7 +245,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `GPeIuw` | Distance | Distancia | src/components/session/RangeSummary.jsx · src/components/session/SessionSummary.jsx · src/components/session/SplitsTable.jsx |
 | `0-AhBt` | DISTANCE | DISTANCIA | All capitals · Metric, all capitals · src/components/LogEntry.jsx · src/views/ErgLiveView.jsx |
 | `mTxNVH` | Do you have a heart-rate strap? | ¿Tienes una banda de frecuencia cardíaca? | Heading of the one-time strap question after the first-run guide · src/views/TrainingPathPrompt.jsx |
-| `DPfwMq` | Done | Hecho | A day with a session done · src/views/mobile/MobileTrain.jsx |
+| `DPfwMq` | Done | Hecho | A day with a session done · A day with a session done · src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `MI1emd` | DONE | LISTO | Button that closes the summary, all capitals · src/views/ErgLiveView.jsx |
 | `HtAyVo` | Drift | Deriva | src/components/session/MoreDetail.jsx |
 | `Qix69l` | Dry | Seca | src/views/mobile/VoiceCuesLabs.jsx |
@@ -255,7 +255,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `umciB7` | easy | fácil | sRPE target when the plan gives no number · src/components/WorkoutTarget.jsx |
 | `sNHOAx` | easy · talk in sentences (UT2) | fácil · hablas en oraciones (UT2) | src/components/LogSessionForm.jsx |
 | `HBUUJ7` | Easy (UT2) | Fácil (UT2) | sRPE scale, effort 3-4 · src/constants/srpeGuideMessages.js |
-| `6rcghp` | Easy base work is steady rowing you could keep going for a long time. | El trabajo de base suave es remar a un ritmo constante que podrías mantener durante mucho tiempo. | src/views/mobile/MobileTrain.jsx |
+| `6rcghp` | Easy base work is steady rowing you could keep going for a long time. | El trabajo de base suave es remar a un ritmo constante que podrías mantener durante mucho tiempo. | src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `JFnJqF` | Elapsed | Tiempo total | src/components/session/RangeSummary.jsx · src/components/session/SessionSummary.jsx |
 | `QJCuHS` | ELAPSED | TRANSCURRIDO | Live metric label: time since the start · src/views/ErgLiveView.jsx |
 | `c3aKIi` | Elevation gain | Desnivel positivo | src/components/session/SessionSummary.jsx |
@@ -266,7 +266,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `cFg0mZ` | Erg | Ergómetro | Desktop Progress pane · Progress sub-tab: rowing · Session filter chip · src/App.jsx · src/views/mobile/MobileProgress.jsx · src/views/mobile/MobileSessionLog.jsx · src/views/mobile/MobileTrain.jsx |
 | `qfFW0N` | erg + strength | ergómetro + fuerza | src/views/OverviewView.jsx |
 | `xYJEnn` | ERG DISTANCE | DISTANCIA EN ERGÓMETRO | Stat tile, all capitals · src/views/OverviewView.jsx |
-| `fDnDYZ` | Erg session | Sesión de ergómetro | Start a rowing session · src/views/mobile/MobileTrain.jsx |
+| `fDnDYZ` | Erg session | Sesión de ergómetro | Start a rowing session · Start a rowing session · src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `50_FGa` | Exercise | Ejercicio | src/components/LogEntry.jsx |
 | `dlQJc0` | Exercise name | Nombre del ejercicio | src/components/LogSessionForm.jsx |
 | `X7zn7R` | EXERCISES | EJERCICIOS | Field label, all capitals · src/components/LogSessionForm.jsx |
@@ -309,8 +309,8 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `xOTzt5` | just now | justo ahora | src/utils/stravaStatus.js |
 | `9Fzwzd` | Just row | Solo remar | src/views/mobile/MobileToday.jsx |
 | `JXtXG8` | Just Row, 15 s pause | Just Row, pausa de 15 s | src/live-erg/LiveErgSession.jsx |
-| `436ldl` | Keep the effort easy enough to speak in full sentences. | Mantén un esfuerzo tan suave que puedas hablar en oraciones completas. | src/views/mobile/MobileTrain.jsx |
-| `Fev4w8` | Keep your heart rate between {from} and {to} bpm. | Mantén tu frecuencia cardíaca entre {from} y {to} bpm. | src/views/mobile/MobileTrain.jsx |
+| `436ldl` | Keep the effort easy enough to speak in full sentences. | Mantén un esfuerzo tan suave que puedas hablar en oraciones completas. | src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
+| `Fev4w8` | Keep your heart rate between {from} and {to} bpm. | Mantén tu frecuencia cardíaca entre {from} y {to} bpm. | src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `8QgJZb` | Labs | Funciones en prueba | Settings section heading for features still being tested · src/views/mobile/MobileSettings.jsx |
 | `vXIe7J` | Language | Idioma | Settings section heading above the language control · src/views/SettingsView.jsx |
 | `HEIQ5F` | Lap | Vuelta | src/components/session/SplitsTable.jsx |
@@ -331,13 +331,13 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `ZXzuxF` | Load comes from your effort ratings. Rate a session after you finish and it counts here. | La carga sale de tus valoraciones de esfuerzo. Valora una sesión al terminarla y se suma aquí. | src/views/OverviewView.jsx |
 | `lyexpf` | load from average power against your anchor | carga a partir de la potencia promedio frente a tu referencia | Session caption list item · src/components/session/ProvenanceNote.jsx |
 | `sXjbU3` | load from your sRPE and duration | carga a partir de tu sRPE y la duración | Session caption list item · src/components/session/ProvenanceNote.jsx |
-| `SxT-I_` | Loading sessions… | Cargando sesiones… | src/views/CalendarView.jsx |
+| `SxT-I_` | Loading sessions… | Cargando sesiones… | src/views/CalendarView.jsx · src/views/PlanView.jsx |
 | `QddnkB` | Loading the session | Cargando la sesión | src/views/SessionView.jsx |
 | `EPGELC` | Loading the trace | Cargando el trazado | src/views/SessionView.jsx |
 | `SVUEE0` | Loading vitals… | Cargando signos vitales… | src/views/RecoveryView.jsx |
 | `Pwqkdw` | Loading… | Cargando… | src/components/HealthRecordCard.jsx · src/views/mobile/MobileRecovery.jsx · src/views/mobile/MobileSessionLog.jsx |
-| `9qsGwv` | Log a session | Registrar una sesión | src/views/CalendarView.jsx · src/views/mobile/MobileSessionLog.jsx · src/views/PlanView.jsx |
-| `G2QKvx` | Log sets against today’s template | Registra series según la plantilla de hoy | src/views/mobile/MobileTrain.jsx |
+| `9qsGwv` | Log a session | Registrar una sesión | src/views/CalendarView.jsx · src/views/mobile/MobileSessionLog.jsx |
+| `G2QKvx` | Log sets against today’s template | Registra series según la plantilla de hoy | src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `nylP3W` | LOG STRENGTH SESSION | REGISTRAR SESIÓN DE FUERZA | Form title, all capitals · src/components/LogSessionForm.jsx |
 | `fcouDV` | logged total | total registrado | src/views/OverviewView.jsx |
 | `i7OUw2` | Logger | Registro | Desktop strength logging pane · src/App.jsx |
@@ -350,7 +350,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `clTV0L` | Max power | Potencia máxima | src/components/session/SessionSummary.jsx |
 | `tYDvzx` | Measured by the device: {measuredText}. | Medido por el dispositivo: {measuredText}. | Session caption; the list is translated item by item · src/components/session/ProvenanceNote.jsx |
 | `Rs3GvY` | Mobility | Movilidad | Desktop Train pane · src/App.jsx |
-| `KK3aEJ` | Modelled reference, not a measurement of you | Referencia modelada, no una medición tuya | src/views/mobile/MobileTrain.jsx |
+| `KK3aEJ` | Modelled reference, not a measurement of you | Referencia modelada, no una medición tuya | src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `G9QKXj` | moderate · short sentences (UT1) | moderado · oraciones cortas (UT1) | src/components/LogSessionForm.jsx |
 | `Gdsd8Y` | More detail | Más detalle | src/components/session/MoreDetail.jsx |
 | `e2IoOE` | Moving time | Tiempo en movimiento | src/components/session/RangeSummary.jsx |
@@ -389,7 +389,6 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `CW-aXj` | No stroke rate was recorded for this session. | No se registró frecuencia de palada en esta sesión. | src/components/session/SessionTrace.jsx |
 | `x9cgKh` | No successful sync in {span} | Ninguna sincronización exitosa en {span} | src/utils/stravaStatus.js |
 | `O_dOpr` | No trace was recorded for this session. | No se registró ningún trazado para esta sesión. | Session page: the source has no trace for this session · src/components/session/sourceCopy.js |
-| `WUxHQb` | No upcoming planned sessions. | No hay sesiones planificadas próximas. | src/views/PlanView.jsx |
 | `3jc046` | No upcoming sessions | No hay sesiones próximas | src/views/mobile/MobileAnalytics.jsx |
 | `GDcDFt` | No vitals recorded yet | Todavía no hay signos vitales registrados | src/views/mobile/MobileRecovery.jsx |
 | `qaVWRK` | No zones are drawn yet. They appear once a rowing test has set your power zones. | Todavía no se dibujan zonas. Aparecen cuando una prueba de remo define tus zonas de potencia. | Session page zones · src/components/session/ZoneBar.jsx |
@@ -402,7 +401,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `ypi6T8` | NOTES (optional) | NOTAS (opcional) | Field label; NOTES in capitals, optional in lower case · src/views/ErgLiveView.jsx |
 | `2YEfZW` | Nothing in your log came from Strava; nothing will be removed. | Nada de tu registro vino de Strava; no se quitará nada. | src/utils/stravaDisconnect.js |
 | `qhISLS` | Nothing in your log came from Strava. | Nada de tu registro vino de Strava. | src/utils/stravaDisconnect.js |
-| `8q1G0S` | Nothing planned | Nada planificado | src/views/mobile/MobileTrain.jsx |
+| `8q1G0S` | Nothing planned | Nada planificado | src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `_VOfIb` | NOTHING PLANNED TODAY | NADA PLANIFICADO HOY | Card eyebrow, all capitals · Card eyebrow, all capitals · src/views/mobile/MobileToday.jsx |
 | `m7A34A` | Nothing was overwritten. Resolve the duplicates in the log, then sync again. | No se sobrescribió nada. Resuelve los duplicados en el registro y vuelve a sincronizar. | src/utils/stravaStatus.js |
 | `n0LeU6` | Offline: no saved data yet. | Sin conexión: todavía no hay datos guardados. | src/components/HealthRecordCard.jsx |
@@ -434,7 +433,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `GdgCoi` | Plan | Plan | Desktop Train pane · src/App.jsx · src/views/PlanView.jsx |
 | `B08adi` | Plan a session | Planificar una sesión | Build an interval workout before connecting the PM5 · src/live-erg/LiveErgSession.jsx · src/views/mobile/MobileTrain.jsx |
 | `h90kNe` | Plan intervals | Planificar intervalos | src/views/mobile/MobileToday.jsx |
-| `Iqh0Uv` | Planned | Planificado | A day with a session planned · src/views/mobile/MobileTrain.jsx |
+| `Iqh0Uv` | Planned | Planificado | A day with a session planned · A day with a session planned · src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `iQ1n2D` | PLANNED | PLANIFICADA | Badge, all capitals · Day badge, all capitals · src/components/LogEntry.jsx · src/views/CalendarView.jsx |
 | `owhFS-` | Play a test cue | Reproducir una indicación de prueba | Settings button. Plays one short test cue so you can hear it and check what it does to your music · src/views/mobile/VoiceCuesLabs.jsx |
 | `xZbXPh` | Played. Did your music keep going? | Reproducida. ¿Tu música siguió sonando? | src/views/mobile/VoiceCuesLabs.jsx |
@@ -517,7 +516,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `CJZIZT` | Session logged. | Sesión registrada. | src/components/LogEntry.jsx |
 | `3Aerm-` | Session not found | Sesión no encontrada | src/views/SessionView.jsx |
 | `bppwtk` | SESSIONS | SESIONES | Screen heading, all capitals · Stat label, all capitals · src/views/mobile/MobileSessionLog.jsx · src/views/mobile/MobileToday.jsx |
-| `ffCJn3` | Sessions could not be loaded. | No se pudieron cargar las sesiones. | src/views/CalendarView.jsx |
+| `ffCJn3` | Sessions could not be loaded. | No se pudieron cargar las sesiones. | src/views/CalendarView.jsx · src/views/PlanView.jsx |
 | `a-E6u3` | SESSIONS LOGGED | SESIONES REGISTRADAS | Stat tile, all capitals · src/views/OverviewView.jsx |
 | `Tz0i8g` | Settings | Configuración | Link to the Settings screen · Mobile top bar button that opens Settings · src/App.jsx · src/components/mobile/MobileTopBar.jsx · src/components/session/SessionState.jsx · src/views/mobile/MobileSettings.jsx · src/views/SettingsView.jsx |
 | `F28qJt` | SETTINGS | CONFIGURACIÓN | Section eyebrow, all capitals · src/views/SettingsView.jsx |
@@ -547,7 +546,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `a8VA-2` | SplitIQ's access at Strava had already ended. | El acceso de SplitIQ en Strava ya había terminado. | src/utils/stravaDisconnect.js |
 | `1CJQmA` | Splits | Parciales | src/views/SessionView.jsx |
 | `VNbzs6` | Sprint | Sprint | Training zone name · src/constants/srpeGuideMessages.js |
-| `isn4ZU` | Squat | Sentadilla | Link to the squat movement tool · src/views/mobile/MobileTrain.jsx |
+| `isn4ZU` | Squat | Sentadilla | Link to the squat movement tool · Link to the squat movement tool · src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `AlJs8G` | sRPE — talk-test anchored | sRPE — según la prueba del habla | sRPE stays as is · src/components/LogSessionForm.jsx |
 | `ZbsEjC` | sRPE SCALE · TALK-TEST ANCHORED (asked every session) | ESCALA sRPE · SEGÚN LA PRUEBA DEL HABLA (se pregunta en cada sesión) | sRPE stays as is; the rest is in capitals except the parenthesis · src/views/LogView.jsx |
 | `cEmihp` | sRPE target: | sRPE objetivo: | Followed by a number or the word easy; sRPE stays as is · src/components/WorkoutTarget.jsx |
@@ -580,7 +579,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `k_J2Z-` | Strava’s request limit is reached. The trace can load again later. | Se alcanzó el límite de solicitudes de Strava. El trazado puede cargar de nuevo más tarde. | Session page: trace unavailable · src/components/session/sourceCopy.js |
 | `JR0j-9` | Strength | Fuerza | Desktop Progress pane · Progress sub-tab · Session filter chip · src/App.jsx · src/views/mobile/MobileProgress.jsx · src/views/mobile/MobileSessionLog.jsx · src/views/mobile/MobileTrain.jsx |
 | `bSUnKi` | STRENGTH | FUERZA | Badge, all capitals · src/views/mobile/MobileSessionLog.jsx |
-| `_Wuql6` | Strength session | Sesión de fuerza | Start a strength session · src/views/mobile/MobileTrain.jsx |
+| `_Wuql6` | Strength session | Sesión de fuerza | Start a strength session · Start a strength session · src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `QDjyW8` | stroke rate | frecuencia de palada | Session caption list item · src/components/session/ProvenanceNote.jsx |
 | `-BAPZk` | Stroke rate | Frecuencia de palada | src/components/session/SplitsTable.jsx · src/components/session/TraceTooltip.jsx |
 | `RPrXl-` | Stroke rate across {over}, between {lo} and {hi} spm; average {avg} spm. | Frecuencia de palada durante {over}, entre {lo} y {hi} spm; promedio {avg} spm. | src/components/session/SessionTrace.jsx |
@@ -613,7 +612,6 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `afDuFS` | The new password must be different from the current one. | La contraseña nueva debe ser distinta de la actual. | Change-password error. · src/components/ChangePasswordPanel.jsx |
 | `VIO1J5` | The number in each name is the serial on your monitor's Connect screen. | El número de cada nombre es el número de serie que aparece en la pantalla Connect de tu monitor. | Under the title of the list of nearby rowing monitors. Connect is the name of a menu screen on the PM5 monitor itself, not a button in the app · src/components/PM5Picker.jsx |
 | `f-dNms` | The password could not be changed. Try again. | No se pudo cambiar la contraseña. Inténtalo de nuevo. | Change-password error for any other cause. · src/components/ChangePasswordPanel.jsx |
-| `yf6xVI` | THE PLAN. | EL PLAN. | Banner lead-in, all capitals · src/views/PlanView.jsx |
 | `-LCNXs` | The scheduled import has not run recently. Sync now to catch up. | La importación programada no se ha ejecutado últimamente. Sincroniza ahora para ponerte al día. | src/utils/stravaStatus.js |
 | `GauHsj` | The session could not be loaded. | No se pudo cargar la sesión. | Session page: the row failed to load · src/components/session/SessionState.jsx |
 | `UrS17K` | The Strava token could not be refreshed. Reconnect to resume importing. | No se pudo renovar el token de Strava. Reconecta para seguir importando. | src/utils/stravaStatus.js |
@@ -628,7 +626,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `Jsvx1L` | This screen didn't load. Check your connection. | Esta pantalla no cargó. Revisa tu conexión. | Shown in place of a phone screen whose code failed to load · src/views/mobile/MobileApp.jsx |
 | `ffbH3r` | This session has a summary only; no trace is linked to it. | Esta sesión solo tiene resumen; no tiene un trazado vinculado. | Session page: no series source · src/components/session/SessionState.jsx |
 | `2MpFog` | This session has no power reading, so no time in zone. | Esta sesión no tiene lectura de potencia, así que no hay tiempo en zona. | Session page zones · src/components/session/ZoneBar.jsx |
-| `KhVJOP` | THIS WEEK | ESTA SEMANA | Section heading, all capitals · Section heading, all capitals · src/views/mobile/MobileToday.jsx · src/views/mobile/MobileTrain.jsx |
+| `KhVJOP` | THIS WEEK | ESTA SEMANA | Section heading, all capitals · Section heading, all capitals · Section heading, all capitals · src/views/mobile/MobileToday.jsx · src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `qU8EmP` | Threshold | Umbral | Cycling power level (Coggan Z4) · src/components/session/zoneLabels.js |
 | `LhMjLm` | Time | Tiempo | src/components/session/SplitsTable.jsx |
 | `6CRvmP` | TIME | TIEMPO | Session total time, all capitals · src/views/ErgLiveView.jsx |
@@ -637,7 +635,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `ecUA8p` | Today | Hoy | src/views/mobile/MobileSettings.jsx · src/views/mobile/MobileToday.jsx · src/views/mobile/MobileTrain.jsx · src/views/OverviewView.jsx |
 | `ZAfHp-` | TODAY · PLANNED | HOY · PLANIFICADA | Eyebrow over today's planned session, all capitals · src/views/mobile/MobileTrain.jsx |
 | `UsgZ88` | TODAY'S SESSION · PLANNED | SESIÓN DE HOY · PLANIFICADA | Card eyebrow, all capitals · src/views/mobile/MobileToday.jsx |
-| `tFW5YZ` | TOOLS | HERRAMIENTAS | Section heading, all capitals · src/views/mobile/MobileTrain.jsx |
+| `tFW5YZ` | TOOLS | HERRAMIENTAS | Section heading, all capitals · Section heading, all capitals · src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `gNLJjH` | Top weight | Peso máximo | src/components/LogSessionForm.jsx |
 | `vMc93p` | Top Wt | Peso máx. | Column: heaviest weight lifted, abbreviated · src/components/LogEntry.jsx |
 | `QJw1Lb` | Top wt (70kg) | Peso máx. (70kg) | Heaviest weight lifted, with an example · src/components/LogSessionForm.jsx |
@@ -660,9 +658,8 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `GTvut5` | Unmute voice cues | Activar las indicaciones de voz | src/live-erg/CueMuteButton.jsx |
 | `p8iK-C` | Unnamed PM5 | PM5 sin nombre | A rowing monitor in the list that broadcast no name; PM5 is the monitor: keep it · src/components/PM5Picker.jsx |
 | `1ikfyP` | unvalidated | sin validar | Anchor status · src/components/session/ZoneBar.jsx |
-| `rQhHZU` | UP NEXT | PRÓXIMAS | Section heading, all capitals · src/views/mobile/MobileTrain.jsx |
+| `rQhHZU` | UP NEXT | PRÓXIMAS | Section heading, all capitals · Section heading, all capitals · src/views/mobile/MobileTrain.jsx · src/views/PlanView.jsx |
 | `zSzBX4` | UPCOMING | PRÓXIMAS | Section heading, all capitals · src/views/mobile/MobileAnalytics.jsx |
-| `qDKS2V` | Upcoming planned sessions (today forward). A dashed border marks a planned session; tap any card for the targets. Cards mark ✓ done once you log the matching session. | Sesiones planificadas de hoy en adelante. Un borde discontinuo indica una sesión planificada; toca cualquier tarjeta para ver los objetivos. Las tarjetas muestran ✓ cuando registras la sesión correspondiente. | src/views/PlanView.jsx |
 | `Wd0hvv` | Used only to estimate your maximum heart rate. You can remove it at any time. A backup made earlier can still hold it until that backup is retired. | Se usa solo para estimar tu frecuencia cardíaca máxima. Puedes quitarlo cuando quieras. Una copia de seguridad anterior puede conservarlo hasta que se elimine. | Privacy note under the year-of-birth field. Backups: an earlier backup copy can still hold a removed value. · src/components/BirthYearForm.jsx |
 | `Nmm6Hl` | UT1 | UT1 | Rowing zone; keep as is · src/components/session/zoneLabels.js |
 | `95Fy2-` | UT2 | UT2 | Rowing zone; keep as is · src/components/session/zoneLabels.js |

@@ -149,3 +149,97 @@ describe('LiveErgSession', () => {
     expect(mod.default).toBe(LiveErgSession);
   });
 });
+
+describe('LiveErgSession, provider-held splitTracker (#981)', () => {
+  it('preserves splits, intervalNo, base and phase across unmount/remount and resets when splitTracker clears', () => {
+    const store = memory();
+    store.setItem('splitiq.liveErg.workout', JSON.stringify(plan));
+    let sharedTracker = null;
+    const setSharedTracker = vi.fn((next) => {
+      sharedTracker = next;
+    });
+
+    const m0 = sample(0, 0, 5);
+    const m1 = sample(210, 1000, 5);
+    const mRest = sample(211, 1000, 3);
+
+    const { rerender, unmount } = render(
+      <LiveErgSessionView
+        storage={store}
+        status="rowing"
+        metrics={m0}
+        splitTracker={sharedTracker}
+        setSplitTracker={setSharedTracker}
+      />
+    );
+    rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="rowing"
+        metrics={m1}
+        splitTracker={sharedTracker}
+        setSplitTracker={setSharedTracker}
+      />
+    );
+    rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="connected"
+        metrics={mRest}
+        splitTracker={sharedTracker}
+        setSplitTracker={setSharedTracker}
+      />
+    );
+
+    expect(sharedTracker.splits).toHaveLength(1);
+    expect(sharedTracker.splits[0].m).toBe(1000);
+    expect(sharedTracker.intervalNo).toBe(2);
+    expect(sharedTracker.phase).toBe('rest');
+
+    // Unmount and remount with the provider-held tracker and the same last sample.
+    const beforeRemount = sharedTracker;
+    unmount();
+    setSharedTracker.mockClear();
+
+    const remounted = render(
+      <LiveErgSessionView
+        storage={store}
+        status="connected"
+        metrics={mRest}
+        splitTracker={sharedTracker}
+        setSplitTracker={setSharedTracker}
+      />
+    );
+    expect(screen.getByTestId('live-erg-session')).toHaveAttribute(
+      'data-phase',
+      'rest'
+    );
+    const splitTable = screen.getByTestId('live-erg-split-table');
+    expect(splitTable).toBeVisible();
+    const doneRows = splitTable.querySelectorAll('tr[data-kind="split"]');
+    expect(doneRows).toHaveLength(1);
+    expect(doneRows[0]).toHaveTextContent('3:30');
+    expect(sharedTracker.splits).toHaveLength(1);
+    // The already-tracked last sample must not be re-tracked on remount.
+    expect(setSharedTracker).toHaveBeenCalledTimes(1);
+    expect(setSharedTracker.mock.calls[0][0]).toBe(beforeRemount);
+
+    // Clearing splitTracker to null (new piece / disconnect / reset) resets the
+    // session back to ready with no stale splits.
+    sharedTracker = null;
+    remounted.rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="connected"
+        metrics={null}
+        splitTracker={sharedTracker}
+        setSplitTracker={setSharedTracker}
+      />
+    );
+    expect(screen.getByTestId('live-erg-session')).toHaveAttribute(
+      'data-phase',
+      'ready'
+    );
+    expect(screen.queryByTestId('live-erg-split-table')).toBeNull();
+  });
+});

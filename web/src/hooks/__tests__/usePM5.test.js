@@ -678,3 +678,111 @@ describe('usePM5 24-bit sentinel and underflow guard (#980)', () => {
     expect(result.current.summary.avgSpm).toBe(24);
   });
 });
+
+describe('usePM5, pieceActive and splitTracker lifecycle (#981)', () => {
+  it('latches pieceActive on first work sample and keeps it true across flywheel pauses and PM5 rests', async () => {
+    const { result } = await connectedHook();
+    expect(result.current.pieceActive).toBe(false);
+    expect(result.current.splitTracker).toBeNull();
+
+    // First work sample latches pieceActive true.
+    rowStroke({ t: 10, dist: 45, spm: 24 });
+    expect(result.current.status).toBe('rowing');
+    expect(result.current.pieceActive).toBe(true);
+
+    // Just Row flywheel pause (workoutState: 1, rowingState: 0) drops status
+    // to 'connected', but pieceActive stays true.
+    emit('0031', general({ t: 15, dist: 50, state: 1, rowing: 0 }));
+    expect(result.current.status).toBe('connected');
+    expect(result.current.pieceActive).toBe(true);
+
+    // PM5 interval rest states (3, 4, 6, 7, 8, 9) drop status to 'connected',
+    // and pieceActive stays true through every rest state.
+    for (const restState of [3, 4, 6, 7, 8, 9]) {
+      emit('0031', general({ t: 20, dist: 50, state: restState, rowing: 0 }));
+      expect(result.current.status).toBe('connected');
+      expect(result.current.pieceActive).toBe(true);
+    }
+  });
+
+  it('clears pieceActive on finishPiece while preserving splitTracker until reset/disconnect/connect', async () => {
+    const { result } = await connectedHook();
+    rowStroke({ t: 60, dist: 250, spm: 24 });
+    const fakeTracker = { phase: 'work', splits: [{ n: 1 }], intervalNo: 2 };
+    act(() => {
+      result.current.setSplitTracker(fakeTracker);
+    });
+    expect(result.current.pieceActive).toBe(true);
+    expect(result.current.splitTracker).toBe(fakeTracker);
+
+    act(() => {
+      result.current.finish();
+    });
+    expect(result.current.status).toBe('finished');
+    expect(result.current.pieceActive).toBe(false);
+    expect(result.current.splitTracker).toBe(fakeTracker);
+  });
+
+  it('clears pieceActive and splitTracker on disconnect, reset, new connect, and gattserverdisconnected', async () => {
+    // disconnect()
+    const h1 = await connectedHook();
+    rowStroke({ t: 30, dist: 120, spm: 22 });
+    act(() => {
+      h1.result.current.setSplitTracker({ phase: 'work', splits: [{ n: 1 }] });
+    });
+    expect(h1.result.current.pieceActive).toBe(true);
+    expect(h1.result.current.splitTracker).not.toBeNull();
+
+    act(() => {
+      h1.result.current.disconnect();
+    });
+    expect(h1.result.current.pieceActive).toBe(false);
+    expect(h1.result.current.splitTracker).toBeNull();
+
+    // reset()
+    await act(async () => {
+      await h1.result.current.connect();
+    });
+    rowStroke({ t: 30, dist: 120, spm: 22 });
+    act(() => {
+      h1.result.current.setSplitTracker({ phase: 'work', splits: [{ n: 1 }] });
+    });
+    expect(h1.result.current.pieceActive).toBe(true);
+    act(() => {
+      h1.result.current.reset();
+    });
+    expect(h1.result.current.pieceActive).toBe(false);
+    expect(h1.result.current.splitTracker).toBeNull();
+
+    // connect() for a new piece
+    await act(async () => {
+      await h1.result.current.connect();
+    });
+    rowStroke({ t: 30, dist: 120, spm: 22 });
+    act(() => {
+      h1.result.current.setSplitTracker({ phase: 'work', splits: [{ n: 1 }] });
+    });
+    expect(h1.result.current.pieceActive).toBe(true);
+    await act(async () => {
+      await h1.result.current.connect();
+    });
+    expect(h1.result.current.pieceActive).toBe(false);
+    expect(h1.result.current.splitTracker).toBeNull();
+
+    // unexpected gattserverdisconnected
+    rowStroke({ t: 30, dist: 120, spm: 22 });
+    act(() => {
+      h1.result.current.setSplitTracker({ phase: 'work', splits: [{ n: 1 }] });
+    });
+    expect(h1.result.current.pieceActive).toBe(true);
+    const onDrop = fakeDevice.addEventListener.mock.calls
+      .filter(([ev]) => ev === 'gattserverdisconnected')
+      .at(-1)[1];
+    act(() => {
+      onDrop();
+    });
+    expect(h1.result.current.status).toBe('idle');
+    expect(h1.result.current.pieceActive).toBe(false);
+    expect(h1.result.current.splitTracker).toBeNull();
+  });
+});

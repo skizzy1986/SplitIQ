@@ -92,14 +92,21 @@ export function LiveErgSessionView({
   termsMode = 'rowing',
   storage,
   simulated = false,
+  splitTracker = null,
+  setSplitTracker,
 }) {
   const { t } = useLingui();
   const [workout, setWorkout] = useState(() => initialWorkout(cp, storage));
   // A plan saved earlier (the planner at home, or the last piece) is what
   // opened here; say so, so it is not mistaken for a blank builder.
   const [planLoaded] = useState(() => readSavedWorkout(storage) !== null);
-  const [tracker, setTracker] = useState(createSplitTracker);
-  const [seen, setSeen] = useState(null);
+  // Seed from the provider's tracker when remounting mid-piece (#981), so
+  // splits, intervalNo, base and phase survive pauses, rests and tab switches.
+  const [tracker, setTracker] = useState(
+    () => splitTracker ?? createSplitTracker()
+  );
+  const [seen, setSeen] = useState(() => tracker.sample);
+  const [seenExternal, setSeenExternal] = useState(splitTracker);
   const [seenCp, setSeenCp] = useState(cp);
   if (cp !== seenCp) {
     // CP lands after the anchors query; re-seed an unsaved plan from it.
@@ -108,11 +115,27 @@ export function LiveErgSessionView({
       setWorkout(createWorkout({ type: 'int', reps: 4 }, cp));
     }
   }
-  if (metrics !== seen) {
+  if (splitTracker !== seenExternal) {
+    setSeenExternal(splitTracker);
+    if (splitTracker == null) {
+      setTracker(createSplitTracker());
+      setSeen(null);
+    }
+  } else if (metrics !== seen) {
     // Adjusting state from a new sample during render, not in an effect.
     setSeen(metrics);
     setTracker(trackSample(tracker, metrics, workout));
   }
+  useEffect(() => {
+    if (
+      setSplitTracker &&
+      (tracker.phase !== 'ready' ||
+        tracker.sample !== null ||
+        tracker.splits.length > 0)
+    ) {
+      setSplitTracker(tracker);
+    }
+  }, [tracker, setSplitTracker]);
   // A phone-timed rest (#881: the PM5 in Just Row never sends one) counts
   // down on the phone's clock, which a render may not read: the effect starts
   // it at once, ticks it each second and hands over to the next interval at

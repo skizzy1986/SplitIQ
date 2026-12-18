@@ -131,6 +131,13 @@ function usePM5Connection(enabled) {
   // here, not in the screen, so a screen that remounts cannot save it twice
   // (#882).
   const [saved, setSaved] = useState(null);
+  // Latches true once work begins on this connection and stays true through
+  // flywheel pauses, rests and tab switches (#981).
+  const [pieceActive, setPieceActive] = useState(false);
+  // Active piece's split tracker, held above LiveErgSession so pauses, rests
+  // and tab switches do not wipe splits (#981). Null until LiveErgSession seeds
+  // it, keeping pm5Splits out of PM5Provider's chunk.
+  const [splitTracker, setSplitTracker] = useState(null);
 
   const deviceRef = useRef(null);
   // Notification callbacks are created once per connect, so everything they
@@ -321,6 +328,8 @@ function usePM5Connection(enabled) {
         attemptRef.current += 1;
         disconnectPM5(deviceRef.current);
         deviceRef.current = null;
+        setPieceActive(false);
+        setSplitTracker(null);
         setStatus('idle');
         setMetrics(null);
       }
@@ -353,6 +362,7 @@ function usePM5Connection(enabled) {
     const piece = pieceRef.current;
     if (piece.summaryBuilt) return;
     piece.summaryBuilt = true;
+    setPieceActive(false);
     setSummary(buildPM5Summary(piece));
     setStatus('finished');
   }, []);
@@ -378,6 +388,7 @@ function usePM5Connection(enabled) {
 
         if (isWorkingState(sample.workoutState)) {
           piece.sawWork = true;
+          setPieceActive(true);
           if (sample.rowingState === 1) {
             piece.samples.push(sample);
             if (sample.watts != null && sample.watts > piece.maxWatts) {
@@ -433,6 +444,8 @@ function usePM5Connection(enabled) {
       device.addEventListener(
         'gattserverdisconnected',
         current(() => {
+          setPieceActive(false);
+          setSplitTracker(null);
           setStatus('idle');
           setMetrics(null);
         })
@@ -479,6 +492,8 @@ function usePM5Connection(enabled) {
       setErrorCode(null);
       setSummary(null);
       setSaved(null);
+      setPieceActive(false);
+      setSplitTracker(null);
       pieceRef.current = freshPiece();
       setSimulated(!!sim);
       if (!sim && Capacitor.isNativePlatform()) {
@@ -624,6 +639,8 @@ function usePM5Connection(enabled) {
     attemptRef.current += 1;
     disconnectPM5(deviceRef.current);
     deviceRef.current = null;
+    setPieceActive(false);
+    setSplitTracker(null);
     setStatus('idle');
     setMetrics(null);
     setError(null);
@@ -646,6 +663,9 @@ function usePM5Connection(enabled) {
     summary,
     error,
     errorCode,
+    pieceActive,
+    splitTracker,
+    setSplitTracker,
     connect,
     disconnect,
     reset,

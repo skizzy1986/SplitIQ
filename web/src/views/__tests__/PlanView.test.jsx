@@ -217,6 +217,9 @@ describe('PlanView', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: /Erg session/i }));
+    expect(onStartErg).toHaveBeenCalledTimes(1);
+    expect(onStartStrength).not.toHaveBeenCalled();
+
     fireEvent.click(screen.getByRole('button', { name: /Strength session/i }));
     expect(onStartErg).toHaveBeenCalledTimes(1);
     expect(onStartStrength).toHaveBeenCalledTimes(1);
@@ -276,6 +279,34 @@ describe('PlanView', () => {
       screen.getByRole('button', { name: /Erg session/i })
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Squat/i })).toBeInTheDocument();
+  });
+
+  it('keeps cached rows on screen when dbStatus is error and rows are present', () => {
+    const today = todayIso();
+    const tomorrow = isoPlus(today, 1);
+    const cached = [
+      {
+        type: 'Erg',
+        label: 'Cached UT2',
+        date: isoToMDY(tomorrow),
+        date_iso: tomorrow,
+        status: 'planned',
+      },
+    ];
+    render(
+      <PlanView
+        plannedSessions={cached}
+        sessions={cached}
+        loggedKeys={new Set()}
+        dbStatus="error"
+        isWide={true}
+      />
+    );
+    expect(
+      screen.queryByText('Sessions could not be loaded.')
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'THIS WEEK' })).toBeInTheDocument();
+    expect(screen.getByText('Cached UT2')).toBeInTheDocument();
   });
 
   it('uses a two-column grid when isWide is true and stacks when isWide is false (< 900 px)', () => {

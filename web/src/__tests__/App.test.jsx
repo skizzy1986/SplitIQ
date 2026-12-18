@@ -498,6 +498,14 @@ describe('App', () => {
     await screen.findByText('LogView-stub');
     expect(screen.getByText(footerRe)).toBeInTheDocument();
 
+    press('Body');
+    await screen.findByText('RecoveryView-stub');
+    expect(screen.getByText(footerRe)).toBeInTheDocument();
+
+    press('Settings');
+    await screen.findByText('SettingsView-stub');
+    expect(screen.getByText(footerRe)).toBeInTheDocument();
+
     press('Train');
     await screen.findByText('PlanView-stub');
     expect(screen.queryByText(footerRe)).toBeNull();

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { IntervalBuilder } from '../IntervalBuilder.jsx';
 import { createWorkout, MAX_INTERVALS } from '../intervalModel.js';
@@ -18,13 +18,14 @@ function fourHorsemen() {
   });
 }
 
-function Harness({ initial, termsMode }) {
+function Harness({ initial, termsMode, words }) {
   const [workout, setWorkout] = useState(initial);
   return (
     <IntervalBuilder
       workout={workout}
       onChange={setWorkout}
       termsMode={termsMode}
+      words={words}
     />
   );
 }
@@ -188,5 +189,101 @@ describe('IntervalBuilder', () => {
     expect(root.textContent).not.toMatch(/\brep\b/i);
     expect(root.textContent).toContain('\u2019');
     expect(root.textContent).toContain('\u2014');
+  });
+});
+
+describe('IntervalBuilder warm-up and cool-down toggles (#784 Slice 1)', () => {
+  it('prepends/appends role-tagged segments via toggles without breaking work numbering', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={fourHorsemen()} />);
+
+    const wuGroup = screen.getByRole('group', { name: 'Warm-up' });
+    const cdGroup = screen.getByRole('group', { name: 'Cool-down' });
+    expect(
+      within(wuGroup).getByRole('button', { name: 'None' })
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      within(cdGroup).getByRole('button', { name: 'None' })
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // Select 5 min warm-up.
+    await user.click(within(wuGroup).getByRole('button', { name: '5 min' }));
+    expect(
+      within(wuGroup).getByRole('button', { name: '5 min' })
+    ).toHaveAttribute('aria-pressed', 'true');
+    const wuCard = screen.getByRole('region', { name: 'Warm-up' });
+    expect(wuCard).toHaveAttribute('data-role', 'warmup');
+    expect(screen.getByLabelText('Warm-up work')).toHaveTextContent('5:00');
+    expect(screen.getByText('Interval 1 of 4')).toBeInTheDocument();
+    expect(screen.getByText('Interval 4 of 4')).toBeInTheDocument();
+    expect(
+      screen.getByText(/The PM5 will show 5 intervals/i)
+    ).toBeInTheDocument();
+    expect(
+      within(wuCard).getByRole('button', { name: 'Move interval up' })
+    ).toBeDisabled();
+    expect(
+      within(wuCard).getByRole('button', { name: 'Move interval down' })
+    ).toBeDisabled();
+
+    // Switch warm-up to 10 min (replaces rather than stacking).
+    await user.click(within(wuGroup).getByRole('button', { name: '10 min' }));
+    expect(screen.getByLabelText('Warm-up work')).toHaveTextContent('10:00');
+    expect(
+      screen.getByText(/The PM5 will show 5 intervals/i)
+    ).toBeInTheDocument();
+
+    // Select 5 min cool-down, then add a work interval (inserts before cool-down).
+    await user.click(within(cdGroup).getByRole('button', { name: '5 min' }));
+    const cdCard = screen.getByRole('region', { name: 'Cool-down' });
+    expect(cdCard).toHaveAttribute('data-role', 'cooldown');
+    expect(screen.getByLabelText('Cool-down work')).toHaveTextContent('5:00');
+
+    await user.click(screen.getByRole('button', { name: '+ Add interval' }));
+    expect(screen.getByText('Interval 5 of 5')).toBeInTheDocument();
+    expect(
+      screen.getByText(/The PM5 will show 7 intervals/i)
+    ).toBeInTheDocument();
+
+    // Turn both back off -> returns to work-only plan.
+    await user.click(within(wuGroup).getByRole('button', { name: 'None' }));
+    await user.click(within(cdGroup).getByRole('button', { name: 'None' }));
+    expect(screen.queryByRole('region', { name: 'Warm-up' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Cool-down' })).toBeNull();
+    expect(
+      screen.getByText(/The PM5 will show 5 intervals/i)
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the sole work interval non-removable even with warm-up and cool-down, and renders translated words', async () => {
+    const user = userEvent.setup();
+    const single = createWorkout({
+      type: 'int',
+      ints: [{ work: 1000, unit: 'm', rest: 0, watts: 200, rate: 22 }],
+    });
+    render(
+      <Harness
+        initial={single}
+        words={{
+          warmup: 'Calentamiento',
+          cooldown: 'Enfriamiento',
+          none: 'Ninguno',
+          min5: '5 min',
+          min10: '10 min',
+          wu: 'CAL',
+          cd: 'ENF',
+        }}
+      />
+    );
+    const wuGroup = screen.getByRole('group', { name: 'Calentamiento' });
+    await user.click(within(wuGroup).getByRole('button', { name: '5 min' }));
+    const workCard = screen.getByRole('region', { name: 'Interval 1 of 1' });
+    expect(
+      within(workCard).getByRole('button', { name: 'Remove interval' })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('region', { name: 'Calentamiento' })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/CAL\s+5:00/)).toBeInTheDocument();
   });
 });

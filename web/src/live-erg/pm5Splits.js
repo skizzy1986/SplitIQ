@@ -8,6 +8,7 @@ import {
   currentInterval,
   currentSplitFrom,
   intervalsOf,
+  segmentRole,
 } from './intervalModel.js';
 
 // Turns usePM5's live samples (one per 0031 packet: elapsedTime s, distance
@@ -67,6 +68,7 @@ function splitRow(state, sample, workout) {
   if (workout && workout.type === 'int') {
     const iv = currentInterval(workout, state.intervalNo);
     row.rest = iv ? iv.rest : null;
+    row.role = segmentRole(iv);
   }
   return row;
 }

@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
+import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { THEME } from '../constants/theme.js';
 import { FONT } from '../constants/type.js';
@@ -18,7 +19,9 @@ import {
   createWorkout,
   currentInterval,
   formatPace,
+  intervalsOf,
   resolvedCp,
+  segmentMeta,
   term,
   validateWorkout,
 } from './intervalModel.js';
@@ -76,6 +79,49 @@ const card = {
 // The plan on this phone: whatever was last built in the planner or on the
 // live screen, else a fresh four-interval workout from critical power. The
 // planner at home and the live screen at the gym open the same plan.
+const ROLE_MSGS = {
+  warmup: msg({
+    message: 'Warm-up',
+    comment: 'Live erg planner and session: optional warm-up segment',
+  }),
+  cooldown: msg({
+    message: 'Cool-down',
+    comment: 'Live erg planner and session: optional cool-down segment',
+  }),
+  none: msg({
+    message: 'None',
+    comment: 'Live erg planner: no warm-up or cool-down selected',
+  }),
+  min5: msg({
+    message: '5 min',
+    comment: 'Live erg planner: 5-minute warm-up or cool-down option',
+  }),
+  min10: msg({
+    message: '10 min',
+    comment: 'Live erg planner: 10-minute warm-up or cool-down option',
+  }),
+  wu: msg({
+    message: 'WU',
+    comment: 'Live erg split table badge for a warm-up row',
+  }),
+  cd: msg({
+    message: 'CD',
+    comment: 'Live erg split table badge for a cool-down row',
+  }),
+};
+
+function roleWords(i18n) {
+  return {
+    warmup: i18n._(ROLE_MSGS.warmup),
+    cooldown: i18n._(ROLE_MSGS.cooldown),
+    none: i18n._(ROLE_MSGS.none),
+    min5: i18n._(ROLE_MSGS.min5),
+    min10: i18n._(ROLE_MSGS.min10),
+    wu: i18n._(ROLE_MSGS.wu),
+    cd: i18n._(ROLE_MSGS.cd),
+  };
+}
+
 function initialWorkout(cp, storage) {
   return (
     readSavedWorkout(storage) ?? createWorkout({ type: 'int', reps: 4 }, cp)
@@ -95,7 +141,7 @@ export function LiveErgSessionView({
   splitTracker = null,
   setSplitTracker,
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const [workout, setWorkout] = useState(() => initialWorkout(cp, storage));
   // A plan saved earlier (the planner at home, or the last piece) is what
   // opened here; say so, so it is not mistaken for a blank builder.
@@ -179,7 +225,20 @@ export function LiveErgSessionView({
     phase === 'work' && watts != null ? classifyBand(watts, band) : null;
   const current = currentSplitOf(tracker, workout);
   const progress = progressOf(tracker, workout, clock);
-  const nextNo = tracker.intervalNo;
+  const words = roleWords(i18n);
+  const segList = intervalsOf(workout);
+  const segIdx = Math.min(
+    Math.max((tracker.intervalNo || 1) - 1, 0),
+    Math.max(segList.length - 1, 0)
+  );
+  const seg = segList.length ? segmentMeta(segList, segIdx) : null;
+  const nextNo = seg?.workNo ?? tracker.intervalNo;
+  const activeSegLabel =
+    seg?.role === 'warmup'
+      ? words.warmup
+      : seg?.role === 'cooldown'
+        ? words.cooldown
+        : `${term('interval', termsMode)} ${nextNo}`;
   const nextWatts = iv?.watts;
   const nextRate = iv?.rate;
   let restLine = t({
@@ -187,7 +246,10 @@ export function LiveErgSessionView({
     comment:
       'Live erg: the rest between intervals, when no next one is planned',
   });
-  if (iv && termsMode === 'plain') {
+  if (iv && seg?.role && seg.role !== 'work') {
+    const unit = term('spm', termsMode);
+    restLine = `${restLine} · ${activeSegLabel} · ${nextWatts} W · ${nextRate} ${unit}`;
+  } else if (iv && termsMode === 'plain') {
     restLine = t({
       message: `Rest · next: Interval ${nextNo} · ${nextWatts} W · ${nextRate} strokes/min`,
       comment: 'Live erg: the rest, then the next interval and its targets',
@@ -299,6 +361,7 @@ export function LiveErgSessionView({
             workout={workout}
             onChange={changeWorkout}
             termsMode={termsMode}
+            words={words}
           />
         </>
       )}
@@ -372,10 +435,13 @@ export function LiveErgSessionView({
                   </div>
                 )}
                 {iv && (
-                  <div style={{ ...bodyStyle, color: THEME.muted }}>
-                    {term('interval', termsMode)} {tracker.intervalNo}{' '}
-                    {'\u00b7'} {term('rate', termsMode)} {iv.rate}{' '}
-                    {term('spm', termsMode)} target
+                  <div
+                    data-testid="live-erg-segment-label"
+                    data-role={seg?.role || 'work'}
+                    style={{ ...bodyStyle, color: THEME.muted }}
+                  >
+                    {activeSegLabel} {'\u00b7'} {term('rate', termsMode)}{' '}
+                    {iv.rate} {term('spm', termsMode)} target
                     {metrics?.strokeRate != null
                       ? ` \u00b7 ${metrics.strokeRate} now`
                       : ''}{' '}
@@ -391,6 +457,7 @@ export function LiveErgSessionView({
             current={current}
             phase={phase}
             termsMode={termsMode}
+            labels={{ wu: words.wu, cd: words.cd }}
           />
         </>
       )}
@@ -538,7 +605,7 @@ export function LiveErgPlannerView({
   native = false,
   onSimulate,
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const [workout, setWorkout] = useState(() => initialWorkout(cp, storage));
   const [seenCp, setSeenCp] = useState(cp);
   if (cp !== seenCp) {
@@ -631,6 +698,7 @@ export function LiveErgPlannerView({
         workout={workout}
         onChange={change}
         termsMode={termsMode}
+        words={roleWords(i18n)}
       />
       {onStart && (
         <div style={{ marginTop: SPACE.md }}>

@@ -207,3 +207,97 @@ describe('SplitTable', () => {
     expect(now).toHaveTextContent('191');
   });
 });
+
+describe('SplitTable WU/CD rows and work-only All averages (#784 Slice 1)', () => {
+  const withWuCd = createWorkout({
+    type: 'int',
+    ints: [
+      { role: 'warmup', work: 300, unit: 's', rest: 60, watts: 125, rate: 18 },
+      { work: 1000, unit: 'm', rest: 120, watts: 200, rate: 24 },
+      { role: 'cooldown', work: 300, unit: 's', rest: 0, watts: 125, rate: 18 },
+    ],
+  });
+
+  it('displays WU and CD rows while excluding them from the All summary averages', () => {
+    const splits = [
+      {
+        n: 1,
+        role: 'warmup',
+        time: 300,
+        m: 1100,
+        pace: 136.4,
+        w: 110,
+        spm: 18,
+        hr: null,
+        rest: 60,
+      },
+      {
+        n: 2,
+        role: 'work',
+        time: 240,
+        m: 1000,
+        pace: 120,
+        w: 203,
+        spm: 24,
+        hr: null,
+        rest: 120,
+      },
+      {
+        n: 3,
+        role: 'cooldown',
+        time: 300,
+        m: 1050,
+        pace: 142.9,
+        w: 96,
+        spm: 17,
+        hr: null,
+        rest: 0,
+      },
+    ];
+    render(<SplitTable workout={withWuCd} splits={splits} summary />);
+    const table = screen.getByRole('table', { name: 'Split table' });
+    const rows = Array.from(table.querySelectorAll('tbody tr'));
+    expect(rows.map((r) => r.querySelector('td').textContent)).toEqual([
+      'All',
+      'WU',
+      '1',
+      'CD',
+    ]);
+    // All row averages ONLY work (4:00, 1,000 m, 203 W), not WU/CD.
+    expect(rows[0]).toHaveTextContent('4:00');
+    expect(rows[0]).toHaveTextContent('1,000');
+    expect(rows[0]).toHaveTextContent('203');
+    expect(rows[1]).toHaveAttribute('data-role', 'warmup');
+    expect(rows[3]).toHaveAttribute('data-role', 'cooldown');
+  });
+
+  it('renders translated WU/CD labels and active warmup arrow without an All row', () => {
+    const activeWu = {
+      n: 1,
+      role: 'warmup',
+      time: 60,
+      m: 220,
+      pace: 136.4,
+      w: 110,
+      spm: 18,
+      hr: null,
+    };
+    render(
+      <SplitTable
+        workout={withWuCd}
+        splits={[]}
+        current={activeWu}
+        phase="work"
+        labels={{ wu: 'CAL', cd: 'ENF' }}
+      />
+    );
+    const table = screen.getByRole('table', { name: 'Split table' });
+    expect(table.querySelector('tr[data-kind="sum"]')).toBeNull();
+    const rows = Array.from(table.querySelectorAll('tbody tr'));
+    expect(rows.map((r) => r.querySelector('td').textContent)).toEqual([
+      '▸CAL',
+      '1',
+      'ENF',
+    ]);
+  });
+});

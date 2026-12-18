@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { i18n } from '@lingui/core';
+import { I18nProvider } from '@lingui/react';
+import { messages as viewsEs } from '../../locales/views/es.po';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -241,5 +244,141 @@ describe('LiveErgSession, provider-held splitTracker (#981)', () => {
       'ready'
     );
     expect(screen.queryByTestId('live-erg-split-table')).toBeNull();
+  });
+});
+
+describe('LiveErgSession warm-up and cool-down labels (#784 Slice 1)', () => {
+  const wuCdPlan = {
+    type: 'int',
+    ints: [
+      { role: 'warmup', work: 300, unit: 's', rest: 60, watts: 125, rate: 18 },
+      { work: 500, unit: 'm', rest: 60, watts: 200, rate: 24 },
+      { role: 'cooldown', work: 300, unit: 's', rest: 0, watts: 125, rate: 18 },
+    ],
+    reps: 3,
+  };
+
+  it('labels active warm-up and cool-down clearly instead of numbering them as work intervals', () => {
+    const store = memory();
+    store.setItem('splitiq.liveErg.workout', JSON.stringify(wuCdPlan));
+    const { rerender } = render(
+      <LiveErgSessionView
+        storage={store}
+        status="rowing"
+        metrics={sample(0, 0, 4, 125)}
+      />
+    );
+    rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="rowing"
+        metrics={sample(120, 450, 4, 125)}
+      />
+    );
+    const wuLabel = screen.getByTestId('live-erg-segment-label');
+    expect(wuLabel).toHaveAttribute('data-role', 'warmup');
+    expect(wuLabel).toHaveTextContent(/^Warm-up ·/);
+    expect(wuLabel).not.toHaveTextContent(/Interval 1/);
+
+    // Rest after warm-up -> next is Interval 1 (not Interval 2).
+    rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="connected"
+        metrics={sample(300, 1100, 3, 0)}
+      />
+    );
+    expect(screen.getByText(/Rest · next: Interval 1/)).toBeInTheDocument();
+
+    // Active work 1 -> Interval 1 (not Interval 2).
+    rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="rowing"
+        metrics={sample(0, 0, 5, 200)}
+      />
+    );
+    rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="rowing"
+        metrics={sample(60, 250, 5, 200)}
+      />
+    );
+    const workLabel = screen.getByTestId('live-erg-segment-label');
+    expect(workLabel).toHaveAttribute('data-role', 'work');
+    expect(workLabel).toHaveTextContent(/^Interval 1 ·/);
+
+    // Rest before cool-down -> names Cool-down, not Interval 3.
+    rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="connected"
+        metrics={sample(120, 500, 3, 0)}
+      />
+    );
+    expect(screen.getByText(/Rest · Cool-down/)).toBeInTheDocument();
+
+    // Active cool-down -> Cool-down (not Interval 3).
+    rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="rowing"
+        metrics={sample(0, 0, 4, 125)}
+      />
+    );
+    rerender(
+      <LiveErgSessionView
+        storage={store}
+        status="rowing"
+        metrics={sample(60, 220, 4, 125)}
+      />
+    );
+    const cdLabel = screen.getByTestId('live-erg-segment-label');
+    expect(cdLabel).toHaveAttribute('data-role', 'cooldown');
+    expect(cdLabel).toHaveTextContent(/^Cool-down ·/);
+    expect(cdLabel).not.toHaveTextContent(/Interval/);
+  });
+
+  it('renders Spanish warm-up/cool-down strings from the views catalog via Lingui', () => {
+    const store = memory();
+    store.setItem('splitiq.liveErg.workout', JSON.stringify(wuCdPlan));
+    const prev = i18n.locale;
+    i18n.load('es', viewsEs);
+    i18n.activate('es');
+    let unmount;
+    try {
+      const view = render(
+        <I18nProvider i18n={i18n}>
+          <LiveErgSessionView storage={store} />
+        </I18nProvider>
+      );
+      unmount = view.unmount;
+      expect(
+        screen.getByRole('group', { name: 'Calentamiento' })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('group', { name: 'Enfriamiento' })
+      ).toBeInTheDocument();
+
+      view.rerender(
+        <I18nProvider i18n={i18n}>
+          <LiveErgSessionView
+            storage={store}
+            status="rowing"
+            metrics={sample(60, 220, 4, 125)}
+          />
+        </I18nProvider>
+      );
+      expect(screen.getByTestId('live-erg-segment-label')).toHaveTextContent(
+        /^Calentamiento ·/
+      );
+      const table = screen.getByTestId('live-erg-split-table');
+      expect(table).toHaveTextContent('▸CAL');
+      expect(table).toHaveTextContent('ENF');
+    } finally {
+      if (unmount) unmount();
+      i18n.activate(prev || 'en');
+    }
   });
 });

@@ -2,19 +2,27 @@ import { THEME } from '../constants/theme.js';
 import { FONT } from '../constants/type.js';
 import { RADIUS, SPACE, TYPE } from '../constants/tokens.js';
 import {
+  COOLDOWN_DURATIONS_S,
   MAX_INTERVALS,
+  WARMUP_DURATIONS_S,
   addInterval,
+  cooldownDurationOf,
   formatDuration,
   formatMetres,
   intervalsOf,
+  isWorkSegment,
   moveInterval,
   planCount,
   planLength,
   removeInterval,
+  segmentMeta,
+  setCooldown,
   setIntervalUnit,
+  setWarmup,
   stepIntervalField,
   term,
   validateWorkout,
+  warmupDurationOf,
 } from './intervalModel.js';
 
 const TAP = 44;
@@ -106,12 +114,13 @@ function MiniStep({ label, value, ariaLabel, onDown, onUp, trailing }) {
   );
 }
 
-function Chip({ pressed, onClick, children }) {
+function Chip({ pressed, onClick, disabled, children }) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
-      onClick={onClick}
+      disabled={disabled}
+      onClick={disabled ? undefined : onClick}
       style={{
         minHeight: TAP,
         padding: `0 ${SPACE.md}px`,
@@ -122,7 +131,8 @@ function Chip({ pressed, onClick, children }) {
         fontFamily: FONT.sans,
         fontSize: TYPE.body.size,
         fontWeight: 600,
-        cursor: 'pointer',
+        opacity: disabled ? 0.35 : 1,
+        cursor: disabled ? 'default' : 'pointer',
       }}
     >
       {children}
@@ -130,18 +140,83 @@ function Chip({ pressed, onClick, children }) {
   );
 }
 
+const DEFAULT_WORDS = {
+  warmup: 'Warm-up',
+  cooldown: 'Cool-down',
+  none: 'None',
+  min5: '5 min',
+  min10: '10 min',
+  wu: 'WU',
+  cd: 'CD',
+};
+
 // Controlled list of variable intervals. Each card sets its own length,
 // rest, watt target and phone-only rate. The parent owns the workout.
-export function IntervalBuilder({ workout, onChange, termsMode = 'rowing' }) {
+export function IntervalBuilder({
+  workout,
+  onChange,
+  termsMode = 'rowing',
+  words,
+}) {
+  const w = words ? { ...DEFAULT_WORDS, ...words } : DEFAULT_WORDS;
   const list = intervalsOf(workout);
   const errors = validateWorkout(workout);
   const count = planCount(workout);
+  const warmupS = warmupDurationOf(workout);
+  const cooldownS = cooldownDurationOf(workout);
+  const durLabel = (s) => (s === 300 ? w.min5 : s === 600 ? w.min10 : w.none);
   const change = (next) => {
     if (onChange) onChange(next);
   };
 
   return (
     <div data-testid="live-erg-interval-builder">
+      <section
+        data-testid="live-erg-role-toggles"
+        style={{
+          background: THEME.surface,
+          borderRadius: RADIUS.md,
+          padding: `${SPACE.md}px ${SPACE.md + SPACE.xs}px`,
+          margin: `0 0 ${SPACE.sm + SPACE.xs}px`,
+          display: 'grid',
+          gap: SPACE.sm + SPACE.xs,
+        }}
+      >
+        <div role="group" aria-label={w.warmup}>
+          <div style={labelStyle()}>{w.warmup}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.sm }}>
+            {WARMUP_DURATIONS_S.map((s) => (
+              <Chip
+                key={`wu-${s}`}
+                pressed={warmupS === s}
+                disabled={
+                  s > 0 && warmupS === 0 && list.length >= MAX_INTERVALS
+                }
+                onClick={() => change(setWarmup(workout, s))}
+              >
+                {durLabel(s)}
+              </Chip>
+            ))}
+          </div>
+        </div>
+        <div role="group" aria-label={w.cooldown}>
+          <div style={labelStyle()}>{w.cooldown}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.sm }}>
+            {COOLDOWN_DURATIONS_S.map((s) => (
+              <Chip
+                key={`cd-${s}`}
+                pressed={cooldownS === s}
+                disabled={
+                  s > 0 && cooldownS === 0 && list.length >= MAX_INTERVALS
+                }
+                onClick={() => change(setCooldown(workout, s))}
+              >
+                {durLabel(s)}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      </section>
       {list.map((iv, i) => {
         const work =
           iv.unit === 'm'
@@ -149,12 +224,28 @@ export function IntervalBuilder({ workout, onChange, termsMode = 'rowing' }) {
             : formatDuration(iv.work);
         const dn = iv.unit === 'm' ? -250 : -30;
         const up = iv.unit === 'm' ? 250 : 30;
-        const n = i + 1;
-        const workLabel = `Interval ${n} work`;
+        const meta = segmentMeta(list, i);
+        const isWork = meta.role === 'work';
+        const heading =
+          meta.role === 'warmup'
+            ? w.warmup
+            : meta.role === 'cooldown'
+              ? w.cooldown
+              : `${term('interval', termsMode)} ${meta.workNo} of ${meta.workTotal}`;
+        const prefix = isWork
+          ? `Interval ${meta.workNo}`
+          : meta.role === 'warmup'
+            ? w.warmup
+            : w.cooldown;
+        const canMoveUp = isWork && i > 0 && isWorkSegment(list[i - 1]);
+        const canMoveDown =
+          isWork && i < list.length - 1 && isWorkSegment(list[i + 1]);
+        const canRemove = isWork ? meta.workTotal > 1 : true;
         return (
           <section
-            key={`${i}-${iv.unit}-${iv.work}`}
-            aria-label={`${term('interval', termsMode)} ${n} of ${list.length}`}
+            key={`${meta.role}-${i}-${iv.unit}-${iv.work}`}
+            data-role={meta.role}
+            aria-label={heading}
             style={{
               background: THEME.surface,
               borderRadius: RADIUS.md,
@@ -180,25 +271,25 @@ export function IntervalBuilder({ workout, onChange, termsMode = 'rowing' }) {
                   color: THEME.text,
                 }}
               >
-                {term('interval', termsMode)} {n} of {list.length}
+                {heading}
               </div>
               <StepButton
                 ariaLabel="Move interval up"
-                disabled={i === 0}
+                disabled={!canMoveUp}
                 onClick={() => change(moveInterval(workout, i, -1))}
               >
                 {'\u2191'}
               </StepButton>
               <StepButton
                 ariaLabel="Move interval down"
-                disabled={i === list.length - 1}
+                disabled={!canMoveDown}
                 onClick={() => change(moveInterval(workout, i, 1))}
               >
                 {'\u2193'}
               </StepButton>
               <StepButton
                 ariaLabel="Remove interval"
-                disabled={list.length <= 1}
+                disabled={!canRemove}
                 onClick={() => change(removeInterval(workout, i))}
               >
                 {'\u00d7'}
@@ -206,7 +297,7 @@ export function IntervalBuilder({ workout, onChange, termsMode = 'rowing' }) {
             </div>
             <div
               role="group"
-              aria-label={`Interval ${n} length unit`}
+              aria-label={`${prefix} length unit`}
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',
@@ -237,14 +328,14 @@ export function IntervalBuilder({ workout, onChange, termsMode = 'rowing' }) {
               <MiniStep
                 label="Work"
                 value={work}
-                ariaLabel={workLabel}
+                ariaLabel={`${prefix} work`}
                 onDown={() => change(stepIntervalField(workout, i, 'work', dn))}
                 onUp={() => change(stepIntervalField(workout, i, 'work', up))}
               />
               <MiniStep
                 label={term('rest', termsMode)}
                 value={formatDuration(iv.rest)}
-                ariaLabel={`Interval ${n} rest`}
+                ariaLabel={`${prefix} rest`}
                 onDown={() =>
                   change(stepIntervalField(workout, i, 'rest', -15))
                 }
@@ -253,7 +344,7 @@ export function IntervalBuilder({ workout, onChange, termsMode = 'rowing' }) {
               <MiniStep
                 label="Watts"
                 value={`${iv.watts} W`}
-                ariaLabel={`Interval ${n} watts`}
+                ariaLabel={`${prefix} watts`}
                 onDown={() =>
                   change(stepIntervalField(workout, i, 'watts', -5))
                 }
@@ -276,7 +367,7 @@ export function IntervalBuilder({ workout, onChange, termsMode = 'rowing' }) {
                   </span>
                 }
                 value={`${iv.rate} ${term('spm', termsMode)}`}
-                ariaLabel={`Interval ${n} rate`}
+                ariaLabel={`${prefix} rate`}
                 onDown={() => change(stepIntervalField(workout, i, 'rate', -1))}
                 onUp={() => change(stepIntervalField(workout, i, 'rate', 1))}
               />
@@ -368,12 +459,19 @@ export function IntervalBuilder({ workout, onChange, termsMode = 'rowing' }) {
         >
           {list.map((iv, i) => {
             const len = planLength(workout, i);
+            const meta = segmentMeta(list, i);
+            const tag =
+              meta.role === 'warmup'
+                ? w.wu
+                : meta.role === 'cooldown'
+                  ? w.cd
+                  : meta.workNo;
             return (
               <span
                 key={`plan-${i}`}
                 style={{ display: 'inline-block', minWidth: 160 }}
               >
-                {i + 1}
+                {tag}
                 {'\u2002'}
                 {len.text} {'\u00b7'} {iv.watts} W {'\u00b7'} {iv.rate}{' '}
                 {term('spm', termsMode)}

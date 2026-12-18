@@ -14,7 +14,7 @@
 //     below), so S6 cannot lean on these baselines for chart layout. The mask
 //     tracks the container's bounding box, so container geometry IS still
 //     covered — what is lost is everything drawn inside it.
-//   - Desktop plan/live/erg/strength/logger/mobility/recovery/log, mobile
+//   - Desktop live/erg/strength/logger/mobility/recovery/log, mobile
 //     erg, StrengthLogger entirely, and every hover, focus and expanded
 //     state.
 //
@@ -142,6 +142,14 @@ test.describe('desktop shell', () => {
     await expect(calendar).toBeVisible();
     await switchTo(page, calendar);
     await shot(page, 'desktop-calendar');
+  });
+
+  test('train', async ({ page, context }) => {
+    await openAuthed(page, context);
+    const train = nav(page, 'Train');
+    await expect(train).toBeVisible();
+    await switchTo(page, train);
+    await shot(page, 'desktop-train');
   });
 
   // ErrorFallback renders only from the Sentry boundary in main.jsx, which

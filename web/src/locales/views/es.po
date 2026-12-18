@@ -808,6 +808,7 @@ msgstr "DESCARTAR"
 
 #. Button
 #: src/components/StravaConnectPanel.jsx
+#: src/views/ErgLiveView.jsx
 msgid "Disconnect"
 msgstr "Desconectar"
 
@@ -820,6 +821,11 @@ msgstr "Desconectar y eliminar"
 #: src/components/StravaConnectPanel.jsx
 msgid "Disconnect failed. Nothing was changed. Try again."
 msgstr "No se pudo desconectar. No se cambió nada. Inténtalo de nuevo."
+
+#. Asked before the PM5 disconnects mid-piece; END is how a piece is kept
+#: src/views/ErgLiveView.jsx
+msgid "Disconnect now? This piece is not saved."
+msgstr "¿Desconectar ahora? Esta sesión no se guarda."
 
 #: src/utils/stravaDisconnect.js
 msgid "Disconnect Strava and delete its data?"
@@ -2321,6 +2327,7 @@ msgstr "Pon tu música primero y luego toca. Fíjate si Spotify se pausa, baja e
 
 #. Cancel leaving a live session
 #: src/components/mobile/SessionExitBar.jsx
+#: src/views/ErgLiveView.jsx
 msgid "Stay"
 msgstr "Quedarse"
 

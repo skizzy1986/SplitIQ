@@ -564,3 +564,117 @@ describe('usePM5 connect errors (AC-T2)', () => {
     expect(result.current.errorCode).toBeNull();
   });
 });
+
+describe('usePM5 24-bit sentinel and underflow guard (#980)', () => {
+  function rawGeneral({ rawT = 0, rawDist = 0, state = 1, rowing = 1 } = {}) {
+    const v = new DataView(new ArrayBuffer(19));
+    set3ByteLE(v, 0, rawT);
+    set3ByteLE(v, 3, rawDist);
+    v.setUint8(8, state);
+    v.setUint8(9, rowing);
+    return v;
+  }
+
+  function rawRowSummary({ rawT = 0, rawDist = 0, spm = 0 } = {}) {
+    const v = new DataView(new ArrayBuffer(20));
+    set3ByteLE(v, 4, rawT);
+    set3ByteLE(v, 7, rawDist);
+    v.setUint8(10, spm);
+    return v;
+  }
+
+  it('0039 with 0xFFFFFF distance on initial finish preserves live-sample distance', async () => {
+    const { result } = await connectedHook();
+    rowStroke({ t: 239.5, dist: 806 });
+    emit('0039', rawRowSummary({ rawT: 24000, rawDist: 0xffffff, spm: 22 }));
+
+    expect(result.current.status).toBe('finished');
+    expect(result.current.summary.distance).toBe(806);
+    expect(result.current.summary.elapsedTime).toBe(240);
+    expect(result.current.summary.elapsedStr).toBe('04:00');
+    expect(result.current.summary.avgSpm).toBe(22);
+  });
+
+  it('0039 with 0xFFFFFF distance on late refine keeps live distance and refines valid fields', async () => {
+    const { result } = await connectedHook();
+    rowStroke({ t: 239.5, dist: 806, spm: 21 });
+    emit('0031', general({ t: 239.5, dist: 806, state: 10, rowing: 0 }));
+    expect(result.current.status).toBe('finished');
+    expect(result.current.summary.distance).toBe(806);
+
+    emit('0039', rawRowSummary({ rawT: 24000, rawDist: 0xffffff, spm: 22 }));
+
+    expect(result.current.summary.distance).toBe(806);
+    expect(result.current.summary.elapsedTime).toBe(240);
+    expect(result.current.summary.elapsedStr).toBe('04:00');
+    expect(result.current.summary.avgSpm).toBe(22);
+  });
+
+  it('ignores a corrupt 0031 with 0xFFFFFF distance or elapsedTime without corrupting metrics or summary', async () => {
+    const { result } = await connectedHook();
+    rowStroke({ t: 120, dist: 450 });
+    expect(result.current.metrics.distance).toBe(450);
+
+    emit('0031', rawGeneral({ rawT: 12050, rawDist: 0xffffff }));
+    emit('0031', rawGeneral({ rawT: 0xffffff, rawDist: 4520 }));
+
+    expect(result.current.metrics.distance).toBe(450);
+    expect(result.current.metrics.elapsedTime).toBe(120);
+
+    emit('0031', general({ t: 121, dist: 454, state: 10, rowing: 0 }));
+    expect(result.current.summary.distance).toBe(454);
+    expect(result.current.summary.elapsedTime).toBe(121);
+  });
+
+  it('ignores corrupt 0032 and 0033 packets with 0xFFFFFF elapsedTime', async () => {
+    const { result } = await connectedHook();
+    rowStroke({ t: 60, dist: 250, spm: 24, pace: 12000, power: 200, cal: 15 });
+
+    const badAdd1 = new DataView(new ArrayBuffer(17));
+    set3ByteLE(badAdd1, 0, 0xffffff);
+    badAdd1.setUint8(5, 99);
+    badAdd1.setUint16(7, 5000, true);
+    emit('0032', badAdd1);
+
+    const badAdd2 = new DataView(new ArrayBuffer(20));
+    set3ByteLE(badAdd2, 0, 0xffffff);
+    badAdd2.setUint16(4, 999, true);
+    badAdd2.setUint16(6, 999, true);
+    emit('0033', badAdd2);
+
+    emit('0031', general({ t: 60.5, dist: 252, state: 1, rowing: 1 }));
+    expect(result.current.metrics.strokeRate).toBe(24);
+    expect(result.current.metrics.calories).toBe(15);
+  });
+
+  it('0039 with elapsedTime: null on initial finish preserves live-sample elapsedTime (never coerces to 0)', async () => {
+    const { result } = await connectedHook();
+    rowStroke({ t: 240, dist: 805 });
+    emit('0039', rawRowSummary({ rawT: 0xffffff, rawDist: 8060, spm: 22 }));
+
+    expect(result.current.status).toBe('finished');
+    expect(result.current.summary.elapsedTime).toBe(240);
+    expect(result.current.summary.elapsedStr).toBe('04:00');
+    expect(result.current.summary.distance).toBe(806);
+    expect(result.current.summary.avgSpm).toBe(22);
+  });
+
+  it('late 0039 with elapsedTime: null is ignored even when ref.elapsedTime <= REFINE_MARGIN_S', async () => {
+    const { result } = await connectedHook();
+    // Short piece (1.5 s <= REFINE_MARGIN_S of 2 s): without an explicit
+    // elapsedTime != null guard, JS coerces null < (1.5 - 2) -> 0 < -0.5 -> false
+    // and would overwrite the built summary.
+    rowStroke({ t: 1.5, dist: 8, spm: 24 });
+    emit('0031', general({ t: 1.5, dist: 8, state: 10, rowing: 0 }));
+    const built = result.current.summary;
+    expect(built.distance).toBe(8);
+    expect(built.elapsedTime).toBe(1.5);
+
+    emit('0039', rawRowSummary({ rawT: 0xffffff, rawDist: 9990, spm: 35 }));
+
+    expect(result.current.summary).toBe(built);
+    expect(result.current.summary.distance).toBe(8);
+    expect(result.current.summary.elapsedTime).toBe(1.5);
+    expect(result.current.summary.avgSpm).toBe(24);
+  });
+});

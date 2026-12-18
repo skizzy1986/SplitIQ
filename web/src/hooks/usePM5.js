@@ -403,8 +403,11 @@ function usePM5Connection(enabled) {
           finishPiece();
           return;
         }
-        // Already ended by a status packet or END. A 0039 ending well before that
-        // piece did is the next piece's and must not overwrite an unsaved summary.
+        // Already ended by a status packet or END. A 0039 without a valid
+        // elapsed time cannot be matched to this piece, and one ending well
+        // before the piece did is the next piece's; neither may overwrite an
+        // unsaved summary.
+        if (rowSummary.elapsedTime == null) return;
         const ref = summaryReference(piece.samples, piece.lastSample);
         if (ref && rowSummary.elapsedTime < ref.elapsedTime - REFINE_MARGIN_S) {
           return;

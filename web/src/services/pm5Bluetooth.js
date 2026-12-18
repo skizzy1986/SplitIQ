@@ -83,12 +83,23 @@ export function formatElapsed(totalSecs) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+// Raw 24-bit ceiling for PM5 distance (0.1 m) and elapsed time (0.01 s) fields.
+// Values >= 0xFF0000 reject the 0xFFFFFF "no data" sentinel and 24-bit unsigned
+// negative underflows down to -6,553.6 m (or ~46.4 h elapsed) without rejecting
+// any real rowing piece (#980).
+export const MAX_VALID_UINT24 = 0xff0000;
+
 function uint24(dv, offset) {
   return (
     dv.getUint8(offset) |
     (dv.getUint8(offset + 1) << 8) |
     (dv.getUint8(offset + 2) << 16)
   );
+}
+
+function validUint24(dv, offset) {
+  const raw = uint24(dv, offset);
+  return raw < MAX_VALID_UINT24 ? raw : null;
 }
 
 // A short packet returns null rather than throwing a RangeError inside a
@@ -103,9 +114,12 @@ function tooShort(dv, minBytes) {
 // duration 14-16, duration type 17, drag factor 18.
 export function parseGeneralStatus(dv) {
   if (tooShort(dv, 10)) return null;
+  const rawElapsed = validUint24(dv, 0);
+  const rawDistance = validUint24(dv, 3);
+  if (rawElapsed === null || rawDistance === null) return null;
   return {
-    elapsedTime: uint24(dv, 0) / 100,
-    distance: uint24(dv, 3) / 10,
+    elapsedTime: rawElapsed / 100,
+    distance: rawDistance / 10,
     workoutType: dv.getUint8(6),
     workoutState: dv.getUint8(8),
     rowingState: dv.getUint8(9),
@@ -118,8 +132,10 @@ export function parseGeneralStatus(dv) {
 // erg machine type 16. Byte 6 heart rate is deliberately ignored (#651).
 export function parseAdditionalStatus1(dv) {
   if (tooShort(dv, 11)) return null;
+  const rawElapsed = validUint24(dv, 0);
+  if (rawElapsed === null) return null;
   return {
-    elapsedTime: uint24(dv, 0) / 100,
+    elapsedTime: rawElapsed / 100,
     strokeRate: dv.getUint8(5),
     currentPace: dv.getUint16(7, true),
     averagePace: dv.getUint16(9, true),
@@ -132,8 +148,10 @@ export function parseAdditionalStatus1(dv) {
 // 12-13, last split time 14-16, last split distance 17-19.
 export function parseAdditionalStatus2(dv) {
   if (tooShort(dv, 8)) return null;
+  const rawElapsed = validUint24(dv, 0);
+  if (rawElapsed === null) return null;
   return {
-    elapsedTime: uint24(dv, 0) / 100,
+    elapsedTime: rawElapsed / 100,
     averagePower: dv.getUint16(4, true),
     totalCalories: dv.getUint16(6, true),
   };
@@ -147,9 +165,11 @@ export function parseAdditionalStatus2(dv) {
 // are not read.
 export function parseRowingSummary(dv) {
   if (tooShort(dv, 11)) return null;
+  const rawElapsed = validUint24(dv, 4);
+  const rawDistance = validUint24(dv, 7);
   return {
-    elapsedTime: uint24(dv, 4) / 100,
-    distance: uint24(dv, 7) / 10,
+    elapsedTime: rawElapsed !== null ? rawElapsed / 100 : null,
+    distance: rawDistance !== null ? rawDistance / 10 : null,
     avgSpm: dv.getUint8(10),
     workoutType: dv.byteLength >= 18 ? dv.getUint8(17) : null,
   };
@@ -224,15 +244,18 @@ export function buildPM5Summary({
   const a1 = nearEnd(add1) ? add1 : null;
   const a2 = nearEnd(add2) ? add2 : null;
 
-  let distance = 0;
-  let elapsedTime = 0;
-  if (rowSummary) {
-    distance = Math.round(rowSummary.distance);
-    elapsedTime = rowSummary.elapsedTime;
-  } else if (ref) {
-    distance = Math.round(ref.distance);
-    elapsedTime = ref.elapsedTime;
-  }
+  const rawDistance = Number.isFinite(rowSummary?.distance)
+    ? rowSummary.distance
+    : Number.isFinite(ref?.distance)
+      ? ref.distance
+      : 0;
+  const distance = Math.round(rawDistance);
+
+  const elapsedTime = Number.isFinite(rowSummary?.elapsedTime)
+    ? rowSummary.elapsedTime
+    : Number.isFinite(ref?.elapsedTime)
+      ? ref.elapsedTime
+      : 0;
 
   const avgPace =
     a1?.averagePace > 0
@@ -328,9 +351,16 @@ export async function openPM5(device, server) {
   };
 }
 
+const MIN_PACKET_BYTES = new Map([
+  [parseGeneralStatus, 10],
+  [parseAdditionalStatus1, 11],
+  [parseAdditionalStatus2, 8],
+  [parseRowingSummary, 11],
+]);
+
 // Hand each parsed packet to callback. A packet the parser rejects is dropped;
-// it is reported once per subscription so a PM5 sending short packets every
-// 500 ms does not flood Sentry.
+// it is reported once per subscription so a PM5 sending short or corrupt
+// packets every 500 ms does not flood Sentry.
 export async function subscribe(characteristic, parser, callback) {
   let reported = false;
   const onValue = (e) => {
@@ -339,7 +369,13 @@ export async function subscribe(characteristic, parser, callback) {
     if (parsed === null) {
       if (!reported) {
         reported = true;
-        captureError(new Error('PM5 notification too short to parse'), {
+        const minBytes = MIN_PACKET_BYTES.get(parser);
+        const isShort =
+          !value || (minBytes != null && value.byteLength < minBytes);
+        const msg = isShort
+          ? 'PM5 notification too short to parse'
+          : 'PM5 notification invalid or out-of-range';
+        captureError(new Error(msg), {
           source: 'pm5Bluetooth',
           char: characteristic.uuid,
           byteLength: value?.byteLength,

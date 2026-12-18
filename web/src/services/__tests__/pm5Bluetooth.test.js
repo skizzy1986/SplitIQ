@@ -22,6 +22,7 @@ import {
   connectToPM5,
   subscribe,
   PM5_UNSUPPORTED,
+  MAX_VALID_UINT24,
 } from '../pm5Bluetooth.js';
 
 // ---------------------------------------------------------------------------
@@ -781,5 +782,290 @@ describe('connectToPM5 without Web Bluetooth', () => {
         delete navigator.bluetooth;
       }
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 24-bit sentinel / underflow guard (#980)
+// ---------------------------------------------------------------------------
+describe('24-bit sentinel and underflow guard (#980)', () => {
+  const INVALID_RAW = [
+    ['0xFFFFFF', 0xffffff],
+    ['0xFFFFFB', 0xfffffb],
+    ['0xFF0000', 0xff0000],
+  ];
+  const MAX_VALID_RAW = 0xfeffff;
+
+  it('exports MAX_VALID_UINT24 as 0xFF0000', () => {
+    expect(MAX_VALID_UINT24).toBe(0xff0000);
+  });
+
+  describe('parseRowingSummary (0039)', () => {
+    it.each(INVALID_RAW)(
+      'returns distance: null for raw distance %s while preserving sibling fields',
+      (_label, rawDist) => {
+        const v = makePacket(20);
+        set3ByteLE(v, 4, 24000); // 240.00 s
+        set3ByteLE(v, 7, rawDist);
+        v.setUint8(10, 22);
+        v.setUint8(17, 2);
+        expect(parseRowingSummary(v)).toEqual({
+          elapsedTime: 240,
+          distance: null,
+          avgSpm: 22,
+          workoutType: 2,
+        });
+      }
+    );
+
+    it.each(INVALID_RAW)(
+      'returns elapsedTime: null for raw elapsed %s while preserving sibling fields',
+      (_label, rawElapsed) => {
+        const v = makePacket(20);
+        set3ByteLE(v, 4, rawElapsed);
+        set3ByteLE(v, 7, 8060); // 806.0 m
+        v.setUint8(10, 22);
+        v.setUint8(17, 2);
+        expect(parseRowingSummary(v)).toEqual({
+          elapsedTime: null,
+          distance: 806,
+          avgSpm: 22,
+          workoutType: 2,
+        });
+      }
+    );
+
+    it('accepts boundary 0xFEFFFF and normal long rows (50,000 m)', () => {
+      const boundary = makePacket(20);
+      set3ByteLE(boundary, 4, MAX_VALID_RAW);
+      set3ByteLE(boundary, 7, MAX_VALID_RAW);
+      boundary.setUint8(10, 20);
+      boundary.setUint8(17, 1);
+      expect(parseRowingSummary(boundary)).toEqual({
+        elapsedTime: MAX_VALID_RAW / 100,
+        distance: MAX_VALID_RAW / 10,
+        avgSpm: 20,
+        workoutType: 1,
+      });
+
+      const longRow = makePacket(20);
+      set3ByteLE(longRow, 4, 1_200_000); // 12,000 s
+      set3ByteLE(longRow, 7, 500_000); // 50,000 m
+      longRow.setUint8(10, 19);
+      longRow.setUint8(17, 3);
+      expect(parseRowingSummary(longRow)).toEqual({
+        elapsedTime: 12000,
+        distance: 50000,
+        avgSpm: 19,
+        workoutType: 3,
+      });
+    });
+  });
+
+  describe('parseGeneralStatus (0031)', () => {
+    it.each(INVALID_RAW)(
+      'returns null when raw distance is %s',
+      (_label, rawDist) => {
+        const v = makePacket(19);
+        set3ByteLE(v, 0, 24000);
+        set3ByteLE(v, 3, rawDist);
+        v.setUint8(8, 1);
+        v.setUint8(9, 1);
+        expect(parseGeneralStatus(v)).toBeNull();
+      }
+    );
+
+    it.each(INVALID_RAW)(
+      'returns null when raw elapsedTime is %s',
+      (_label, rawElapsed) => {
+        const v = makePacket(19);
+        set3ByteLE(v, 0, rawElapsed);
+        set3ByteLE(v, 3, 8060);
+        v.setUint8(8, 1);
+        v.setUint8(9, 1);
+        expect(parseGeneralStatus(v)).toBeNull();
+      }
+    );
+
+    it('accepts boundary 0xFEFFFF and normal 50,000 m values', () => {
+      const v = makePacket(19);
+      set3ByteLE(v, 0, MAX_VALID_RAW);
+      set3ByteLE(v, 3, MAX_VALID_RAW);
+      v.setUint8(6, 2);
+      v.setUint8(8, 1);
+      v.setUint8(9, 1);
+      expect(parseGeneralStatus(v)).toEqual({
+        elapsedTime: MAX_VALID_RAW / 100,
+        distance: MAX_VALID_RAW / 10,
+        workoutType: 2,
+        workoutState: 1,
+        rowingState: 1,
+      });
+    });
+  });
+
+  describe('parseAdditionalStatus1 (0032)', () => {
+    it.each(INVALID_RAW)(
+      'returns null when raw elapsedTime is %s',
+      (_label, rawElapsed) => {
+        const v = makePacket(17);
+        set3ByteLE(v, 0, rawElapsed);
+        v.setUint8(5, 24);
+        setUint16LE(v, 7, 12000);
+        setUint16LE(v, 9, 12100);
+        expect(parseAdditionalStatus1(v)).toBeNull();
+      }
+    );
+
+    it('accepts boundary 0xFEFFFF', () => {
+      const v = makePacket(17);
+      set3ByteLE(v, 0, MAX_VALID_RAW);
+      v.setUint8(5, 24);
+      setUint16LE(v, 7, 12000);
+      setUint16LE(v, 9, 12100);
+      expect(parseAdditionalStatus1(v)).toEqual({
+        elapsedTime: MAX_VALID_RAW / 100,
+        strokeRate: 24,
+        currentPace: 12000,
+        averagePace: 12100,
+      });
+    });
+  });
+
+  describe('parseAdditionalStatus2 (0033)', () => {
+    it.each(INVALID_RAW)(
+      'returns null when raw elapsedTime is %s',
+      (_label, rawElapsed) => {
+        const v = makePacket(20);
+        set3ByteLE(v, 0, rawElapsed);
+        setUint16LE(v, 4, 210);
+        setUint16LE(v, 6, 45);
+        expect(parseAdditionalStatus2(v)).toBeNull();
+      }
+    );
+
+    it('accepts boundary 0xFEFFFF', () => {
+      const v = makePacket(20);
+      set3ByteLE(v, 0, MAX_VALID_RAW);
+      setUint16LE(v, 4, 210);
+      setUint16LE(v, 6, 45);
+      expect(parseAdditionalStatus2(v)).toEqual({
+        elapsedTime: MAX_VALID_RAW / 100,
+        averagePower: 210,
+        totalCalories: 45,
+      });
+    });
+  });
+
+  describe('buildPM5Summary per-field fallback', () => {
+    const sample = {
+      elapsedTime: 239.5,
+      distance: 806.2,
+      strokeRate: 21,
+      pace500: 14880,
+      watts: 107,
+      calories: 40,
+    };
+
+    it('falls back to live-sample distance when rowSummary.distance is null', () => {
+      const summary = buildPM5Summary({
+        samples: [sample],
+        lastSample: sample,
+        rowSummary: { elapsedTime: 240, distance: null, avgSpm: 22 },
+      });
+      expect(summary.distance).toBe(806);
+      expect(summary.elapsedTime).toBe(240);
+      expect(summary.elapsedStr).toBe('04:00');
+      expect(summary.avgSpm).toBe(22);
+    });
+
+    it('falls back to live-sample elapsedTime when rowSummary.elapsedTime is null', () => {
+      const summary = buildPM5Summary({
+        samples: [sample],
+        lastSample: sample,
+        rowSummary: { elapsedTime: null, distance: 808.4, avgSpm: 22 },
+      });
+      expect(summary.distance).toBe(808);
+      expect(summary.elapsedTime).toBe(239.5);
+      expect(summary.elapsedStr).toBe('03:59');
+      expect(summary.avgSpm).toBe(22);
+    });
+
+    it('falls back to live samples when rowSummary fields are non-finite', () => {
+      const summary = buildPM5Summary({
+        samples: [sample],
+        lastSample: sample,
+        rowSummary: {
+          elapsedTime: Number.NaN,
+          distance: Number.POSITIVE_INFINITY,
+          avgSpm: 22,
+        },
+      });
+      expect(summary.distance).toBe(806);
+      expect(summary.elapsedTime).toBe(239.5);
+    });
+
+    it('defaults to 0 when both rowSummary and live samples lack finite values', () => {
+      const summary = buildPM5Summary({
+        samples: [],
+        lastSample: null,
+        rowSummary: { elapsedTime: null, distance: null, avgSpm: 0 },
+      });
+      expect(summary.distance).toBe(0);
+      expect(summary.elapsedTime).toBe(0);
+      expect(summary.elapsedStr).toBe('00:00');
+    });
+
+    it('preserves valid 0 values on rowSummary', () => {
+      const summary = buildPM5Summary({
+        samples: [sample],
+        lastSample: sample,
+        rowSummary: { elapsedTime: 0, distance: 0, avgSpm: 22 },
+      });
+      expect(summary.distance).toBe(0);
+      expect(summary.elapsedTime).toBe(0);
+    });
+  });
+
+  describe('subscribe Sentry reporting for full-length invalid packets', () => {
+    beforeEach(() => {
+      captureError.mockReset();
+    });
+
+    it('does not misreport a 19-byte sentinel 0031 packet as too short', async () => {
+      let listener;
+      const char = {
+        uuid: 'ce060031-43e5-11e4-916c-0800200c9a66',
+        startNotifications: vi.fn(async () => {}),
+        addEventListener: (_type, fn) => {
+          listener = fn;
+        },
+        removeEventListener: vi.fn(),
+      };
+      const cb = vi.fn();
+      await subscribe(char, parseGeneralStatus, cb);
+
+      const sentinel = makePacket(19);
+      set3ByteLE(sentinel, 0, 24000);
+      set3ByteLE(sentinel, 3, 0xffffff);
+      sentinel.setUint8(8, 1);
+      sentinel.setUint8(9, 1);
+
+      listener({ target: { value: sentinel } });
+      listener({ target: { value: sentinel } });
+
+      expect(cb).not.toHaveBeenCalled();
+      expect(captureError).toHaveBeenCalledTimes(1);
+      expect(captureError.mock.calls[0][0].message).not.toMatch(/too short/i);
+      expect(captureError.mock.calls[0][0].message).toBe(
+        'PM5 notification invalid or out-of-range'
+      );
+      expect(captureError.mock.calls[0][1]).toEqual(
+        expect.objectContaining({
+          source: 'pm5Bluetooth',
+          byteLength: 19,
+        })
+      );
+    });
   });
 });

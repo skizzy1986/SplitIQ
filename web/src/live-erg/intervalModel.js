@@ -24,6 +24,22 @@ export const PLACEHOLDER_CP_W = 200;
 export const DEFAULT_REST_S = 120;
 export const RATE_MIN = 16;
 export const RATE_MAX = 44;
+export const SEGMENT_ROLES = ['warmup', 'work', 'cooldown'];
+export const WARMUP_DURATIONS_S = [0, 300, 600];
+export const COOLDOWN_DURATIONS_S = [0, 300, 600];
+export const DEFAULT_WARMUP_REST_S = 60;
+export const DEFAULT_WARMUP_RATE = 18;
+
+export function segmentRole(segment) {
+  if (segment?.role === 'warmup' || segment?.role === 'cooldown') {
+    return segment.role;
+  }
+  return 'work';
+}
+
+export function isWorkSegment(segment) {
+  return segmentRole(segment) === 'work';
+}
 
 export const INTERVAL_STEPS = {
   workM: 250,
@@ -117,12 +133,14 @@ export function defaultInterval(partial = {}, cp = null) {
       ? partial.watts
       : (midZoneWatts(wattsCp, partial.zone || 'UT2') ??
         midZoneWatts(PLACEHOLDER_CP_W, 'UT2'));
+  const role = segmentRole(partial);
   return {
     work: partial.work ?? 1000,
     unit: partial.unit || 'm',
     rest: partial.rest ?? DEFAULT_REST_S,
     watts,
     rate: partial.rate ?? 22,
+    ...(role !== 'work' ? { role } : {}),
   };
 }
 
@@ -152,6 +170,70 @@ export function currentInterval(workout, intervalNo) {
   if (!list.length) return null;
   const i = Math.min(Math.max((intervalNo || 1) - 1, 0), list.length - 1);
   return list[i];
+}
+
+// Role and 1-based work-interval numbering for a segment in a list.
+// Warm-up and cool-down segments are never numbered as work intervals.
+export function segmentMeta(list, index) {
+  const iv = list[index];
+  const role = segmentRole(iv);
+  const workTotal = list.filter(isWorkSegment).length;
+  if (role !== 'work') {
+    return { role, workNo: null, workTotal };
+  }
+  let workNo = 0;
+  for (let i = 0; i <= index && i < list.length; i += 1) {
+    if (isWorkSegment(list[i])) workNo += 1;
+  }
+  return { role: 'work', workNo, workTotal };
+}
+
+export function warmupDurationOf(workout) {
+  const wu = intervalsOf(workout).find((iv) => segmentRole(iv) === 'warmup');
+  return wu && wu.unit === 's' ? wu.work : 0;
+}
+
+export function cooldownDurationOf(workout) {
+  const cd = intervalsOf(workout).find((iv) => segmentRole(iv) === 'cooldown');
+  return cd && cd.unit === 's' ? cd.work : 0;
+}
+
+export function setWarmup(workout, seconds) {
+  const list = intervalsOf(workout);
+  const without = list.filter((iv) => segmentRole(iv) !== 'warmup');
+  if (!(seconds > 0)) return withIntervals(workout, without);
+  if (without.length >= MAX_INTERVALS) return withIntervals(workout, list);
+  const wu = defaultInterval(
+    {
+      role: 'warmup',
+      work: seconds,
+      unit: 's',
+      rest: DEFAULT_WARMUP_REST_S,
+      rate: DEFAULT_WARMUP_RATE,
+      zone: 'UT2',
+    },
+    workout?.cp
+  );
+  return withIntervals(workout, [wu, ...without]);
+}
+
+export function setCooldown(workout, seconds) {
+  const list = intervalsOf(workout);
+  const without = list.filter((iv) => segmentRole(iv) !== 'cooldown');
+  if (!(seconds > 0)) return withIntervals(workout, without);
+  if (without.length >= MAX_INTERVALS) return withIntervals(workout, list);
+  const cd = defaultInterval(
+    {
+      role: 'cooldown',
+      work: seconds,
+      unit: 's',
+      rest: 0,
+      rate: DEFAULT_WARMUP_RATE,
+      zone: 'UT2',
+    },
+    workout?.cp
+  );
+  return withIntervals(workout, [...without, cd]);
 }
 
 export function intervalBand(interval) {
@@ -350,20 +432,37 @@ export function validateWorkout(workout) {
 export function addInterval(workout, interval) {
   const list = intervalsOf(workout);
   if (list.length >= MAX_INTERVALS) return withIntervals(workout, list);
-  const last = list[list.length - 1];
   const next = list.map((iv) => ({ ...iv }));
-  if (last && last.rest === 0) next[next.length - 1].rest = DEFAULT_REST_S;
+  const cdIndex = next.findIndex((iv) => segmentRole(iv) === 'cooldown');
+  const insertAt = cdIndex === -1 ? next.length : cdIndex;
+  let lastWorkIdx = -1;
+  for (let i = insertAt - 1; i >= 0; i -= 1) {
+    if (isWorkSegment(next[i])) {
+      lastWorkIdx = i;
+      break;
+    }
+  }
+  const lastWork = lastWorkIdx >= 0 ? next[lastWorkIdx] : null;
+  if (lastWork && lastWork.rest === 0) {
+    next[lastWorkIdx].rest = DEFAULT_REST_S;
+  }
   const added = {
-    ...(interval || (last ? { ...last } : defaultInterval(workout))),
+    ...(interval || (lastWork ? { ...lastWork } : defaultInterval(workout))),
   };
+  if (segmentRole(added) !== 'work') delete added.role;
   added.rest = 0;
-  next.push(added);
+  next.splice(insertAt, 0, added);
   return withIntervals(workout, next);
 }
 
 export function removeInterval(workout, index) {
   const list = intervalsOf(workout);
-  if (list.length <= 1) return withIntervals(workout, list);
+  if (list.length <= 1 || index < 0 || index >= list.length) {
+    return withIntervals(workout, list);
+  }
+  if (isWorkSegment(list[index]) && list.filter(isWorkSegment).length <= 1) {
+    return withIntervals(workout, list);
+  }
   return withIntervals(
     workout,
     list.filter((_, i) => i !== index)
@@ -374,6 +473,11 @@ export function moveInterval(workout, index, delta) {
   const list = intervalsOf(workout);
   const j = index + delta;
   if (j < 0 || j >= list.length) return withIntervals(workout, list);
+  // Warm-up stays first, cool-down stays last; work intervals reorder only
+  // among work intervals.
+  if (!isWorkSegment(list[index]) || !isWorkSegment(list[j])) {
+    return withIntervals(workout, list);
+  }
   const next = list.map((iv) => ({ ...iv }));
   const tmp = next[index];
   next[index] = next[j];
@@ -462,6 +566,7 @@ export function currentSplitFrom({
   watts,
   spm,
   hr,
+  role,
 }) {
   const t = splitTime;
   const d = metres;
@@ -474,13 +579,14 @@ export function currentSplitFrom({
     w: d > 1 ? pace500ToWatts(p) : watts,
     spm,
     hr,
+    ...(role ? { role } : {}),
   };
 }
 
 export function totalsFrom(splits, current, phase) {
-  const done = splits || [];
+  const done = (splits || []).filter(isWorkSegment);
   const all =
-    phase === 'work' && current && current.time > 0
+    phase === 'work' && current && current.time > 0 && isWorkSegment(current)
       ? done.concat([current])
       : done;
   const time = all.reduce((a, x) => a + x.time, 0);
@@ -562,7 +668,11 @@ export function shapeSplitTable({
   summary = false,
   skip = 0,
   terms = 'rowing',
+  labels = {},
 } = {}) {
+  const wuLabel = labels.wu || 'WU';
+  const cdLabel = labels.cd || 'CD';
+  const planList = workout?.type === 'int' ? intervalsOf(workout) : [];
   const planned = planCount(workout);
   const showRest = workout && workout.type === 'int' && summary;
   const columns = (SPLIT_COLUMNS[units] || SPLIT_COLUMNS.watts).filter(
@@ -584,14 +694,31 @@ export function shapeSplitTable({
     });
   }
   const pending = [];
-  splits.forEach((s, i) =>
-    pending.push({ kind: 'split', row: s, prev: splits[i - 1] })
-  );
+  let lastWorkSplit = null;
+  let workNo = 0;
+  splits.forEach((s) => {
+    const role = segmentRole(s);
+    const isWork = role === 'work';
+    if (isWork) workNo += 1;
+    pending.push({
+      kind: 'split',
+      row: s,
+      role,
+      workNo: isWork ? workNo : null,
+      prev: isWork ? lastWorkSplit : null,
+    });
+    if (isWork) lastWorkSplit = s;
+  });
   if (phase === 'work' && !summary && current) {
+    const role = segmentRole(current);
+    const isWork = role === 'work';
+    if (isWork) workNo += 1;
     pending.push({
       kind: 'now',
       row: current,
-      prev: splits[splits.length - 1],
+      role,
+      workNo: isWork ? workNo : null,
+      prev: isWork ? lastWorkSplit : null,
     });
   }
   if (!summary && planned) {
@@ -603,8 +730,18 @@ export function shapeSplitTable({
   pending.forEach((item, i) => {
     if (item.kind === 'split' && i < skip) return;
     if (item.kind === 'plan') {
+      const iv = planList[item.plan] || null;
+      const role = segmentRole(iv);
+      const badge =
+        role === 'warmup'
+          ? wuLabel
+          : role === 'cooldown'
+            ? cdLabel
+            : planList.length
+              ? segmentMeta(planList, item.plan).workNo
+              : item.plan + 1;
       const cells = {
-        '#': item.plan + 1,
+        '#': badge,
         Time: '\u00b7',
         Metres: '\u00b7',
         '/500m': '\u00b7',
@@ -614,20 +751,28 @@ export function shapeSplitTable({
         '\u0394W': '\u00b7',
       };
       const len = planLength(workout, item.plan);
-      const iv =
-        workout.type === 'int' ? intervalsOf(workout)[item.plan] : null;
       if (workout.type === 'dist' || (iv && iv.unit === 'm')) {
         cells.Metres = String(len.text).replace(' m', '');
       } else {
         cells.Time = len.text;
       }
-      rows.push({ kind: 'plan', cells, rest: null, intervalIndex: item.plan });
+      rows.push({
+        kind: 'plan',
+        role,
+        cells,
+        rest: null,
+        intervalIndex: item.plan,
+      });
       return;
     }
     const cells = splitRowCells(item.row, '', item.prev);
+    if (item.role === 'warmup') cells['#'] = wuLabel;
+    else if (item.role === 'cooldown') cells['#'] = cdLabel;
+    else if (item.workNo != null) cells['#'] = item.workNo;
     if (item.kind === 'now') cells['#'] = `\u25b8${cells['#']}`;
     rows.push({
       kind: item.kind,
+      role: item.role,
       cells,
       rest:
         showRest && item.row.rest != null

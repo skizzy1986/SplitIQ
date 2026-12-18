@@ -648,3 +648,72 @@ describe('pm5Splits, defensive mid-piece baseline (#981)', () => {
     expect(overDist.base).toEqual({ t: 2, d: 51 });
   });
 });
+
+describe('role-tagged warm-up and cool-down splits (#784 Slice 1)', () => {
+  const withRoles = createWorkout({
+    type: 'int',
+    ints: [
+      { role: 'warmup', work: 300, unit: 's', rest: 0, watts: 125, rate: 18 },
+      { work: 500, unit: 'm', rest: 0, watts: 200, rate: 24 },
+      { role: 'cooldown', work: 300, unit: 's', rest: 0, watts: 125, rate: 18 },
+    ],
+  });
+
+  it('carries segment role onto current and closed splits in phone mode and suppresses post-plan strokes', () => {
+    let st = createSplitTracker();
+    st = trackSample(st, s(0, 0, ROW), withRoles);
+    st = trackSample(st, s(120, 450, ROW), withRoles);
+    expect(currentSplitOf(st, withRoles).role).toBe('warmup');
+
+    // Cross warm-up (300 s) -> closes warmup split, enters work 1.
+    st = trackSample(st, s(300, 1100, ROW), withRoles);
+    expect(st.splits).toHaveLength(1);
+    expect(st.splits[0].role).toBe('warmup');
+
+    // Cross work 1 (+500 m -> 1600 m) -> closes work split, enters cooldown.
+    st = trackSample(st, s(420, 1600, ROW), withRoles);
+    expect(st.splits).toHaveLength(2);
+    expect(st.splits[1].role).toBe('work');
+
+    // Mid-cooldown currentSplitOf carries role 'cooldown'.
+    st = trackSample(st, s(500, 1900, ROW), withRoles);
+    expect(currentSplitOf(st, withRoles).role).toBe('cooldown');
+
+    // Cross cooldown (+300 s -> 720 s) -> closes cooldown split, phase 'done'.
+    st = trackSample(st, s(720, 2700, ROW), withRoles);
+    expect(st.phase).toBe('done');
+    expect(st.splits).toHaveLength(3);
+    expect(st.splits[2].role).toBe('cooldown');
+
+    // Extra strokes after the last planned segment stay suppressed (no 4th split).
+    st = trackSample(st, s(800, 3000, ROW), withRoles);
+    st = trackSample(st, s(900, 3400, ROW), withRoles);
+    expect(st.phase).toBe('done');
+    expect(st.splits).toHaveLength(3);
+  });
+
+  it('carries segment role in PM5-programmed interval mode and defaults legacy plans to work', () => {
+    const pm5St = run(
+      [
+        s(0, 0, 4),
+        s(300, 1100, 4),
+        s(301, 1100, REST),
+        s(0, 0, WORK),
+        s(120, 500, WORK),
+        s(121, 500, END),
+      ],
+      withRoles
+    );
+    expect(pm5St.splits).toHaveLength(2);
+    expect(pm5St.splits[0].role).toBe('warmup');
+    expect(pm5St.splits[1].role).toBe('work');
+
+    const legacy = createWorkout({
+      type: 'int',
+      ints: [{ work: 500, unit: 'm', rest: 0, watts: 200, rate: 24 }],
+    });
+    const legSt = run([s(0, 0, ROW), s(110, 500, ROW)], legacy);
+    expect(legSt.splits).toHaveLength(1);
+    expect(legSt.splits[0].role).toBe('work');
+  });
+});

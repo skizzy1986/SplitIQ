@@ -33,6 +33,13 @@ import {
   totalsFrom,
   validateWorkout,
   wattsToPace500,
+  cooldownDurationOf,
+  isWorkSegment,
+  segmentMeta,
+  segmentRole,
+  setCooldown,
+  setWarmup,
+  warmupDurationOf,
   workoutTitle,
   zoneTimeFromSamples,
 } from '../intervalModel.js';
@@ -357,5 +364,263 @@ describe('All row heart rate', () => {
       { n: 3, time: 300, m: 1200, pace: 125, w: 180, spm: 22, hr: 160 },
     ];
     expect(totalsFrom(mixed).hr).toBeCloseTo(157.5);
+  });
+});
+
+describe('warm-up and cool-down role-tagged segments (#784 Slice 1)', () => {
+  it('defaults missing or unknown roles to work for backward compatibility', () => {
+    expect(segmentRole(null)).toBe('work');
+    expect(segmentRole({})).toBe('work');
+    expect(segmentRole({ role: 'other' })).toBe('work');
+    expect(segmentRole({ role: 'warmup' })).toBe('warmup');
+    expect(segmentRole({ role: 'cooldown' })).toBe('cooldown');
+    expect(isWorkSegment({})).toBe(true);
+    expect(isWorkSegment({ role: 'warmup' })).toBe(false);
+    expect(isWorkSegment({ role: 'cooldown' })).toBe(false);
+  });
+
+  it('prepends, replaces and removes warm-up without disturbing work intervals', () => {
+    const w0 = fourHorsemen();
+    expect(warmupDurationOf(w0)).toBe(0);
+
+    const w5 = setWarmup(w0, 300);
+    expect(warmupDurationOf(w5)).toBe(300);
+    expect(w5.ints).toHaveLength(5);
+    expect(w5.ints[0]).toMatchObject({ role: 'warmup', work: 300, unit: 's' });
+    expect(w5.ints[1].watts).toBe(210);
+    expect(validateWorkout(w5)).toEqual([]);
+
+    // Switching 5 min -> 10 min replaces rather than stacking.
+    const w10 = setWarmup(w5, 600);
+    expect(warmupDurationOf(w10)).toBe(600);
+    expect(w10.ints).toHaveLength(5);
+    expect(w10.ints[0]).toMatchObject({ role: 'warmup', work: 600, unit: 's' });
+
+    // Setting 0 removes warm-up cleanly.
+    const wNone = setWarmup(w10, 0);
+    expect(warmupDurationOf(wNone)).toBe(0);
+    expect(wNone.ints).toHaveLength(4);
+    expect(wNone.ints[0].watts).toBe(210);
+  });
+
+  it('appends, replaces and removes cool-down and honours MAX_INTERVALS', () => {
+    const w0 = fourHorsemen();
+    expect(cooldownDurationOf(w0)).toBe(0);
+
+    const c5 = setCooldown(w0, 300);
+    expect(cooldownDurationOf(c5)).toBe(300);
+    expect(c5.ints).toHaveLength(5);
+    expect(c5.ints[4]).toMatchObject({
+      role: 'cooldown',
+      work: 300,
+      unit: 's',
+      rest: 0,
+    });
+
+    const c10 = setCooldown(c5, 600);
+    expect(cooldownDurationOf(c10)).toBe(600);
+    expect(c10.ints).toHaveLength(5);
+    expect(c10.ints[4].work).toBe(600);
+
+    const cNone = setCooldown(c10, 0);
+    expect(cooldownDurationOf(cNone)).toBe(0);
+    expect(cNone.ints).toHaveLength(4);
+
+    // At MAX_INTERVALS (50) work intervals, adding warm-up or cool-down is a no-op.
+    const full = createWorkout({
+      type: 'int',
+      ints: Array.from({ length: MAX_INTERVALS }, () => ({
+        work: 500,
+        unit: 'm',
+        rest: 60,
+        watts: 200,
+        rate: 22,
+      })),
+    });
+    expect(setWarmup(full, 300).ints).toHaveLength(MAX_INTERVALS);
+    expect(setCooldown(full, 300).ints).toHaveLength(MAX_INTERVALS);
+  });
+
+  it('keeps add/remove/move anchored to work segments when warm-up and cool-down exist', () => {
+    const mixed = createWorkout({
+      type: 'int',
+      ints: [
+        { work: 1000, unit: 'm', rest: 120, watts: 210, rate: 24 },
+        { work: 1000, unit: 'm', rest: 0, watts: 185, rate: 22 },
+      ],
+    });
+    let w = setCooldown(setWarmup(mixed, 300), 300);
+    // [WU, W1(210), W2(185), CD]
+    w = addInterval(w);
+    expect(w.ints).toHaveLength(5);
+    expect(w.ints[0].role).toBe('warmup');
+    expect(w.ints[3].watts).toBe(185);
+    expect(segmentRole(w.ints[3])).toBe('work');
+    expect(w.ints[4].role).toBe('cooldown');
+
+    // Cannot move warm-up down, cool-down up, or work past warm-up/cool-down.
+    expect(moveInterval(w, 0, 1).ints[0].role).toBe('warmup');
+    expect(moveInterval(w, 1, -1).ints[0].role).toBe('warmup');
+    expect(moveInterval(w, 3, 1).ints[4].role).toBe('cooldown');
+    expect(moveInterval(w, 4, -1).ints[4].role).toBe('cooldown');
+    // Work intervals still reorder among themselves.
+    expect(moveInterval(w, 1, 1).ints[1].watts).toBe(185);
+
+    // Cannot remove the last remaining work interval even with WU + CD present.
+    const oneWork = setCooldown(
+      setWarmup(
+        createWorkout({
+          type: 'int',
+          ints: [{ work: 1000, unit: 'm', rest: 0, watts: 200, rate: 22 }],
+        }),
+        300
+      ),
+      300
+    );
+    expect(removeInterval(oneWork, 1).ints).toHaveLength(3);
+    // Removing warm-up or cool-down is allowed.
+    expect(removeInterval(oneWork, 0).ints).toHaveLength(2);
+    expect(removeInterval(oneWork, 2).ints).toHaveLength(2);
+  });
+
+  it('numbers work intervals cleanly via segmentMeta', () => {
+    const w = setCooldown(setWarmup(fourHorsemen(), 300), 300);
+    expect(segmentMeta(w.ints, 0)).toEqual({
+      role: 'warmup',
+      workNo: null,
+      workTotal: 4,
+    });
+    expect(segmentMeta(w.ints, 1)).toEqual({
+      role: 'work',
+      workNo: 1,
+      workTotal: 4,
+    });
+    expect(segmentMeta(w.ints, 4)).toEqual({
+      role: 'work',
+      workNo: 4,
+      workTotal: 4,
+    });
+    expect(segmentMeta(w.ints, 5)).toEqual({
+      role: 'cooldown',
+      workNo: null,
+      workTotal: 4,
+    });
+  });
+
+  it('excludes warmup and cooldown splits from totalsFrom and All row while displaying WU/CD rows', () => {
+    const workout = setCooldown(
+      setWarmup(
+        createWorkout({
+          type: 'int',
+          ints: [
+            { work: 1000, unit: 'm', rest: 120, watts: 200, rate: 24 },
+            { work: 1000, unit: 'm', rest: 0, watts: 210, rate: 24 },
+          ],
+        }),
+        300
+      ),
+      300
+    );
+    const splits = [
+      {
+        n: 1,
+        role: 'warmup',
+        time: 300,
+        m: 1100,
+        pace: 136.4,
+        w: 110,
+        spm: 18,
+        hr: 120,
+        rest: 60,
+      },
+      {
+        n: 2,
+        role: 'work',
+        time: 240,
+        m: 1000,
+        pace: 120,
+        w: 202.5,
+        spm: 24,
+        hr: 165,
+        rest: 120,
+      },
+      {
+        n: 3,
+        role: 'work',
+        time: 240,
+        m: 1000,
+        pace: 120,
+        w: 202.5,
+        spm: 26,
+        hr: 175,
+        rest: 0,
+      },
+      {
+        n: 4,
+        role: 'cooldown',
+        time: 300,
+        m: 1050,
+        pace: 142.9,
+        w: 96,
+        spm: 17,
+        hr: 115,
+        rest: 0,
+      },
+    ];
+
+    const tot = totalsFrom(splits);
+    expect(tot.time).toBe(480);
+    expect(tot.m).toBe(2000);
+    expect(Math.round(tot.w)).toBe(203);
+    expect(tot.spm).toBeCloseTo(25);
+    expect(tot.hr).toBeCloseTo(170);
+    expect(tot.rest).toBe(120);
+
+    // Active warm-up only: totalsFrom yields 0 time (no All row yet).
+    const activeWu = {
+      n: 1,
+      role: 'warmup',
+      time: 90,
+      m: 350,
+      pace: 128.6,
+      w: 132,
+      spm: 18,
+      hr: 118,
+    };
+    expect(totalsFrom([], activeWu, 'work').time).toBe(0);
+    const liveWuTable = shapeSplitTable({
+      workout,
+      splits: [],
+      current: activeWu,
+      phase: 'work',
+    });
+    expect(liveWuTable.rows.find((r) => r.kind === 'sum')).toBeUndefined();
+    expect(liveWuTable.rows[0].cells['#']).toBe('▸WU');
+    expect(liveWuTable.rows[1].cells['#']).toBe(1);
+    expect(liveWuTable.rows[3].cells['#']).toBe('CD');
+
+    // Summary table shows All (work only) plus WU, 1, 2, CD rows, and custom labels.
+    const table = shapeSplitTable({
+      workout,
+      splits,
+      summary: true,
+      labels: { wu: 'CAL', cd: 'ENF' },
+    });
+    expect(table.rows.map((r) => r.cells['#'])).toEqual([
+      'All',
+      'CAL',
+      1,
+      2,
+      'ENF',
+    ]);
+    expect(table.rows[0].cells.Time).toBe('8:00');
+    expect(table.rows[0].cells.Metres).toBe('2,000');
+    // ΔW for Work 1 does not compare against Warm-up.
+    const liveDone = shapeSplitTable({ workout, splits, phase: 'done' });
+    const splitRows = liveDone.rows.filter((r) => r.kind === 'split');
+    expect(splitRows[0].cells['ΔW']).toBe('—');
+    expect(splitRows[1].cells['ΔW']).toBe('—');
+    expect(splitRows[2].cells['ΔW']).toBe('0');
+    expect(splitRows[3].cells['ΔW']).toBe('—');
   });
 });

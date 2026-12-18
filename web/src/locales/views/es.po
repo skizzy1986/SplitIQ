@@ -239,6 +239,11 @@ msgstr "1 × 2.000 m, toca End a mitad de la pieza"
 msgid "1 × 500 m, the PM5 ends it"
 msgstr "1 × 500 m, el PM5 la termina"
 
+#. Live erg planner: 10-minute warm-up or cool-down option
+#: src/live-erg/LiveErgSession.jsx
+msgid "10 min"
+msgstr "10 min"
+
 #: src/live-erg/LiveErgSession.jsx
 msgid "3 × 1,000 m, 2:00 rest"
 msgstr "3 × 1.000 m, 2:00 de descanso"
@@ -247,6 +252,11 @@ msgstr "3 × 1.000 m, 2:00 de descanso"
 #: src/views/mobile/MobileAnalytics.jsx
 msgid "30-DAY LOAD TREND"
 msgstr "TENDENCIA DE CARGA · 30 DÍAS"
+
+#. Live erg planner: 5-minute warm-up or cool-down option
+#: src/live-erg/LiveErgSession.jsx
+msgid "5 min"
+msgstr "5 min"
 
 #. Live metric label: time per 500 metres; keep 500m
 #: src/views/ErgLiveView.jsx
@@ -556,6 +566,11 @@ msgstr "Cancelada: esta sesión no se completó."
 msgid "CAUTION"
 msgstr "PRECAUCIÓN"
 
+#. Live erg split table badge for a cool-down row
+#: src/live-erg/LiveErgSession.jsx
+msgid "CD"
+msgstr "ENF"
+
 #. Change-password button
 #: src/components/ChangePasswordPanel.jsx
 msgid "Change password"
@@ -680,6 +695,11 @@ msgstr "Conectando…"
 #: src/views/ErgLiveView.jsx
 msgid "CONNECTING…"
 msgstr "CONECTANDO…"
+
+#. Live erg planner and session: optional cool-down segment
+#: src/live-erg/LiveErgSession.jsx
+msgid "Cool-down"
+msgstr "Enfriamiento"
 
 #. sRPE scale, effort 1-2: the talk test
 #: src/constants/srpeGuideMessages.js
@@ -1558,6 +1578,11 @@ msgstr "Todavía no hay signos vitales registrados"
 #: src/components/session/ZoneBar.jsx
 msgid "No zones are drawn yet. They appear once a rowing test has set your power zones."
 msgstr "Todavía no se dibujan zonas. Aparecen cuando una prueba de remo define tus zonas de potencia."
+
+#. Live erg planner: no warm-up or cool-down selected
+#: src/live-erg/LiveErgSession.jsx
+msgid "None"
+msgstr "Ninguno"
 
 #: src/components/session/SessionSummary.jsx
 msgid "Not scored: no duration is recorded."
@@ -2913,6 +2938,11 @@ msgstr "Volumen"
 msgid "vs {baselineLabel}"
 msgstr "vs. {baselineLabel}"
 
+#. Live erg planner and session: optional warm-up segment
+#: src/live-erg/LiveErgSession.jsx
+msgid "Warm-up"
+msgstr "Calentamiento"
+
 #: src/live-erg/LiveErgSession.jsx
 msgid "Watt targets start from a 200 W critical power placeholder until onboarding sets yours."
 msgstr "Las metas de vatios parten de una potencia crítica provisional de 200 W hasta que configures la tuya."
@@ -2969,6 +2999,11 @@ msgstr "Importando hacia atrás desde {from}."
 #: src/live-erg/LiveErgSession.jsx
 msgid "Workout done"
 msgstr "Entrenamiento terminado"
+
+#. Live erg split table badge for a warm-up row
+#: src/live-erg/LiveErgSession.jsx
+msgid "WU"
+msgstr "CAL"
 
 #. Accessible name of the year-of-birth field
 #. Label above the year-of-birth field

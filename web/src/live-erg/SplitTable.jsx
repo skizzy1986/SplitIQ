@@ -17,6 +17,7 @@ export function SplitTable({
   skip = 0,
   termsMode = 'rowing',
   rowHeight,
+  labels,
 }) {
   const table = shapeSplitTable({
     workout,
@@ -27,6 +28,7 @@ export function SplitTable({
     summary,
     skip,
     terms: termsMode,
+    labels,
   });
   const rh = rowHeight ?? (summary ? 28 : 44);
 
@@ -80,6 +82,7 @@ export function SplitTable({
               <tr
                 key={`${row.kind}-${row.cells['#']}-${rowIndex}`}
                 data-kind={row.kind}
+                data-role={row.role}
                 data-band={row.band ? row.band.dir : undefined}
                 style={{ height: rh }}
               >

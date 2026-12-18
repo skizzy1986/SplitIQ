@@ -59,7 +59,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hdxhKx` | We could not sign you in. Try again. | No pudimos iniciar sesión. Inténtalo de nuevo. | Login error for any unrecognised cause. Only shown in Spanish. · src/utils/authError.js |
 | `y1oEoC` | Wrong email or password. | Correo o contraseña incorrectos. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 
-## Dashboard views (src/locales/views, 637 strings)
+## Dashboard views (src/locales/views, 644 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -115,8 +115,10 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `HBily7` | 🔴 High fatigue — recent load well above fitness | 🔴 Fatiga alta: la carga reciente supera de lejos tu estado físico | src/views/OverviewView.jsx |
 | `rAlABi` | 1 × 2,000 m, tap End partway | 1 × 2.000 m, toca End a mitad de la pieza | src/live-erg/LiveErgSession.jsx |
 | `DgOBhK` | 1 × 500 m, the PM5 ends it | 1 × 500 m, el PM5 la termina | src/live-erg/LiveErgSession.jsx |
+| `wNRpVF` | 10 min | 10 min | Live erg planner: 10-minute warm-up or cool-down option · src/live-erg/LiveErgSession.jsx |
 | `XraJJm` | 3 × 1,000 m, 2:00 rest | 3 × 1.000 m, 2:00 de descanso | src/live-erg/LiveErgSession.jsx |
 | `XMMmV2` | 30-DAY LOAD TREND | TENDENCIA DE CARGA · 30 DÍAS | Chart title, all capitals · src/views/mobile/MobileAnalytics.jsx |
+| `N3mvvW` | 5 min | 5 min | Live erg planner: 5-minute warm-up or cool-down option · src/live-erg/LiveErgSession.jsx |
 | `bYJrTj` | 500m PACE | RITMO 500m | Live metric label: time per 500 metres; keep 500m · src/views/ErgLiveView.jsx |
 | `mdEzyZ` | 6/19/26 | mm/dd/aa | Date field placeholder. The app stores month/day/year, so in Spanish write the format (mm/dd/aa) rather than a sample date a reader would take as day/month · src/components/LogSessionForm.jsx |
 | `4VXqzE` | 8-WEEK TSS HISTORY | HISTORIAL DE TSS · 8 SEMANAS | Chart title, all capitals; TSS stays as is · src/views/mobile/MobileAnalytics.jsx |
@@ -182,6 +184,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `-6w-0_` | CANCELLED | CANCELADA | Badge, all capitals · src/components/LogEntry.jsx |
 | `wq6793` | Cancelled — this session was not completed. | Cancelada: esta sesión no se completó. | src/components/LogEntry.jsx |
 | `G5Xhju` | CAUTION | PRECAUCIÓN | Readiness status, all capitals · src/utils/recoveryAnalytics.js |
+| `SG6dCQ` | CD | ENF | Live erg split table badge for a cool-down row · src/live-erg/LiveErgSession.jsx |
 | `GptGxg` | Change password | Cambiar contraseña | Change-password button · src/components/ChangePasswordPanel.jsx |
 | `JDjV6k` | Changing… | Cambiando… | Change-password button while the request is out · src/components/ChangePasswordPanel.jsx |
 | `LgcGHa` | Checking Strava connection… | Verificando la conexión con Strava… | Loading state · src/components/StravaConnectPanel.jsx |
@@ -208,6 +211,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `XwVHiz` | Connecting to {name}… | Conectando con {name}… | Status line while the app connects to the monitor the user tapped; {name} is its broadcast name, e.g. PM5 431719123 Row · src/components/PM5Picker.jsx |
 | `JrFTcr` | Connecting… | Conectando… | On the list row of the monitor being connected · src/components/PM5Picker.jsx · src/live-erg/LiveErgSession.jsx |
 | `OB-V_N` | CONNECTING… | CONECTANDO… | Button, busy, all capitals · src/views/ErgLiveView.jsx |
+| `fXEyQR` | Cool-down | Enfriamiento | Live erg planner and session: optional cool-down segment · src/live-erg/LiveErgSession.jsx |
 | `-uLBTN` | Could do all day. Full conversation, nose-breathing. | Podrías seguir todo el día. Conversación completa, respirando por la nariz. | sRPE scale, effort 1-2: the talk test · src/constants/srpeGuideMessages.js |
 | `2xL2US` | Could not count the Strava data in your log. Try again. | No se pudieron contar los datos de Strava de tu registro. Inténtalo de nuevo. | Error when the disconnect preview could not be loaded · src/components/StravaConnectPanel.jsx |
 | `qGBulj` | Could not reach the server. Check your connection and try again. | No pudimos conectarnos con el servidor. Revisa tu conexión e inténtalo de nuevo. | Change-password error when the device is offline. · src/components/ChangePasswordPanel.jsx |
@@ -392,6 +396,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `3jc046` | No upcoming sessions | No hay sesiones próximas | src/views/mobile/MobileAnalytics.jsx |
 | `GDcDFt` | No vitals recorded yet | Todavía no hay signos vitales registrados | src/views/mobile/MobileRecovery.jsx |
 | `qaVWRK` | No zones are drawn yet. They appear once a rowing test has set your power zones. | Todavía no se dibujan zonas. Aparecen cuando una prueba de remo define tus zonas de potencia. | Session page zones · src/components/session/ZoneBar.jsx |
+| `EdQY6l` | None | Ninguno | Live erg planner: no warm-up or cool-down selected · src/live-erg/LiveErgSession.jsx |
 | `UDSQoS` | Not scored: no duration is recorded. | Sin puntuar: no hay duración registrada. | src/components/session/SessionSummary.jsx |
 | `idOGFH` | Not scored: no sRPE and no average power are recorded. | Sin puntuar: no hay sRPE ni potencia promedio registrados. | src/components/session/SessionSummary.jsx |
 | `PzkBa_` | Not scored: no sRPE was recorded. A session you rate by effort is scored from that rating. | Sin puntuar: no se registró sRPE. Una sesión que valoras por esfuerzo se puntúa con esa valoración. | src/components/session/SessionSummary.jsx |
@@ -673,6 +678,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `WLqk2A` | Vol (2260kg) | Vol. (2260kg) | Total volume lifted, with an example · src/components/LogSessionForm.jsx |
 | `_cF7Rs` | Volume | Volumen | src/components/LogSessionForm.jsx |
 | `pJVzhg` | vs {baselineLabel} | vs. {baselineLabel} | Compared with, e.g. vs your avg · Compared with, e.g. vs your avg · src/views/mobile/MobileRecovery.jsx |
+| `yf16RU` | Warm-up | Calentamiento | Live erg planner and session: optional warm-up segment · src/live-erg/LiveErgSession.jsx |
 | `sJG8Et` | Watt targets start from a 200 W critical power placeholder until onboarding sets yours. | Las metas de vatios parten de una potencia crítica provisional de 200 W hasta que configures la tuya. | src/live-erg/LiveErgSession.jsx |
 | `6X3pVF` | WATTS | VATIOS | Live metric label · src/views/ErgLiveView.jsx |
 | `VSob3X` | Web Bluetooth is not supported in this browser. Use Chrome or Edge. | Este navegador no es compatible con Web Bluetooth. Usa Chrome o Edge. | Chrome and Edge are browser names: keep them · src/constants/pm5ErrorMessages.js |
@@ -686,6 +692,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `0qdR_Q` | working avg power | potencia promedio de trabajo | src/views/OverviewView.jsx |
 | `3_fJQg` | Working backwards from {from}. | Importando hacia atrás desde {from}. | src/utils/stravaStatus.js |
 | `VVKhog` | Workout done | Entrenamiento terminado | Live erg: every planned interval is rowed (plain words) · src/live-erg/LiveErgSession.jsx |
+| `otiCXX` | WU | CAL | Live erg split table badge for a warm-up row · src/live-erg/LiveErgSession.jsx |
 | `PuEn8k` | Year of birth | Año de nacimiento | Accessible name of the year-of-birth field · Label above the year-of-birth field · src/components/BirthYearForm.jsx |
 | `5stnf9` | You are on the no-strap path. You rate effort by feel. | Estás en el camino sin banda. Calificas el esfuerzo a tu sensación. | Settings: current path is the no-strap path, rating effort by feel · src/views/TrainingSettingsSection.jsx |
 | `0CxgJ1` | You are on the strap path. | Estás en el camino con banda. | Settings: current path is the strap path · src/views/TrainingSettingsSection.jsx |

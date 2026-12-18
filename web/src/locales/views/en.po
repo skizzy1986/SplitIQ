@@ -239,6 +239,11 @@ msgstr "1 × 2,000 m, tap End partway"
 msgid "1 × 500 m, the PM5 ends it"
 msgstr "1 × 500 m, the PM5 ends it"
 
+#. Live erg planner: 10-minute warm-up or cool-down option
+#: src/live-erg/LiveErgSession.jsx
+msgid "10 min"
+msgstr "10 min"
+
 #: src/live-erg/LiveErgSession.jsx
 msgid "3 × 1,000 m, 2:00 rest"
 msgstr "3 × 1,000 m, 2:00 rest"
@@ -247,6 +252,11 @@ msgstr "3 × 1,000 m, 2:00 rest"
 #: src/views/mobile/MobileAnalytics.jsx
 msgid "30-DAY LOAD TREND"
 msgstr "30-DAY LOAD TREND"
+
+#. Live erg planner: 5-minute warm-up or cool-down option
+#: src/live-erg/LiveErgSession.jsx
+msgid "5 min"
+msgstr "5 min"
 
 #. Live metric label: time per 500 metres; keep 500m
 #: src/views/ErgLiveView.jsx
@@ -556,6 +566,11 @@ msgstr "Cancelled — this session was not completed."
 msgid "CAUTION"
 msgstr "CAUTION"
 
+#. Live erg split table badge for a cool-down row
+#: src/live-erg/LiveErgSession.jsx
+msgid "CD"
+msgstr "CD"
+
 #. Change-password button
 #: src/components/ChangePasswordPanel.jsx
 msgid "Change password"
@@ -680,6 +695,11 @@ msgstr "Connecting…"
 #: src/views/ErgLiveView.jsx
 msgid "CONNECTING…"
 msgstr "CONNECTING…"
+
+#. Live erg planner and session: optional cool-down segment
+#: src/live-erg/LiveErgSession.jsx
+msgid "Cool-down"
+msgstr "Cool-down"
 
 #. sRPE scale, effort 1-2: the talk test
 #: src/constants/srpeGuideMessages.js
@@ -1558,6 +1578,11 @@ msgstr "No vitals recorded yet"
 #: src/components/session/ZoneBar.jsx
 msgid "No zones are drawn yet. They appear once a rowing test has set your power zones."
 msgstr "No zones are drawn yet. They appear once a rowing test has set your power zones."
+
+#. Live erg planner: no warm-up or cool-down selected
+#: src/live-erg/LiveErgSession.jsx
+msgid "None"
+msgstr "None"
 
 #: src/components/session/SessionSummary.jsx
 msgid "Not scored: no duration is recorded."
@@ -2913,6 +2938,11 @@ msgstr "Volume"
 msgid "vs {baselineLabel}"
 msgstr "vs {baselineLabel}"
 
+#. Live erg planner and session: optional warm-up segment
+#: src/live-erg/LiveErgSession.jsx
+msgid "Warm-up"
+msgstr "Warm-up"
+
 #: src/live-erg/LiveErgSession.jsx
 msgid "Watt targets start from a 200 W critical power placeholder until onboarding sets yours."
 msgstr "Watt targets start from a 200 W critical power placeholder until onboarding sets yours."
@@ -2969,6 +2999,11 @@ msgstr "Working backwards from {from}."
 #: src/live-erg/LiveErgSession.jsx
 msgid "Workout done"
 msgstr "Workout done"
+
+#. Live erg split table badge for a warm-up row
+#: src/live-erg/LiveErgSession.jsx
+msgid "WU"
+msgstr "WU"
 
 #. Accessible name of the year-of-birth field
 #. Label above the year-of-birth field

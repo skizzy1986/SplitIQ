@@ -747,17 +747,24 @@ export default function ErgLiveView({
   // connect from there, then Start opens the live view. Rowing without
   // tapping Start still advances, so a piece is not missed.
   const [sessionStarted, setSessionStarted] = useState(false);
-  // Disconnect (#958): asks whenever a piece is under way, as Leave does,
-  // including interval rests and Just Row pauses, which usePM5 reports as
-  // 'connected'. The question closes itself once the link is no longer live.
+  // Disconnect (#958): asks whenever a piece is under way or work has been
+  // rowed on this connection, as Leave does — including interval rests, Just
+  // Row pauses, and a PM5 that drops to waitToBegin (0), countDownPause (2)
+  // or rearm (13) after work. Both clear once the link is no longer live.
   const [askingDisconnect, setAskingDisconnect] = useState(false);
+  const [sawPiece, setSawPiece] = useState(false);
   const linkLive = status === 'connected' || status === 'rowing';
   const pieceUnderway =
     status === 'rowing' ||
     (status === 'connected' &&
       (isWorkingState(metrics?.workoutState) ||
         isRestState(metrics?.workoutState)));
-  if (askingDisconnect && !linkLive) setAskingDisconnect(false);
+  if (!linkLive) {
+    if (askingDisconnect) setAskingDisconnect(false);
+    if (sawPiece) setSawPiece(false);
+  } else if (pieceUnderway && !sawPiece) {
+    setSawPiece(true);
+  }
   const ownerId = useSessionOwner();
   const [producerGeneration] = useState(privateSessionGeneration);
   const isCurrentProducer = () =>
@@ -977,6 +984,7 @@ export default function ErgLiveView({
   // the Connect screen (the planner with v10 on).
   const disconnectNow = () => {
     setAskingDisconnect(false);
+    setSawPiece(false);
     setSessionStarted(false);
     disconnect();
   };
@@ -992,7 +1000,9 @@ export default function ErgLiveView({
         <div>
           <Button
             onClick={() =>
-              pieceUnderway ? setAskingDisconnect(true) : disconnectNow()
+              pieceUnderway || sawPiece
+                ? setAskingDisconnect(true)
+                : disconnectNow()
             }
           >
             <Trans>Disconnect</Trans>

@@ -71,57 +71,69 @@ describe('cuePlayer — coached pack, protected transitions, and natural-finish 
     expect(urls).toContain('/audio/coached/dry/cs_steady_intro-1.mp3');
   });
 
-  it('keeps a protected go/rest transition alive past ttlMs while a 4 s script beat speaks', async () => {
-    const { ctx, sources } = fakeAudio();
-    const urls = [];
-    let clock = 0;
-    const player = createCuePlayer({
-      getContext: () => ctx,
-      fetchFn: makeFetch(urls),
-      nowMs: () => clock,
-      report: vi.fn(),
-    });
+  it.each([
+    ['go', 1500, 'dry/go-1', '/audio/cues/dry/go-1.mp3'],
+    ['rest', 3000, 'dry/rest-1', '/audio/cues/dry/rest-1.mp3'],
+  ])(
+    'plays a protected %s transition queued past its ttlMs while a 4 s script beat speaks (AC 8)',
+    async (event, ttlMs, id, url) => {
+      const { ctx, sources } = fakeAudio();
+      const urls = [];
+      let clock = 0;
+      const player = createCuePlayer({
+        getContext: () => ctx,
+        fetchFn: makeFetch(urls),
+        nowMs: () => clock,
+        report: vi.fn(),
+      });
 
-    // Start a long (4 s) script beat
-    await player.play({
-      event: 'script',
-      script: true,
-      pack: 'coached',
-      priority: 1,
-      ttlMs: 20000,
-      parts: [{ id: 'dry/cs_stepdown_intro-1', startMs: 0, pack: 'coached' }],
-    });
-    expect(player.hasScriptActivity()).toBe(true);
+      // Start a long (4 s) script beat
+      await player.play({
+        event: 'script',
+        script: true,
+        pack: 'coached',
+        priority: 1,
+        ttlMs: 20000,
+        parts: [{ id: 'dry/cs_stepdown_intro-1', startMs: 0, pack: 'coached' }],
+      });
+      expect(player.hasScriptActivity()).toBe(true);
+      expect(sources).toHaveLength(1);
+      expect(sources[0].start).toHaveBeenCalledTimes(1);
 
-    // Go transition arrives at t = 100 ms with ttlMs 1500, protected
-    clock = 100;
-    const q = await player.play({
-      event: 'go',
-      protect: true,
-      priority: 0,
-      ttlMs: 1500,
-      parts: [{ id: 'dry/go-1', startMs: 0 }],
-    });
-    expect(q).toBe('queued');
+      // Transition arrives at t = 100 ms, protected
+      clock = 100;
+      const q = await player.play({
+        event,
+        protect: true,
+        priority: 0,
+        ttlMs,
+        parts: [{ id, startMs: 0 }],
+      });
+      expect(q).toBe('queued');
 
-    // A lower-priority reactive cue cannot displace the protected transition
-    await player.play({
-      event: 'zone',
-      priority: 2,
-      ttlMs: 3000,
-      parts: [{ id: 'dry/in_band-1', startMs: 0 }],
-    });
+      // A lower-priority reactive cue cannot displace the protected transition
+      await player.play({
+        event: 'zone',
+        priority: 2,
+        ttlMs: 3000,
+        parts: [{ id: 'dry/in_band-1', startMs: 0 }],
+      });
 
-    // Script beat ends at t = 5000 ms (well past go's 1500 ms ttlMs!)
-    clock = 5000;
-    sources[0].onended();
-    await Promise.resolve();
-    await Promise.resolve();
+      // Script beat ends at t = 5000 ms (well past the transition's ttlMs)
+      clock = 5000;
+      sources[0].onended();
+      // Flush the queued transition's async load, decode and start.
+      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0));
 
-    // Protected go STILL plays!
-    expect(urls).toContain('/audio/cues/dry/go-1.mp3');
-    expect(urls).not.toContain('/audio/cues/dry/in_band-1.mp3');
-  });
+      // The protected transition is actually played, not dropped as stale.
+      // (urls alone is not proof: load() fetches before the staleness check.)
+      expect(urls).toContain(url);
+      expect(urls).not.toContain('/audio/cues/dry/in_band-1.mp3');
+      expect(sources).toHaveLength(2);
+      expect(sources[1].start).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('holds natural finish until a speaking script beat ends, while manual cancelScript cuts immediately', async () => {
     const { ctx, sources } = fakeAudio();

@@ -227,6 +227,28 @@ describe('cuePlayer — coached pack, protected transitions, and natural-finish 
 // Spec AC 15), the Technical -> Dry script mapping (AC 9), and coached warming.
 // Uses the real player with a fake AudioContext and a fetch that serves the
 // real indexes and placeholder clip bytes, and records what reaches play/warm.
+// The coached pack is fetched at build time and not committed
+// (web/public/audio/coached/ is gitignored), and CI's Test & Coverage job runs
+// vitest without fetching it. Serve the clip timings the swap reads from this
+// fixture, copied from coached-sessions-v1's coached.index.json
+// ([durationMs, headTrimMs, tailTrimMs]), so the test does not depend on it.
+const COACHED_INDEX = {
+  v: 1,
+  gap_ms: 220,
+  clips: {
+    dry: {
+      'cs_steady_intro-1': [5616, 65, 59],
+      'iv_n-2': [1019, 65, 58],
+      'iv_n-3': [1019, 70, 58],
+    },
+    enc: {
+      'cs_steady_intro-1': [5224, 65, 58],
+      'iv_n-2': [993, 65, 56],
+      'iv_n-3': [1045, 70, 59],
+    },
+  },
+};
+
 describe('cueRuntime — coached go-lead swap, script voice folder, warming', () => {
   let played;
   let warmed;
@@ -271,11 +293,7 @@ describe('cueRuntime — coached go-lead swap, script voice folder, warming', ()
           };
         }
         if (url.endsWith('coached.index.json')) {
-          return {
-            ok: true,
-            status: 200,
-            json: async () => disk('public/audio/coached/coached.index.json'),
-          };
+          return { ok: true, status: 200, json: async () => COACHED_INDEX };
         }
         return {
           ok: true,
@@ -323,12 +341,7 @@ describe('cueRuntime — coached go-lead swap, script voice folder, warming', ()
         'utf8'
       )
     );
-    const coached = JSON.parse(
-      readFileSync(
-        resolve(process.cwd(), 'public/audio/coached/coached.index.json'),
-        'utf8'
-      )
-    );
+    const coached = COACHED_INDEX;
     // Dry has of_n only for totals 4, 5 and 8: Steady interval 2 of 3 says "Rep two".
     await runtime.playIntent(goIntent(2, 3, { coachedGoLead: true }), 'dry');
     const cue = played.at(-1);

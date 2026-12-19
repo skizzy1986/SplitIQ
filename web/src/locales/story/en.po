@@ -1,0 +1,88 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-19 19:15+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#. Story Session target stroke rate; spm stays as is
+#: src/components/train/StorySessions.jsx
+msgid "18–20 spm"
+msgstr "18–20 spm"
+
+#. Story Session structure: intervals × length, rest
+#: src/components/train/StorySessions.jsx
+msgid "3 × 12:00 · 1:00 rest"
+msgstr "3 × 12:00 · 1:00 rest"
+
+#. Story Session duration
+#: src/components/train/StorySessions.jsx
+msgid "38 min"
+msgstr "38 min"
+
+#. Button to play the interactive condensed story preview
+#: src/components/train/StorySessions.jsx
+msgid "Audition"
+msgstr "Audition"
+
+#. Shown if caching the story audio pack fails
+#: src/components/train/StorySessions.jsx
+msgid "Download failed — retry"
+msgstr "Download failed — retry"
+
+#. Button to pre-cache the story audio pack for offline rowing
+#: src/components/train/StorySessions.jsx
+msgid "Download for offline"
+msgstr "Download for offline"
+
+#. Shown while the story audio pack is being cached for offline use
+#: src/components/train/StorySessions.jsx
+msgid "Downloading…"
+msgstr "Downloading…"
+
+#. Badge showing the episode plays in the Dry voice throughout
+#: src/components/train/StorySessions.jsx
+msgid "Dry voice"
+msgstr "Dry voice"
+
+#. Story Session episode eyebrow
+#: src/components/train/StorySessions.jsx
+msgid "Episode 01"
+msgstr "Episode 01"
+
+#. Shown once the story pack and reused clips are cached offline
+#: src/components/train/StorySessions.jsx
+msgid "Ready offline"
+msgstr "Ready offline"
+
+#. Label above the stroke-rate buttons during the story audition
+#: src/components/train/StorySessions.jsx
+msgid "Simulated stroke rate"
+msgstr "Simulated stroke rate"
+
+#. Button to load the story session into the live erg planner
+#: src/components/train/StorySessions.jsx
+msgid "Start"
+msgstr "Start"
+
+#. Button to stop the interactive story preview
+#: src/components/train/StorySessions.jsx
+msgid "Stop audition"
+msgstr "Stop audition"
+
+#. Screen reader label for the live spoken story line
+#: src/live-erg/StoryCaptions.jsx
+msgid "Story caption"
+msgstr "Story caption"
+
+#. Section heading on phone Train, all capitals
+#: src/components/train/StorySessions.jsx
+msgid "STORY SESSIONS"
+msgstr "STORY SESSIONS"
+
+#. Story Session Episode 01 title
+#: src/components/train/StorySessions.jsx
+msgid "The Flywheel Complaint"
+msgstr "The Flywheel Complaint"

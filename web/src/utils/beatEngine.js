@@ -212,6 +212,7 @@ export function stepBeats(prev, manifest, input = {}) {
         id: beat.id,
         kind: beat.kind ?? manifest?.kind ?? 'coached',
         clips: r.clips,
+        caption: r.caption,
         anchor: a,
         priority: beat.priority ?? 1,
         protect: Boolean(beat.protect),
@@ -245,10 +246,18 @@ export function stepBeats(prev, manifest, input = {}) {
     }
 
     if (a.wall?.from === 'readyConnected') {
+      if (beat.skipOnStroke && s.stroked) {
+        miss(beat.id);
+        continue;
+      }
+      if (a.onFirstStroke && ev.firstStroke) {
+        blocked || s.unverified ? miss(beat.id) : emit(beat, a);
+        continue;
+      }
       if (s.readyAt == null) continue;
       const el = (wallMs - s.readyAt) / 1000;
       if (el < a.wall.atS) continue;
-      if (el > a.wall.atS + expS || blocked) miss(beat.id);
+      if (el > a.wall.atS + expS || blocked || s.unverified) miss(beat.id);
       else emit(beat, a);
       continue;
     }

@@ -206,4 +206,32 @@ describe('LiveErgPlannerView', () => {
     expect(screen.getByTestId('live-erg-interval-builder')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
   });
+  it('records planner Start in beatSessionState when Start is clicked, and leaves it false before clicking', async () => {
+    const { clearBeatSession, getBeatSession, selectBeatSession } =
+      await import('../../services/beatSessionState.js');
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    selectBeatSession('story_ep01_dry', null, {
+      id: 'story_ep01_dry',
+      kind: 'story',
+    });
+    expect(getBeatSession().plannerStarted).toBe(false);
+
+    render(
+      <LiveErgPlannerView
+        storage={memory()}
+        onStart={onStart}
+        pm5={{
+          status: 'connected',
+          onConnect: () => {},
+          onDisconnect: () => {},
+        }}
+      />
+    );
+    expect(getBeatSession().plannerStarted).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Start' }));
+    expect(getBeatSession().plannerStarted).toBe(true);
+    expect(onStart).toHaveBeenCalledTimes(1);
+    clearBeatSession();
+  });
 });

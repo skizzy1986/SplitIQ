@@ -518,4 +518,92 @@ describe('beatEngine — edge rules & Gate 2 clarifications', () => {
     expect(due.intents[0].kind).toBe('story');
     expect(due.caption).toBe('Forty seconds to the line.');
   });
+  it('does not consume story briefing on idle PM5 samples before planner Start, plays 0:40 opening tone independently, and skips leftover briefing on early stroke', async () => {
+    const { EP01_MANIFEST, buildEp01Workout } =
+      await import('../../stories/ep01Dry.js');
+    const workout = buildEp01Workout(200);
+    const readyTracker = {
+      phase: 'ready',
+      intervalNo: 0,
+      base: null,
+      source: 'pm5',
+    };
+    const idleSample = {
+      elapsedTime: 0,
+      distance: 0,
+      rowingState: 1,
+      strokeRate: 0,
+    };
+
+    // Idle PM5 samples while planner is showing (connected: true, ready: false)
+    let st = createBeatState();
+    for (const wallMs of [0, 10000, 30000, 60000]) {
+      const r = stepBeats(st, EP01_MANIFEST, {
+        sample: idleSample,
+        tracker: readyTracker,
+        workout,
+        wallMs,
+        events: { connected: true, ready: false },
+      });
+      st = r.state;
+      expect(r.intents).toEqual([]);
+      expect(st.readyAt).toBeNull();
+    }
+
+    // Athlete taps planner Start at t = 60 s -> briefing starts from 60 s
+    let r = stepBeats(st, EP01_MANIFEST, {
+      sample: idleSample,
+      tracker: readyTracker,
+      workout,
+      wallMs: 60000,
+      events: { connected: true, ready: true },
+    });
+    st = r.state;
+    expect(st.readyAt).toBe(60000);
+
+    // 40 s later with STILL no stroke: opening rising tone fires independently
+    const toneRes = stepBeats(st, EP01_MANIFEST, {
+      sample: idleSample,
+      tracker: readyTracker,
+      workout,
+      wallMs: 100000,
+      events: { connected: true, ready: true },
+    });
+    expect(toneRes.intents.map((i) => i.id)).toContain('ep01_open_tone');
+
+    // Early rowing at 10 s into briefing skips leftover briefing lines and fires opening tone immediately
+    let stEarly = stepBeats(createBeatState(), EP01_MANIFEST, {
+      wallMs: 0,
+      events: { connected: true, ready: true },
+    }).state;
+    stEarly = stepBeats(stEarly, EP01_MANIFEST, {
+      wallMs: 1000,
+      events: { connected: true, ready: true },
+    }).state;
+    expect(stEarly.played).toContain('ep01_b1_summons');
+    const strokeRes = stepBeats(stEarly, EP01_MANIFEST, {
+      sample: { elapsedTime: 0.5, distance: 2, rowingState: 1, strokeRate: 19 },
+      tracker: {
+        phase: 'work',
+        intervalNo: 1,
+        base: { t: 0, d: 0 },
+        source: 'pm5',
+      },
+      workout,
+      wallMs: 10000,
+      events: { connected: true, ready: false, firstStroke: true },
+    });
+    expect(strokeRes.intents.map((i) => i.id)).toEqual([
+      'ep01_open_tone',
+      'ep01_c1_start',
+    ]);
+    expect(strokeRes.state.missed).toEqual(
+      expect.arrayContaining([
+        'ep01_b2_witness',
+        'ep01_b3_plan',
+        'ep01_b4_marks',
+        'ep01_b5_ready',
+      ])
+    );
+  });
 });

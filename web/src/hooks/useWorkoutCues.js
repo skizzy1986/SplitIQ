@@ -6,7 +6,12 @@ import {
   playIntent,
   warmVoice,
 } from '../services/cueRuntime.js';
-import { getBeatSession, isScriptBusy } from '../services/beatSessionState.js';
+import {
+  getBeatSession,
+  isBeatReserved,
+  isScriptBusy,
+  isStorySession,
+} from '../services/beatSessionState.js';
 import {
   readCueChatter,
   readCueVoice,
@@ -22,6 +27,19 @@ const KEEP_DURING_SCRIPT = new Set([
   'half',
   'lastmin',
   'last500',
+  'finish',
+]);
+
+// Reactive cues suppressed during a Story Session (#987 AC 11):
+// halfway (collides with 6:00 check bell), lastmin (story plays dry/lastmin-1),
+// rate (story runs its own 20 s checks), and transition/finish lines replaced
+// by the story's own beats.
+const STORY_SUPPRESSED = new Set([
+  'half',
+  'lastmin',
+  'rate',
+  'go',
+  'rest',
   'finish',
 ]);
 
@@ -58,19 +76,24 @@ export function useWorkoutCues({ metrics, tracker, workout, storage }) {
       }
     );
     stateRef.current = state;
-    const isCoached = Boolean(getBeatSession().sessionId);
+    const isScripted = Boolean(getBeatSession().sessionId);
+    const isStory = isStorySession();
     const scriptActive =
-      isCoached &&
+      isScripted &&
       (isScriptBusy() || getCueRuntime().player.hasScriptActivity());
+    const reserved = isStory && isBeatReserved();
     for (const intent of intents) {
-      if (isCoached && scriptActive && !KEEP_DURING_SCRIPT.has(intent.event)) {
+      if (isStory && (reserved || STORY_SUPPRESSED.has(intent.event))) {
         continue;
       }
-      const nextIntent = isCoached
+      if (isScripted && scriptActive && !KEEP_DURING_SCRIPT.has(intent.event)) {
+        continue;
+      }
+      const nextIntent = isScripted
         ? {
             ...intent,
             protect: intent.event === 'go' || intent.event === 'rest',
-            coachedGoLead: intent.event === 'go',
+            coachedGoLead: !isStory && intent.event === 'go',
           }
         : intent;
       playIntent(nextIntent, settings.voice);

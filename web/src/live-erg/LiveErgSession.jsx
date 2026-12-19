@@ -15,7 +15,11 @@ import IntervalProgress from './IntervalProgress.jsx';
 import { useWorkoutCues } from '../hooks/useWorkoutCues.js';
 import { useScriptedSession } from '../hooks/useScriptedSession.js';
 import { useScreenWakeLock } from '../hooks/useScreenWakeLock.js';
-import { recordEndReason } from '../services/beatSessionState.js';
+import {
+  markPlannerStarted,
+  recordEndReason,
+} from '../services/beatSessionState.js';
+import StoryCaptions from './StoryCaptions.jsx';
 import {
   bandForInterval,
   classifyBand,
@@ -357,6 +361,7 @@ export function LiveErgSessionView({
           </button>
         )}
       </header>
+      {coached.isStory && <StoryCaptions text={coached.caption} />}
 
       {phase === 'ready' && (
         <>
@@ -646,6 +651,7 @@ export function LiveErgPlannerView({
   // Persist even when the default plan was not edited, so the live screen
   // opens with it and says it is loaded.
   const start = () => {
+    markPlannerStarted();
     saveWorkout(workout, storage);
     onStart();
   };

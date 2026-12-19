@@ -15,6 +15,11 @@ inside D11 (errata row 21): upper.npz is written only when every miss after is o
 row/upper_misses.py and no worse than its pinned figure, every thigh row is what the judge finds, and no muscle
 grows more than with the squat's weights; anything else refuses (exit 6), and what the run computed goes to
 out/row/upper-refused.npz. CI does not run it (it judges collisions); CI reads the committed cache.
+
+The muscles of row/withheld.py (#956: the arm and the shoulder, whose skin cannot follow the stroke's arm) are none
+of this: they are not judged, repaired, blended, held or gated, and no list pins them. upper.npz's st and lb hold
+the other muscles only, their triangles re-indexed, which is what python -m row build writes; each muscle left out
+keeps its rest mesh and the rig's own starting weights under ``withheld_*``, for #906's rig to start from.
 """
 from dataclasses import dataclass, fields, replace
 
@@ -22,7 +27,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from row import paths as rowpaths
-from row import thigh_contact, upper_misses
+from row import thigh_contact, upper_misses, withheld
 from row.model import judge, stroke, trunkblend, upper
 from row.model.squatdata import load_shipped
 from row.skinfixture import dense
@@ -39,7 +44,8 @@ RUNG = {0: 'the weights it had', 2: 'the quadratic', 3: 'the cubic'}
 
 @dataclass(frozen=True, eq=False)
 class Result:
-    # field order is the np.savez keyword order, which is the zip member order
+    # field order is the np.savez keyword order, which is the zip member order. st and lb hold the muscles judged
+    # (mids) and no other: what python -m row build writes
     st_rest: np.ndarray         # (n, 3) float64, thorax rest space with the arm at its base configuration
     st_bi: np.ndarray           # (n, 4) slots: indices into st_frames
     st_bw: np.ndarray           # (n, 4) and weights out of 255
@@ -53,12 +59,24 @@ class Result:
     lb_idx: np.ndarray
     lb_mid: np.ndarray
     lb_frames: np.ndarray       # the seven trunk frames, then the arm frames lb touches
+    withheld: np.ndarray        # the muscles of row/withheld.py, by id: not judged, repaired or written by the build
+    withheld_st_rest: np.ndarray    # their rest meshes with the rig's own starting weights (the squat's), cut as st
+    withheld_st_bi: np.ndarray      # and lb are above and indexing the same frame lists: what #906's rig starts from
+    withheld_st_bw: np.ndarray
+    withheld_st_idx: np.ndarray
+    withheld_st_mid: np.ndarray
+    withheld_st_tw: np.ndarray
+    withheld_lb_rest: np.ndarray
+    withheld_lb_bi: np.ndarray
+    withheld_lb_bw: np.ndarray
+    withheld_lb_idx: np.ndarray
+    withheld_lb_mid: np.ndarray
     bone_groups: np.ndarray     # thoraxR (what the arm leaves of it), then the six arm groups
     bone_V: np.ndarray          # (n, 3) their rest vertices, group after group
     bone_F: np.ndarray          # (m, 3) their triangles, into bone_V
     bone_pid: np.ndarray        # (n,) part id
     bone_gid: np.ndarray        # (n,) index into bone_groups
-    mids: np.ndarray            # the muscles of the two tables, in their column order
+    mids: np.ndarray            # the muscles judged: those of the two tables, in their column order
     before_depth: np.ndarray    # (48, k) deepest judged vertex inside bone (mm), with the squat's weights
     before_dv: np.ndarray       # (48, k) volume change against the shipped squat at sample 0 (%)
     before_dl: np.ndarray       # (48, k) length change (%), §2.9's, where the muscle has two ends
@@ -111,14 +129,19 @@ def thigh_skip(names, ns):
     return skip
 
 
-def table(sh, rig, frames, ref, squat0, names, log, label, skip=None):
-    """judge.upper at every pose: per muscle and sample the deepest judged vertex, its bone part, the volume and
-    length changes and whether a rule is missed; per (muscle, femur part) its depth at every sample; per muscle its
-    worst surface growth over the poses. ``skip``: per sample, the parts judge.upper leaves out of a muscle's
-    depth."""
-    ends = upper.ends(rig, names)
+def judged(rig, names):
+    """The muscles of the rig's two sets that this stage judges, repairs and gates: all but row/withheld.py's."""
+    return sorted((set(rig.st_mid.tolist()) | set(rig.lb_mid.tolist())) - set(withheld.ids(names)))
+
+
+def table(sh, rig, frames, ref, squat0, names, log, label, only, skip=None):
+    """judge.upper at every pose, for the muscles ``only``: per muscle and sample the deepest judged vertex, its bone
+    part, the volume and length changes and whether a rule is missed; per (muscle, femur part) its depth at every
+    sample; per muscle its worst surface growth over the poses. ``skip``: per sample, the parts judge.upper leaves
+    out of a muscle's depth."""
+    mids = sorted(only)
+    ends = {m: e for m, e in upper.ends(rig, names).items() if m in mids}
     L0 = upper.lengths(ends, {k: squat0.sets[k][0] for k in ('st', 'lb')})
-    mids = sorted(set(rig.st_mid.tolist()) | set(rig.lb_mid.tolist()))
     D, DV, DL = (np.zeros((len(frames), len(mids))) for _ in range(3))
     DEEP, VOL = (np.zeros((len(frames), len(mids)), bool) for _ in range(2))
     B = np.full((len(frames), len(mids)), -1)
@@ -126,7 +149,8 @@ def table(sh, rig, frames, ref, squat0, names, log, label, skip=None):
     for s, F in enumerate(frames):
         body = upper.body(sh, rig, F)
         L = upper.lengths(ends, {k: body.sets[k][0] for k in ('st', 'lb')})
-        r = judge.upper(body, ref, {m: 100 * (L[m] / L0[m] - 1) for m in L}, skip=None if skip is None else skip[s])
+        r = judge.upper(body, ref, {m: 100 * (L[m] / L0[m] - 1) for m in L}, skip=None if skip is None else skip[s],
+                        only=mids)
         if part_names is None:
             part_names = r['part_names']
         elif r['part_names'] != part_names:
@@ -242,31 +266,34 @@ def blend(sh, rig, frames, ref, squat0, names, before, log=print):
     return dict(ids=np.array(ids), rungs=rungs, growth0=g0, **t), out
 
 
-def held(rig, frames, ref):
-    """The muscles the row holds rigid (upper.rigid, {muscle: (set, frames)}) and ``ref`` with each judged against
-    its own rest volume."""
-    rigid = upper.rigid(rig, frames)
+def held(rig, frames, ref, only):
+    """The muscles of ``only`` the row holds rigid (upper.rigid, {muscle: (set, frames)}) and ``ref`` with each
+    judged against its own rest volume."""
+    rigid = {m: v for m, v in upper.rigid(rig, frames).items() if m in only}
     sets = {'st': (rig.st, rig.st_idx, rig.st_mid), 'lb': (rig.lb, rig.lb_idx, rig.lb_mid)}
     return rigid, judge.rest_reference(ref, sets, {m: k for m, (k, _) in rigid.items()})
 
 
 def compute(sh, ctx, zs, za, log=print):
+    """The rig as built (the weights a muscle left out keeps), then what the stage makes of the muscles judged."""
     names = [m['name'] for m in sh.meta['muscles']]
     rig = upper.rig(sh, ctx, upper.grip_of(za['C'][0], ctx.skin.gk),
                     upper.thumb_of(za['C'][0], za['mc1'][0], ctx.skin.gk))
+    only = judged(rig, names)
+    log('the row leaves %d muscles out (row/withheld.py); %d are judged' % (len(withheld.MUSCLES), len(only)))
     frames = poses(zs, za)
     ref = judge.reference(sh, ('st', 'lb'))
     squat0 = judge.squat_body(sh, 0, ('st', 'lb'))
-    before = table(sh, rig, frames, ref, squat0, names, log, 'before')
+    before = table(sh, rig, frames, ref, squat0, names, log, 'before', only)
     failing = [int(m) for j, m in enumerate(before['mids']) if before['miss'][:, j].any()]
     log('with the squat\'s weights %d muscles miss a rule; repairing them (D10)' % len(failing))
     chosen, kept, fixed = upper.repair(sh, rig, frames, ref, squat0, names, failing, log)
     log("the repair keeps the squat's weights for %d muscles: each (a, b) grows their surface more" % len(kept))
     tb, final = blend(sh, fixed, frames, ref, squat0, names, before, log)
-    rigid, after_ref = held(final, frames, ref)
+    rigid, after_ref = held(final, frames, ref, only)
     log('the row holds %d muscles rigid: judged against their rest volume' % len(rigid))
-    after = table(sh, final, frames, after_ref, squat0, names, log, 'after', skip=thigh_skip(names, len(frames)))
-    return final, before, after, chosen, kept, tb, (rigid, ref, after_ref)
+    after = table(sh, final, frames, after_ref, squat0, names, log, 'after', only, skip=thigh_skip(names, len(frames)))
+    return rig, final, before, after, chosen, kept, tb, (rigid, ref, after_ref)
 
 
 def grown(before, after, names):
@@ -276,7 +303,24 @@ def grown(before, after, names):
             if not upper.admissible([g], g0)]
 
 
-def result(rig, before, after, chosen, kept, tb, rigid, names):
+def part(rig, key, only):
+    """The rig's set ``key`` ('st' or 'lb') cut to the muscles ``only`` (judge.cut): rest positions, slots, triangles
+    re-indexed, muscle ids, and for st the tendon weights."""
+    rest, bi, bw, idx, mid = ((rig.st, rig.st_bi, rig.st_bw, rig.st_idx, rig.st_mid) if key == 'st' else
+                              (rig.lb, rig.lb_bi, rig.lb_bw, rig.lb_idx, rig.lb_mid))
+    rows, faces = judge.cut(mid, idx, only)
+    out = dict(rest=rest[rows], bi=bi[rows], bw=bw[rows], idx=faces, mid=mid[rows])
+    if key == 'st':
+        out['tw'] = rig.st_tw[rows]
+    return out
+
+
+def result(start, rig, before, after, chosen, kept, tb, rigid, names):
+    """What upper.npz holds. ``start``: the rig as built, whose weights a muscle left out keeps; ``rig``: the rig
+    with the weights this stage chose for the muscles judged."""
+    only = [int(m) for m in before['mids']]
+    out = sorted((set(start.st_mid.tolist()) | set(start.lb_mid.tolist())) - set(only))
+    st, lb, wst, wlb = part(rig, 'st', only), part(rig, 'lb', only), part(start, 'st', out), part(start, 'lb', out)
     groups = ('thoraxR',) + judge.ARM_GROUPS
     off = np.cumsum([0] + [len(rig.bones[g][0]) for g in groups])
     rep = sorted(chosen)
@@ -289,9 +333,13 @@ def result(rig, before, after, chosen, kept, tb, rigid, names):
     thigh = np.array([after['femur'].get((names.index(m), p), np.zeros(len(after['depth'])))
                       for m, p, _, _ in thigh_contact.THIGH]).T.reshape(len(after['depth']), -1)
     return Result(
-        st_rest=rig.st, st_bi=rig.st_bi, st_bw=rig.st_bw, st_idx=rig.st_idx, st_mid=rig.st_mid, st_tw=rig.st_tw,
-        st_frames=np.array(upper.ST_FRAMES), lb_rest=rig.lb, lb_bi=rig.lb_bi, lb_bw=rig.lb_bw, lb_idx=rig.lb_idx,
-        lb_mid=rig.lb_mid, lb_frames=np.array(rig.lb_frames), bone_groups=np.array(groups),
+        st_rest=st['rest'], st_bi=st['bi'], st_bw=st['bw'], st_idx=st['idx'], st_mid=st['mid'], st_tw=st['tw'],
+        st_frames=np.array(upper.ST_FRAMES), lb_rest=lb['rest'], lb_bi=lb['bi'], lb_bw=lb['bw'], lb_idx=lb['idx'],
+        lb_mid=lb['mid'], lb_frames=np.array(rig.lb_frames), withheld=np.array(out, int),
+        withheld_st_rest=wst['rest'], withheld_st_bi=wst['bi'], withheld_st_bw=wst['bw'], withheld_st_idx=wst['idx'],
+        withheld_st_mid=wst['mid'], withheld_st_tw=wst['tw'], withheld_lb_rest=wlb['rest'], withheld_lb_bi=wlb['bi'],
+        withheld_lb_bw=wlb['bw'], withheld_lb_idx=wlb['idx'], withheld_lb_mid=wlb['mid'],
+        bone_groups=np.array(groups),
         bone_V=np.vstack([rig.bones[g][0] for g in groups]),
         bone_F=np.vstack([rig.bones[g][1] + off[i] for i, g in enumerate(groups)]),
         bone_pid=np.concatenate([rig.bones[g][2] for g in groups]),
@@ -320,9 +368,9 @@ def run(paths, in_dir, out_dir, log=print, workers=1):
         za = {k: f[k] for k in f.files}
     sh = load_shipped(paths)
     names = [m['name'] for m in sh.meta['muscles']]
-    rig, before, after, chosen, kept, tb, rigid = compute(sh, Context(paths), zs, za, log)
+    start, rig, before, after, chosen, kept, tb, rigid = compute(sh, Context(paths), zs, za, log)
     held_, ref, after_ref = rigid
-    report = dict(before=summary(before, names), after=summary(after, names),
+    report = dict(withheld=list(withheld.MUSCLES), before=summary(before, names), after=summary(after, names),
                   repaired=[dict(muscle=names[m], a=chosen[m][0], b=chosen[m][1], worst_miss=chosen[m][2])
                             for m in sorted(chosen)],
                   kept=[dict(muscle=names[m], least_growth=kept[m][0], squat_weights_growth=kept[m][1])
@@ -348,7 +396,7 @@ def run(paths, in_dir, out_dir, log=print, workers=1):
     up = grown(before, after, names)
     report['grown'] = [dict(muscle=m, written=g, squat_weights=g0) for m, g, g0 in up]
     write_json(out_path(rowpaths.out(paths), REPORT), report)
-    r = result(rig, before, after, chosen, kept, tb, rigid, names)
+    r = result(start, rig, before, after, chosen, kept, tb, rigid, names)
     if bad or up or off or deeper:
         np.savez(out_path(rowpaths.out(paths), REFUSED), **{f.name: getattr(r, f.name) for f in fields(r)})
         if up:

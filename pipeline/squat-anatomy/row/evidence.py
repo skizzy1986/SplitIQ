@@ -7,7 +7,9 @@ tables.figures on the manifest's own readout, timing, events and erg table, so t
 rows reported beside them, stroke v2's own targets among them (errata row 38: reported, not graded), are read from
 the caches the build read, but for the chain exit's other readings (row/model/erg.py's CHAIN_BESIDE) and T17's
 figure (the stroke v2 amendment's, from its quote; errata row 42). The Predicted column restates the stroke v2
-build's figures (errata row 39), and Gate 1's only allowed misses are that row's three.
+build's figures (errata row 39), and Gate 1's only allowed misses are that row's three. Below them, the upper body
+(#906) from the committed upper.npz and its two pinned lists, and the muscles the data leaves out with the blend's
+side (#956) from upper.npz and the built folder's own slots and frames.
 
 REFERENCES.md holds the values the stroke is checked against and where each comes from: the Gate 1 table and its
 targets (row/targets.py), stroke v2's own targets (ALSO), the handle force's reading (row/model/kinetics.py), the erg
@@ -26,10 +28,11 @@ from pathlib import Path
 import numpy as np
 
 from core import datafile
-from row import build, golden, references, targets, thigh_contact, thresholds, upper_misses
+from row import build, golden, references, targets, thigh_contact, thresholds, upper_misses, withheld
 from row import paths as rowpaths
 from row.model import armrow, engstrom, erg, kinetics, rowarm, stroke, upper
 from row.model.squatdata import load_shipped
+from row.skinfixture import apart_deg, blend_sides, dense, where
 from row.stages import armik, tables
 from row.stages._io import cache
 from row.stages.upper import RUNG
@@ -300,7 +303,9 @@ def upper_body(paths):
     mids = [int(m) for m in z['mids']]
     parts = [str(p) for p in z['part_names']]
     pinned = upper_misses.MISSES
-    out = [('4', 'Counts', f'{len(mids)} judged; {len(upper.ATTACH)} in ATTACH; {len({r[0] for r in pinned})} '
+    judged = sum(names.index(n) in mids for n in upper.ATTACH)
+    out = [('4', 'Counts', f'{len(mids)} judged, {len(z["withheld"])} left out (row/withheld.py); '
+                           f'{len(upper.ATTACH)} in ATTACH, {judged} of them judged; {len({r[0] for r in pinned})} '
                            f'muscles and {len(pinned)} rows pinned')]
     for i, (m, r) in enumerate(zip(z['blend'], z['blend_rung'])):
         cells = []
@@ -335,6 +340,63 @@ def upper_body(paths):
     for muscle, part, samples, worst in thigh_contact.THIGH:
         out.append(('18', f'Thigh: {muscle}, {part}',
                     f'samples {", ".join(map(str, samples))}; worst {_f(worst, 2)} mm'))
+    return out
+
+
+def _sides(pairs, mid):
+    """One set's pairs of frames (skinfixture.blend_sides) as text: how many; the vertices that blend a pair that
+    changes side, with their muscles and the steps; those of a pair that turns too far in a step for its three
+    readings to show the side holds; and the widest pair."""
+    text = [f'{len(pairs)} pairs of frames']
+    for key, what in (('steps', 'changes side'), ('coarse', 'turns too far in a step to show its side')):
+        found = [b for b in pairs if b[key]]
+        if not found:
+            text.append(f'none {what}')
+            continue
+        v = np.unique(np.concatenate([b['vertices'] for b in found]))
+        n = len(set(mid[v].tolist()))
+        steps = sorted({k for b in found for k in b[key]})
+        text.append(f'{len(v)} of {len(mid)} vertices, in {n} muscle{"" if n == 1 else "s"}, blend a pair that {what} '
+                    f'(between samples {", ".join(f"{k} and {k + 1}" for k in steps)})')
+    wide = min(pairs, key=lambda b: b['dot'])
+    text.append(f'the widest, {wide["pivot"]} and {wide["influence"]}, {_f(apart_deg(wide["dot"]), 1)}° apart '
+                f'{where(wide["at"])}')
+    return '; '.join(text)
+
+
+def left_out(paths, data_dir):
+    """#956's rows: the muscles the row's data leaves out (row/withheld.py) and those it holds, the pinned lists, and
+    the blend's side (skinfixture.blend_sides) for the two blended sets of the built folder and for the weights the
+    committed upper.npz keeps for the muscles left out: [(claim, observed)]."""
+    data_dir = Path(data_dir)
+    manifest, arrays = datafile.read(data_dir / build.MANIFEST_NAME,
+                                     {i: data_dir / n for i, n in build.BIN_NAMES.items()})
+    z = tables.load(paths, rowpaths.caches(paths), 'upper.npz')
+    names = [m['name'] for m in manifest['meta']['muscles']]
+    count = {k: (len(z[f'{k}_mid']), len(z[f'withheld_{k}_mid'])) for k in ('st', 'lb')}
+    pinned = sorted({r[0] for r in upper_misses.MISSES} | {r[0] for r in thigh_contact.THIGH})
+    out = [('Left out of the data (row/withheld.py): not judged, repaired, pinned or written',
+            f'{len(z["withheld"])} muscles, {count["st"][1] + count["lb"][1]} vertices (st {count["st"][1]}, lb '
+            f'{count["lb"][1]})'),
+           ('Judged and written', f'{len(z["mids"])} muscles, {count["st"][0] + count["lb"][0]} vertices (st '
+                                  f'{count["st"][0]}, lb {count["lb"][0]})'),
+           ('Pinned (row/upper_misses.py, row/thigh_contact.py)',
+            f'{len(upper_misses.MISSES)} rows and {len(thigh_contact.THIGH)} thigh rows, on {", ".join(pinned)}; of a '
+            f'muscle left out: {len(set(pinned) & set(withheld.MUSCLES))}')]
+    for k in ('st', 'lb'):
+        out.append((f'The blend\'s side, {k} as written', _sides(blend_sides(manifest, arrays, k), arrays[f'{k}_mid'])))
+    for k in ('st', 'lb'):
+        kept = {'frames': arrays['frames'], f'{k}_bi': z[f'withheld_{k}_bi'], f'{k}_bw': z[f'withheld_{k}_bw']}
+        out.append((f'The blend\'s side, {k} of the muscles left out, with the weights upper.npz keeps for them',
+                    _sides(blend_sides(manifest, kept, k), z[f'withheld_{k}_mid'])))
+    for name, drop in upper.NO_SHARE.items():
+        m = names.index(name)
+        k = 'st' if m in z['st_mid'] else 'lb'
+        frames = [str(f) for f in z[f'{k}_frames']]
+        rows = z[f'{k}_mid'] == m
+        used = dense(z[f'{k}_bi'][rows], z[f'{k}_bw'][rows], len(frames)).any(0)
+        out.append((f'{name}: no weight from {", ".join(drop)}',
+                    f'{int(rows.sum())} vertices, on {", ".join(f for f, u in zip(frames, used) if u)}'))
     return out
 
 
@@ -403,6 +465,8 @@ def table(paths, data_dir):
                         ', '.join(e['refs']) or 'no published source'))
     out += ['', '## The upper body (#906)', '', _row('#', 'Claim', 'Observed'), '|---|---|---|',
             *(_row(*r) for r in upper_body(paths))]
+    out += ['', '## The muscles left out, and the blend\'s side (#956)', '', _row('Claim', 'Observed'), '|---|---|',
+            *(_row(*r) for r in left_out(paths, data_dir))]
     return '\n'.join(out) + '\n'
 
 

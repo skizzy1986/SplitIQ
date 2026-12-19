@@ -17,7 +17,8 @@ grip loosen (docs/SIMPLIFICATIONS.md).
 Starting weights. The squat's own: st_W for the st vertices it keeps; for the six rebuilt parts the two-frame
 weight upper3 gives each vertex, read back from upper3 itself by posing it with a pure translation of the humerus
 (a dual-quaternion blend of two transforms that differ by a translation t moves a vertex by its weight times t);
-for lb, upper3's smoothed proximity weights, the thorax's share spread over the trunk's two-frame blend.
+for lb, upper3's smoothed proximity weights, the thorax's share spread over the trunk's two-frame blend. One share
+that no attachment backs is taken out of them (NO_SHARE, #956).
 
 Each set is stored as four slots per vertex (row/skinfixture.py:pack_slots) and posed from them: what is judged
 is what the web runtime will draw, to the quantisation step.
@@ -112,6 +113,12 @@ ATTACH = {
     'Rectus abdominis': ('pelvis_rest', 'thorax'),
 }
 ANCHOR_W = 0.99                              # §2.9: a muscle's end is its vertices weighted at least this to a group
+
+# A share no attachment backs (#956): {muscle: the frames it takes no weight from}. The squat's weights are spread by
+# nearness to bone, and give some vertices of the trapezius's transverse part a few hundredths of the humerus, on
+# which the muscle has no fibre: Gray (1918) inserts its middle fibers into the acromion and the spine of the scapula
+# (row/references.py, gray1918). On the stroke's arm that share changed the side the blend takes the humerus on.
+NO_SHARE = {'Trapezius (transverse part)': ('humerus_r',)}
 
 
 @dataclass(frozen=True, eq=False)
@@ -275,17 +282,40 @@ def lb_frames_weights(sh, WL):
     return TRUNK + tuple(judge.ARM_GROUPS[j - len(TRUNK)] for j in used), W[:, cols]
 
 
-def rig(sh, ctx, grip, thumb=None):
-    """The rig from the squat's own weights. ``grip`` (14, 4, 4): each finger group's transform relative to the
-    hand, from the arm solve; ``thumb``: the first metacarpal's (bone_split)."""
+def without_shares(bi, bw, frames, rows, drop):
+    """Slots with the frames ``drop`` taken out of the vertices ``rows``: a vertex that names one gives that share
+    up, and what it has left is renormalised and packed again (pack_slots); a vertex that names none keeps its
+    bytes. Returns the slots and the vertices changed."""
+    bi, bw = bi.copy(), bw.copy()
+    cols = [list(frames).index(f) for f in drop]
+    named = rows[(np.isin(bi[rows], cols) & (bw[rows] > 0)).any(1)]
+    if len(named):
+        W = dense(bi[named], bw[named], len(frames))
+        W[:, cols] = 0.0
+        bi[named], bw[named] = pack_slots(W)
+    return bi, bw, named
+
+
+def rig(sh, ctx, grip, thumb=None, no_share=None):
+    """The rig from the squat's own weights, less the shares of NO_SHARE. ``grip`` (14, 4, 4): each finger group's
+    transform relative to the hand, from the arm solve; ``thumb``: the first metacarpal's (bone_split); ``no_share``:
+    in place of NO_SHARE ({}: the squat's weights as they are)."""
     S, W, L, WL, rest = weights(ctx, grip)
     st_bi, st_bw = pack_slots(W)
     lb_frames, WLf = lb_frames_weights(sh, WL)
     lb_bi, lb_bw = pack_slots(WLf)
+    st_mid, lb_mid = np.asarray(rest.SM, int), sh.arr['lb_mid'].astype(int)
+    names = [m['name'] for m in sh.meta['muscles']]
+    for name, drop in (NO_SHARE if no_share is None else no_share).items():
+        m = names.index(name)
+        if (st_mid == m).any():
+            st_bi, st_bw, _ = without_shares(st_bi, st_bw, ST_FRAMES, np.flatnonzero(st_mid == m), drop)
+        else:
+            lb_bi, lb_bw, _ = without_shares(lb_bi, lb_bw, lb_frames, np.flatnonzero(lb_mid == m), drop)
     return Rig(st=S, st_bi=st_bi, st_bw=st_bw, st_W=dense(st_bi, st_bw, len(ST_FRAMES)),
-               st_idx=np.asarray(rest.SI, np.int64), st_mid=np.asarray(rest.SM, int), st_tw=np.asarray(rest.STW),
+               st_idx=np.asarray(rest.SI, np.int64), st_mid=st_mid, st_tw=np.asarray(rest.STW),
                lb=L, lb_bi=lb_bi, lb_bw=lb_bw, lb_W=dense(lb_bi, lb_bw, len(lb_frames)), lb_frames=lb_frames,
-               lb_idx=ctx.base.arr['lb_idx'].reshape(-1, 3).astype(np.int64), lb_mid=sh.arr['lb_mid'].astype(int),
+               lb_idx=ctx.base.arr['lb_idx'].reshape(-1, 3).astype(np.int64), lb_mid=lb_mid,
                bones=bone_split(ctx.base, ctx.skin.gk, grip, thumb))
 
 

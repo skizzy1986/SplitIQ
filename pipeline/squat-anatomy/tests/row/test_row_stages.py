@@ -83,32 +83,29 @@ def test_the_cached_upper_body_misses_nothing_but_its_pinned_list(upper_cache, s
 
 
 def test_the_pinned_upper_body_misses_keep_v7s_caps(upper_cache, shipped):
-    """Stroke v2's V7: every pinned miss at or under 11.28 mm and 104.06 points, but for one depth miss past the cap,
-    held to its figure: pectoralis major (sternocostal part), 11.31 mm at sample 35, in humerus_r:0."""
-    from row import upper_misses
-    # #906: errata row 34's three exceptions were the thigh at the catch (16.29, 15.19 and 14.71 mm); they are rows of
-    # row/thigh_contact.py now. The one left is main's own figure, hidden behind the thigh's 16.29 mm while the thigh
-    # was in the row; Scott accepted it as the one exception on 2026-12-11 (#906), until the curve rig brings the
-    # muscle under the cap or it is decided again.
-    past = {row for row in upper_misses.MISSES if row[1] == 'depth' and row[2] > 11.28}
-    assert past == {('Pectoralis major (sternocostal part)', 'depth', 11.31, 35)}
-    names = [m['name'] for m in shipped.meta['muscles']]
-    j = [int(m) for m in upper_cache['mids']].index(names.index('Pectoralis major (sternocostal part)'))
-    assert round(float(upper_cache['after_depth'][35, j]), 2) == 11.31
-    assert str(upper_cache['part_names'][upper_cache['after_part'][35, j]]) == 'humerus_r:0'
+    """Stroke v2's V7: every pinned miss at or under 11.28 mm and 104.06 points. #956: the one depth miss that was
+    held past the cap (pectoralis major's sternocostal part, 11.31 mm at sample 35, in humerus_r:0) was a muscle the
+    row's data now leaves out (row/withheld.py), so it is judged no more and no row is past the cap."""
+    from row import upper_misses, withheld
+    assert not [row for row in upper_misses.MISSES if row[1] == 'depth' and row[2] > 11.28]
     assert max(w for m, r, w, s in upper_misses.MISSES if r == 'volume') <= 104.06
+    names = [m['name'] for m in shipped.meta['muscles']]
+    assert 'Pectoralis major (sternocostal part)' in withheld.MUSCLES
+    assert names.index('Pectoralis major (sternocostal part)') not in upper_cache['mids']
 
 
-def test_the_old_exceptions_to_v7s_cap_are_rows_of_the_thigh_list(upper_cache):
-    """#906: each depth pin errata row 34 accepted past V7's cap (the thigh at the catch) is a row of
-    row/thigh_contact.py at the same figure and sample, so none left the pinned list without landing there."""
-    from row import thigh_contact
-    for muscle, worst, sample in (('Pectoralis major (sternocostal part)', 16.29, 1), ('External oblique', 15.19, 1),
-                                  ('Pectoralis major (abdominal part)', 14.71, 2)):
-        j = [r[0] for r in thigh_contact.THIGH].index(muscle)
-        _, part, samples, w = thigh_contact.THIGH[j]
-        assert part.split(':')[0] == 'femur_r' and sample in samples and w == worst, muscle
-        assert round(float(upper_cache['thigh_depth'][sample, j]), 2) == worst, muscle
+def test_the_old_exception_to_v7s_cap_that_is_still_judged_is_a_row_of_the_thigh_list(upper_cache):
+    """#906: each depth pin errata row 34 accepted past V7's cap was the thigh at the catch, and became a row of
+    row/thigh_contact.py at the same figure and sample. #956: two of the three were pectoralis major's (16.29 mm at
+    sample 1 and 14.71 mm at 2), which the row's data leaves out; the external oblique's stays where it landed."""
+    from row import thigh_contact, withheld
+    for muscle in ('Pectoralis major (sternocostal part)', 'Pectoralis major (abdominal part)'):
+        assert muscle in withheld.MUSCLES and muscle not in {r[0] for r in thigh_contact.THIGH}
+    muscle, worst, sample = 'External oblique', 15.19, 1
+    j = [r[0] for r in thigh_contact.THIGH].index(muscle)
+    _, part, samples, w = thigh_contact.THIGH[j]
+    assert part.split(':')[0] == 'femur_r' and sample in samples and w == worst, muscle
+    assert round(float(upper_cache['thigh_depth'][sample, j]), 2) == worst, muscle
 
 
 def test_a_muscles_surface_growth_is_its_posed_area_over_its_rest_area_at_its_worst_pose():
@@ -383,11 +380,13 @@ def test_stage_armik_rewrites_its_cache(paths, need_stl, tmp_path, arm_stroke, c
 @pytest.mark.slow
 @pytest.mark.stl
 def test_stage_upper_rewrites_its_cache(paths, need_stl, tmp_path):
-    """About half an hour: the judge with the squat's weights, the repair, the judge again."""
+    """About a quarter of an hour: the judge with the squat's weights, the repair, the judge again, on the 28
+    muscles the row judges (#956: the 46 of row/withheld.py are passed through as the rig is built with them)."""
     need_stl(STL_BUILD)
     lines = []
     _rerun('upper', paths, tmp_path, lines)
-    assert any(ln.startswith('with the squat\'s weights') for ln in lines)
+    assert 'the row leaves 46 muscles out (row/withheld.py); 28 are judged' in lines
+    assert any(ln.startswith('with the squat\'s weights 5 muscles miss a rule') for ln in lines)
 
 
 @pytest.mark.stl

@@ -11,7 +11,7 @@ import sys
 import numpy as np
 import pytest
 
-from row import build, licence, targets
+from row import build, licence, targets, withheld
 from row import paths as rowpaths
 from row.cli import main
 from row.model import erg, judge, stroke
@@ -118,6 +118,32 @@ def test_the_sets_are_the_upper_bodys_and_the_squats(row_build, upper_cache, shi
         assert np.array_equal(arrays[f'{name}_bi'], upper_cache[f'{name}_bi'])
         assert np.array_equal(arrays[f'{name}_idx'], upper_cache[f'{name}_idx'].reshape(-1))
     assert sets['st']['frames'] == ['thorax', *judge.ARM_GROUPS]
+
+
+def test_the_arm_and_the_shoulders_muscles_have_no_vertex_and_every_other_has_all_of_its_own(row_build, shipped):
+    """#956 (row/withheld.py): the manifest lists all 118 muscles, since a vertex names its muscle by its place in
+    that list. The 46 left out keep their name, tendon flag and activation (test_the_meta_is_the_caches) and have no
+    vertex in any set; every other muscle has the vertices and the triangles the squat's four sets give it. So 4,680
+    of st's 20,275 vertices and 6,477 of lb's 7,759 are written, and 16,877 are not."""
+    meta, arrays = row_build[1]['meta'], row_build[2]
+    names = [m['name'] for m in meta['muscles']]
+    out = np.zeros(len(names), bool)
+    out[withheld.ids(names)] = True
+    assert len(names) == 118 and out.sum() == 46
+    assert all(len(meta['muscles'][i]['act'][0]) == stroke.NS for i in np.flatnonzero(out))
+    left = {}
+    for name in ('cm', 'lb', 'st', 'sa'):
+        mid, faces = arrays[f'{name}_mid'].reshape(-1), arrays[f'{name}_idx'].reshape(-1, 3)
+        was, tri = shipped.arr[f'{name}_mid'].reshape(-1), shipped.arr[f'{name}_idx'].reshape(-1, 3)
+        assert len(mid) == meta['sets'][name]['nv'] and faces.max() < len(mid) and not out[mid].any(), name
+        assert (mid[faces] == mid[faces][:, :1]).all(), name
+        for got, squats in ((np.bincount(mid, minlength=118), np.bincount(was, minlength=118)),
+                            (np.bincount(mid[faces[:, 0]], minlength=118), np.bincount(was[tri[:, 0]], minlength=118))):
+            assert np.array_equal(got[~out], squats[~out]) and not got[out].any(), name
+        left[name] = (len(mid), int(out[was].sum()))
+    assert left == dict(cm=(21394, 0), lb=(6477, 1282), st=(4680, 15595), sa=(691, 0))
+    for name in ('lb', 'st'):
+        assert np.array_equal(np.unique(arrays[f'{name}_idx']), np.arange(left[name][0])), name
 
 
 def test_the_meta_is_the_caches(paths, row_build, shipped, stroke_cache, motion_cache):

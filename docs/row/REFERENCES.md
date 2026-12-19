@@ -445,10 +445,11 @@ Each key, its citation, where it is found, how much of it was read, and what thi
 ### `gray1918`
 
 - Citation: Gray (1918), Anatomy of the Human Body, 20th edition, thoroughly revised and re-edited by Warren H. Lewis, Philadelphia: Lea & Febiger (public domain)
-- Where: archive.org/details/anatomyofhumanbo1918gray: its full OCR text, read in full by this project on 2026-12-01, not from the #753 record. Quoted as the text reads, whitespace collapsed and words broken at a line end joined; one quote per muscle of row/model/upper.py:ATTACH
+- Where: archive.org/details/anatomyofhumanbo1918gray: its full OCR text, read in full by this project on 2026-12-01, not from the #753 record. Quoted as the text reads, whitespace collapsed and words broken at a line end joined; one quote per muscle of row/model/upper.py:ATTACH, and one per muscle of its NO_SHARE (#956), read in the same text on 2026-12-19
 - Read: FULL TEXT
 - Quoted:
   - Trapezius (descending part): It arises from the external occipital protuberance and the medial third of the superior nuchal line of the occipital bone … the superior fibers are inserted into the posterior border of the lateral third of the clavicle
+  - Trapezius (transverse part): the middle fibers into the medial margin of the acromion, and into the superior lip of the posterior border of the spine of the scapula
   - Rhomboid major: The Rhomboideus major (Fig. 409) arises by tendinous fibers from the spinous processes of the second, third, fourth, and fifth thoracic vertebrae and the supraspinal ligament, and is inserted into a narrow tendinous arch, attached above to the lower part of the triangular surface at the root of the spine of the scapula
   - Rhomboid minor: from the spinous processes of the seventh cervical and first thoracic vertebrae. It is inserted into the base of the triangular smooth surface at the root of the spine of the scapula
   - Subclavius: It arises by a short, thick tendon from the first rib and its cartilage at their junction, in front of the costoclavicular ligament; the fleshy fibers proceed obliquely upward and lateralward, to be inserted into the groove on the under surface of the clavicle between the costoclavicular and conoid ligaments.

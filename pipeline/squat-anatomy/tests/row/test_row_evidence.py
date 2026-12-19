@@ -2,7 +2,8 @@
 has one row per Gate 1 target with its source and type, its observed figures are the tables stage's own definitions
 on the built manifest, only errata row 39's three rows miss, and stroke v2's own targets are reported with their
 sources, read from the caches. The committed REFERENCES.md is the generator's output, and every number it cites for
-stroke v2's targets is printed by the source it names. #906: the upper body's rows, read from the committed cache."""
+stroke v2's targets is printed by the source it names. #906: the upper body's rows, read from the committed cache.
+#956: the muscles the data leaves out and the blend's side, read from the cache and the built folder."""
 import json
 import re
 
@@ -243,8 +244,11 @@ def test_the_upper_body_rows_are_read_from_the_committed_cache_and_lists(text, u
     from row.stages.upper import RUNG
     rows = _table(text, '## The upper body')
     assert [r[0] for r in rows] == ['4', '13', '13', '13', '13', '13', '13', '17'] + ['18'] * len(thigh_contact.THIGH)
-    assert rows[0][2] == (f'74 judged; {len(upper.ATTACH)} in ATTACH; {len({m[0] for m in upper_misses.MISSES})} '
-                          f'muscles and {len(upper_misses.MISSES)} rows pinned')
+    # #956: 28 of the 74 are judged; the 46 of row/withheld.py are not, 45 of them muscles of ATTACH
+    assert rows[0][2] == (f'28 judged, 46 left out (row/withheld.py); {len(upper.ATTACH)} in ATTACH, 6 of them judged; '
+                          f'{len({m[0] for m in upper_misses.MISSES})} muscles and {len(upper_misses.MISSES)} rows '
+                          'pinned')
+    assert len(upper.ATTACH) == 51 and len(upper_cache['mids']) == 28 and len(upper_cache['withheld']) == 46
     names = [m['name'] for m in shipped.meta['muscles']]
     assert [r[1] for r in rows[1:4]] == [f'{names[m]}: ends on {RUNG[int(r)]}'
                                          for m, r in zip(upper_cache['blend'], upper_cache['blend_rung'])]
@@ -258,3 +262,33 @@ def test_the_upper_body_rows_are_read_from_the_committed_cache_and_lists(text, u
     assert 'no length' in rows[3][2]
     assert rows[8][2] == 'samples 0, 1, 2, 3, 46, 47; worst 15.19 mm'
     assert rows[9][2] == 'samples 0, 1, 47; worst 4.98 mm'
+
+
+def test_the_rows_on_the_muscles_left_out_are_read_from_the_cache_and_the_built_folder(text):
+    """#956: what the data leaves out and what it holds, that no pinned row is a left-out muscle's, and the blend's
+    side: no pair of frames the two written sets blend changes side, and with the weights upper.npz keeps for them
+    the muscles left out would, three times a stroke."""
+    rows = dict(_table(text, "## The muscles left out, and the blend's side"))
+    fine = 'none changes side; none turns too far in a step to show its side; '
+    assert rows == {
+        'Left out of the data (row/withheld.py): not judged, repaired, pinned or written':
+            '46 muscles, 16877 vertices (st 15595, lb 1282)',
+        'Judged and written': '28 muscles, 11157 vertices (st 4680, lb 6477)',
+        'Pinned (row/upper_misses.py, row/thigh_contact.py)':
+            '3 rows and 3 thigh rows, on External oblique, Internal oblique, Quadratus lumborum, Rectus abdominis; of '
+            'a muscle left out: 0',
+        "The blend's side, st as written":
+            f'6 pairs of frames; {fine}the widest, thorax and scapula_r, 17.3° apart at sample 20',
+        "The blend's side, lb as written":
+            f'23 pairs of frames; {fine}the widest, pelvis_rest and L4, 27.9° apart at sample 3',
+        "The blend's side, st of the muscles left out, with the weights upper.npz keeps for them":
+            '22 pairs of frames; 2432 of 15595 vertices, in 17 muscles, blend a pair that changes side (between '
+            'samples 27 and 28, 29 and 30, 33 and 34); 2432 of 15595 vertices, in 17 muscles, blend a pair that turns '
+            'too far in a step to show its side (between samples 11 and 12, 12 and 13, 13 and 14, 26 and 27, 28 and '
+            '29, 32 and 33, 34 and 35); the widest, thorax and humerus_r, 179.9° apart half-way from sample 29 to 30',
+        "The blend's side, lb of the muscles left out, with the weights upper.npz keeps for them":
+            '19 pairs of frames; 434 of 1282 vertices, in 1 muscle, blend a pair that changes side (between samples '
+            '27 and 28, 29 and 30, 33 and 34); 434 of 1282 vertices, in 1 muscle, blend a pair that turns too far in '
+            'a step to show its side (between samples 11 and 12, 12 and 13, 13 and 14, 26 and 27, 32 and 33, 34 and '
+            '35); the widest, L1 and humerus_r, 179.9° apart half-way from sample 29 to 30',
+        'Trapezius (transverse part): no weight from humerus_r': '422 vertices, on thorax, clavicle_r, scapula_r'}

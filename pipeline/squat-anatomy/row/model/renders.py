@@ -6,7 +6,8 @@ footrests as the solve placed them, the seat, rail and chain as the spike drew t
 
 What is drawn is what the web runtime will draw, to the quantisation step: the curve-skinned set through the
 runtime port, the dual-quaternion sets through core/dqs.py from their slots, bones and the rigid set by their
-frames. The left side is the mirror of the right.
+frames. The left side is the mirror of the right. The stroke's dual-quaternion sets hold no muscle of the arm or the
+shoulder (row/withheld.py, #956), so the stroke is drawn with those bones bare; the squat beside it has them.
 
 The samples: V11's six; then, if not listed already, the sample at which each curve named by the twist table is
 worst; then the samples of the worst upper-body misses that row/upper_misses.py pins, three under each rule. Each

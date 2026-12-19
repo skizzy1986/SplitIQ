@@ -87,7 +87,10 @@ def test_the_samples_drawn_and_why(motion_cache):
     worst = {s for rule in ('depth', 'volume') for _, _, _, s in sorted((m for m in MISSES if m[1] == rule),
                                                                          key=lambda m: -m[2])[:3]}
     assert set(why) == {0, 4, 8, 10, 19, 34} | twist | worst
-    assert any('pinned depth miss: Pectoralis major (sternocostal part), 11.31 mm' in w for w in why[35])
+    # #956: the pinned list holds three rows of two trunk muscles (the arm's and the shoulder's are left out)
+    assert worst == {37, 3}
+    assert any('pinned depth miss: External oblique, 5.39 mm' in w for w in why[37])
+    assert sum('pinned volume miss: ' in w for w in why[3]) == 2
     assert all(why[k] for k in why)
 
 

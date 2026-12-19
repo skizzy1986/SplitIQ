@@ -9,12 +9,13 @@ exactly the samples at which the judge finds that part more than 3.0 mm inside t
 compares), measured with the weights upper.npz holds; its worst is the deepest of the part there. The stage upper
 refuses a row that is not so, and a femur part more than 3.0 mm inside a muscle that no row names. Before #906 these
 contacts were pinned as depth misses in row/upper_misses.py, at each muscle's worst over every bone.
+
+#956: a muscle the row's data leaves out (row/withheld.py) is not judged, so it has no row: the two rows of pectoralis
+major's sternocostal and abdominal parts have gone with them. The three that stay are as they were.
 """
 
 THIGH = (
     ('External oblique', 'femur_r:0', (0, 1, 2, 3, 46, 47), 15.19),
     ('Internal oblique', 'femur_r:0', (0, 1, 47), 4.98),
-    ('Pectoralis major (abdominal part)', 'femur_r:0', (0, 1, 2, 3, 46, 47), 14.71),
-    ('Pectoralis major (sternocostal part)', 'femur_r:0', (0, 1, 2, 3, 45, 46, 47), 16.29),
     ('Rectus abdominis', 'femur_r:0', (0, 1, 2, 46, 47), 8.03),
 )

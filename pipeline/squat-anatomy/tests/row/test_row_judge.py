@@ -120,11 +120,73 @@ def test_the_parietal_bone_is_judged_on_a_stricter_normal_side():
     assert judge.upper(body, ref, {}, every_open=True)['muscles'][0]['depth_mm'] == 0.0
 
 
-def test_the_squats_own_upper_body_reads_2_99_mm_at_its_sample_19_not_33_61(shipped):
+@pytest.fixture(scope='module')
+def squat19(shipped):
+    """The shipped squat's upper body at its sample 19, its reference, and the judge's reading of all of it."""
+    body, ref = judge.squat_body(shipped, 19, ('st', 'lb')), judge.reference(shipped, ('st', 'lb'))
+    return body, ref, judge.upper(body, ref, {})
+
+
+def test_the_squats_own_upper_body_reads_2_99_mm_at_its_sample_19_not_33_61(squat19):
     """The squat's own control read a trapezius vertex 33.61 mm inside the parietal bone at sample 19 only; it was
     beside the bone, its offset 88 degrees from the face's normal."""
-    r = judge.upper(judge.squat_body(shipped, 19, ('st', 'lb')), judge.reference(shipped, ('st', 'lb')), {})
-    assert round(r['max_depth_mm'], 2) == 2.99 < th.UPPER_MAX_DEPTH_MM
+    assert round(squat19[2]['max_depth_mm'], 2) == 2.99 < th.UPPER_MAX_DEPTH_MM
+
+
+def _two_muscles_case():
+    """_two_bones_case's cube as muscle 0, and after it in the same set a second 10 mm cube, clear of both bones, as
+    muscle 1."""
+    body, ref = _two_bones_case()
+    V0, F0, _ = body.sets['st']
+    V1, F1 = _box([0.2, 0.015, 0.015], [0.21, 0.025, 0.025])
+    V, F, mid = np.vstack([V0, V1]), np.vstack([F0, F1 + 8]), np.repeat([0, 1], 8)
+    ref = judge.Reference(names=['in the bones', 'clear'], cm={}, baseline={'st': np.zeros(16, bool)},
+                          volume={'st': collide.muscle_volumes(V, F, mid)}, watertight={'st': {0: True, 1: True}},
+                          range={})
+    return judge.Body(bones=body.bones, sets={'st': (V, F, mid)}, curve_ends=None), ref
+
+
+def test_a_set_is_cut_to_its_muscles_with_their_triangles_re_indexed():
+    """#956: judge.cut gives the vertices of the muscles asked for and their triangles numbered among those
+    vertices; a triangle that joins one of them to a muscle left out is refused."""
+    body, _ = _two_muscles_case()
+    _, F, mid = body.sets['st']
+    rows, faces = judge.cut(mid, F, [1])
+    assert rows.tolist() == [False] * 8 + [True] * 8 and np.array_equal(faces, F[mid[F[:, 0]] == 1] - 8)
+    rows, faces = judge.cut(mid, F, [0, 1])
+    assert rows.all() and np.array_equal(faces, F)
+    rows, faces = judge.cut(mid, F, [])
+    assert not rows.any() and faces.shape == (0, 3)
+    with pytest.raises(ValueError, match='a triangle joins a muscle that is kept to one that is left out'):
+        judge.cut(mid, np.vstack([F, [[0, 1, 8]]]), [1])
+
+
+def test_only_the_muscles_named_are_judged_and_each_reads_what_it_reads_among_the_others():
+    """#956: a muscle the row leaves out has no row and counts toward nothing; a muscle judged reads the same with
+    the others cut away."""
+    body, ref = _two_muscles_case()
+    both = judge.upper(body, ref, {})
+    assert sorted(both['muscles']) == [0, 1] and not both['ok']
+    assert both['max_depth_mm'] == pytest.approx(4.0, abs=1e-9)
+    clear = judge.upper(body, ref, {}, only=[1])
+    assert clear['muscles'] == {1: both['muscles'][1]} and clear['ok'] and clear['max_depth_mm'] == 0.0
+    deep = judge.upper(body, ref, {}, only=[0])
+    assert deep['muscles'] == {0: both['muscles'][0]} and not deep['ok']
+    none = judge.upper(body, ref, {}, only=[])
+    assert none['muscles'] == {} and none['ok'] and none['part_names'] == both['part_names']
+
+
+def test_the_muscles_the_row_judges_read_alone_what_they_read_among_all_74(squat19, shipped):
+    """#956, on the shipped squat at its sample 19: the 28 muscles of st and lb that row/withheld.py does not leave
+    out, judged with the 46 cut away, each give the row they give when all 74 are judged."""
+    from row import withheld
+    body, ref, whole = squat19
+    out = set(withheld.ids([m['name'] for m in shipped.meta['muscles']]))
+    only = sorted(set(whole['muscles']) - out)
+    assert len(whole['muscles']) == 74 and len(only) == 28
+    alone = judge.upper(body, ref, {}, only=only)
+    assert alone['muscles'] == {m: whole['muscles'][m] for m in only}
+    assert alone['part_names'] == whole['part_names']
 
 
 def test_comparisons_use_values_rounded_to_2_dp():

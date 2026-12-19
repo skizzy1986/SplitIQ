@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+/* global process */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createCuePlayer } from '../cuePlayer.js';
 
 function fakeAudio() {
@@ -217,5 +220,181 @@ describe('cuePlayer — coached pack, protected transitions, and natural-finish 
     await Promise.resolve();
     await Promise.resolve();
     expect(urls).toContain('/audio/coached/dry/cs_steady_intro-1.mp3');
+  });
+});
+
+// cueRuntime (#983): the coached "Interval N" go-lead swap (Gate 2 decision 5,
+// Spec AC 15), the Technical -> Dry script mapping (AC 9), and coached warming.
+// Uses the real player with a fake AudioContext and a fetch that serves the
+// real indexes and placeholder clip bytes, and records what reaches play/warm.
+describe('cueRuntime — coached go-lead swap, script voice folder, warming', () => {
+  let played;
+  let warmed;
+  let fetched;
+  let runtime;
+
+  const fakeCtx = () => ({
+    currentTime: 0,
+    state: 'running',
+    destination: {},
+    createGain: () => ({ gain: { value: 1 }, connect: vi.fn() }),
+    createBufferSource: () => ({
+      buffer: null,
+      connect: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
+      onended: null,
+    }),
+    decodeAudioData: vi.fn(async () => ({
+      duration: 1,
+      length: 48000,
+      numberOfChannels: 1,
+    })),
+  });
+
+  beforeEach(async () => {
+    vi.resetModules();
+    played = [];
+    warmed = [];
+    fetched = [];
+    const disk = (p) =>
+      JSON.parse(readFileSync(resolve(process.cwd(), p), 'utf8'));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        fetched.push(url);
+        if (url.endsWith('cues.index.json')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => disk('public/audio/cues/cues.index.json'),
+          };
+        }
+        if (url.endsWith('coached.index.json')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => disk('public/audio/coached/coached.index.json'),
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          arrayBuffer: async () => new ArrayBuffer(8),
+        };
+      })
+    );
+    const audio = await import('../cueAudio.js');
+    audio.unlockCueAudio(fakeCtx);
+    runtime = await import('../cueRuntime.js');
+    const { player } = runtime.getCueRuntime();
+    const realPlay = player.play;
+    player.play = (cue) => {
+      played.push(cue);
+      return realPlay(cue);
+    };
+    const realWarm = player.warm;
+    player.warm = (ids, pack) => {
+      warmed.push({ ids, pack: pack ?? 'cues' });
+      return realWarm(ids, pack);
+    };
+  });
+
+  afterEach(async () => {
+    const audio = await import('../cueAudio.js');
+    audio.resetCueAudioForTest();
+    vi.unstubAllGlobals();
+  });
+
+  const goIntent = (n, of, extra = {}) => ({
+    event: 'go',
+    priority: 0,
+    ttlMs: 1500,
+    line: 'go',
+    lead: { kind: 'of_n', n, of },
+    voiced: true,
+    ...extra,
+  });
+
+  it('swaps "Rep N" for coached "Interval N" when the voice has no of_n clip, with the head-trim gap', async () => {
+    const cues = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), 'public/audio/cues/cues.index.json'),
+        'utf8'
+      )
+    );
+    const coached = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), 'public/audio/coached/coached.index.json'),
+        'utf8'
+      )
+    );
+    // Dry has of_n only for totals 4, 5 and 8: Steady interval 2 of 3 says "Rep two".
+    await runtime.playIntent(goIntent(2, 3, { coachedGoLead: true }), 'dry');
+    const cue = played.at(-1);
+    const lead = coached.clips.dry['iv_n-2'];
+    const lineStem = cue.parts[1].id.split('/')[1];
+    const line = cues.clips.dry[lineStem];
+    expect(cue.parts[0]).toEqual({
+      id: 'dry/iv_n-2',
+      startMs: 0,
+      pack: 'coached',
+    });
+    expect(cue.parts[1].id.startsWith('dry/')).toBe(true);
+    expect(line[1]).toBeGreaterThan(0);
+    const gap = Math.max(0, 220 - lead[2] - line[1]);
+    expect(cue.parts[1].startMs).toBe(lead[0] + gap);
+    // The head trim really changes the gap here, so the check is not vacuous.
+    expect(gap).toBeLessThan(Math.max(0, 220 - lead[2]));
+  });
+
+  it('maps Technical to the Dry coached folder for the swap, script lines and warming', async () => {
+    await runtime.playIntent(
+      goIntent(3, 3, { coachedGoLead: true }),
+      'technical'
+    );
+    expect(played.at(-1).parts[0]).toMatchObject({
+      id: 'dry/iv_n-3',
+      pack: 'coached',
+    });
+
+    await runtime.playScriptIntent(
+      { clips: [{ pack: 'coached', stem: 'cs_steady_intro-1' }] },
+      'technical'
+    );
+    expect(played.at(-1).parts[0].id).toBe('dry/cs_steady_intro-1');
+
+    await runtime.playScriptIntent(
+      { clips: [{ pack: 'coached', stem: 'cs_steady_intro-1' }] },
+      'encouraging'
+    );
+    expect(played.at(-1).parts[0].id).toBe('enc/cs_steady_intro-1');
+
+    runtime.warmScriptClips([{ pack: 'coached', stem: 'iv_n-2' }], 'technical');
+    runtime.warmScriptClips(
+      [{ pack: 'coached', stem: 'iv_n-2' }],
+      'encouraging'
+    );
+    expect(warmed.map((w) => w.ids)).toEqual([
+      [{ pack: 'coached', id: 'dry/iv_n-2' }],
+      [{ pack: 'coached', id: 'enc/iv_n-2' }],
+    ]);
+  });
+
+  it('keeps an existing of_n lead, and leaves non-coached go cues untouched', async () => {
+    // Dry has of_n-2of4 ("Interval two of four"): no swap.
+    await runtime.playIntent(goIntent(2, 4, { coachedGoLead: true }), 'dry');
+    expect(played.at(-1).parts[0].id).toBe('dry/of_n-2of4');
+
+    // Technical has of_n-2of6: no swap.
+    await runtime.playIntent(
+      goIntent(2, 6, { coachedGoLead: true }),
+      'technical'
+    );
+    expect(played.at(-1).parts[0].id).toBe('tech/of_n-2of6');
+
+    // Not a coached session: "Rep two" stays.
+    await runtime.playIntent(goIntent(2, 3), 'dry');
+    expect(played.at(-1).parts[0].id).toBe('dry/rep_n-2');
   });
 });

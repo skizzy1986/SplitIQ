@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useLingui } from '@lingui/react';
+import { msg } from '@lingui/core/macro';
+import { i18n } from '@lingui/core';
+import { messages as coachedEn } from '../../locales/coached/en.po';
+import { registerCatalogs } from '../../i18n/locale.js';
 import { THEME } from '../../constants/theme.js';
 import { FONT } from '../../constants/type.js';
 import { RADIUS, SPACE, TYPE } from '../../constants/tokens.js';
@@ -12,25 +17,87 @@ import {
 import { saveWorkout } from '../../live-erg/liveErgFlag.js';
 import { selectBeatSession } from '../../services/beatSessionState.js';
 
-const COPY = {
-  en: [
-    'COACHED SESSIONS',
-    'Warm up first — main set only.',
-    'Loading targets…',
-    'rest',
-  ],
-  es: [
-    'SESIONES GUIADAS',
-    'Calienta primero — solo el bloque principal.',
-    'Cargando objetivos…',
-    'de descanso',
-    {
-      steady: 'Constante 3 × 12',
-      threshold: 'Umbral 4 × 8',
-      hard: 'Duro 6 × 3',
-      stepdown: 'Descendente 1000/750/500/250',
-    },
-  ],
+// Coached Sessions' own words live in a lazy catalog (src/locales/coached),
+// registered when this lazy module loads, so none of them ride in the
+// phone-first chunk or the eager views catalog (#983 Gate 2 amendment).
+i18n.load('en', coachedEn);
+registerCatalogs('dashboard', {
+  name: 'coached',
+  source: coachedEn,
+  loaders: { es: () => import('../../locales/coached/es.po') },
+});
+
+// Every on-screen string, as Lingui descriptors extracted into
+// src/locales/coached/{en,es}.po.
+const HEADING = msg({
+  message: 'COACHED SESSIONS',
+  comment: 'Section heading on phone Train, all capitals',
+});
+const NOTE = msg({
+  message: 'Warm up first — main set only.',
+  comment: 'Under the Coached sessions heading',
+});
+const LOADING = msg({
+  message: 'Loading targets…',
+  comment:
+    'Shown on a Coached session card while the power targets are still loading',
+});
+const CARD = {
+  steady: {
+    name: msg({ message: 'Steady 3 × 12', comment: 'Coached session name' }),
+    structure: msg({
+      message: '3 × 12:00 · 1:00 rest',
+      comment: 'Coached session structure: intervals × length, rest',
+    }),
+    duration: msg({ message: '38 min', comment: 'Coached session duration' }),
+    zone: msg({ message: 'UT2', comment: 'Rowing zone; keep as is' }),
+    rate: msg({
+      message: '18–20 spm',
+      comment: 'Coached session stroke-rate range; spm stays as is',
+    }),
+  },
+  threshold: {
+    name: msg({ message: 'Threshold 4 × 8', comment: 'Coached session name' }),
+    structure: msg({
+      message: '4 × 8:00 · 2:00 rest',
+      comment: 'Coached session structure: intervals × length, rest',
+    }),
+    duration: msg({ message: '38 min', comment: 'Coached session duration' }),
+    zone: msg({ message: 'TR', comment: 'Rowing zone; keep as is' }),
+    rate: msg({
+      message: '24–26 spm',
+      comment: 'Coached session stroke-rate range; spm stays as is',
+    }),
+  },
+  hard: {
+    name: msg({ message: 'Hard 6 × 3', comment: 'Coached session name' }),
+    structure: msg({
+      message: '6 × 3:00 · 3:00 rest',
+      comment: 'Coached session structure: intervals × length, rest',
+    }),
+    duration: msg({ message: '33 min', comment: 'Coached session duration' }),
+    zone: msg({ message: 'AN', comment: 'Rowing zone; keep as is' }),
+    rate: msg({
+      message: '28–30 spm',
+      comment: 'Coached session stroke-rate range; spm stays as is',
+    }),
+  },
+  stepdown: {
+    name: msg({
+      message: 'Step-down 1000/750/500/250',
+      comment: 'Coached session name',
+    }),
+    structure: msg({
+      message: '1,000 / 750 / 500 / 250 m · 2:00 rest',
+      comment: 'Coached session structure: distances, rest',
+    }),
+    duration: msg({ message: '~16 min', comment: 'Coached session duration' }),
+    zone: msg({ message: 'UT1–AN', comment: 'Rowing zones; keep as is' }),
+    rate: msg({
+      message: '22–28 spm',
+      comment: 'Coached session stroke-rate range; spm stays as is',
+    }),
+  },
 };
 
 const sub = {
@@ -60,8 +127,12 @@ const btn = {
 };
 
 function useSessionCp() {
+  // Read-only view of the ['anchors'] cache that useAnchors() fills; this
+  // query never fetches, but still needs a queryFn or TanStack Query logs
+  // "No queryFn was passed" on every render.
   const q = useQuery({
     queryKey: ['anchors'],
+    queryFn: () => null,
     enabled: false,
   });
   const n = Number(q.data?.rowing_cp?.value);
@@ -72,7 +143,6 @@ function useSessionCp() {
 }
 
 export default function CoachedSessions({
-  locale = 'en',
   onSelect,
   storage,
   cpOverride,
@@ -83,9 +153,7 @@ export default function CoachedSessions({
   const cpLoading = cpLoadingOverride ?? live.cpLoading;
   const [pendingId, setPendingId] = useState(null);
   const launchedRef = useRef(null);
-  const [heading, note, loading, rest, names] = String(locale).startsWith('es')
-    ? COPY.es
-    : COPY.en;
+  const { i18n: lingui } = useLingui();
 
   const launch = (id, resolved) => {
     const w = buildCoachedWorkout(id, resolved);
@@ -116,7 +184,7 @@ export default function CoachedSessions({
           color: THEME.textSubtle,
         }}
       >
-        {heading}
+        {lingui._(HEADING)}
       </h2>
       <section
         aria-labelledby="train-coached"
@@ -128,7 +196,7 @@ export default function CoachedSessions({
           fontFamily: FONT.sans,
         }}
       >
-        <p style={{ ...sub, margin: 0 }}>{note}</p>
+        <p style={{ ...sub, margin: 0 }}>{lingui._(NOTE)}</p>
         {COACHED_SESSIONS.map((s) => (
           <button
             key={s.id}
@@ -152,17 +220,19 @@ export default function CoachedSessions({
                   fontWeight: TYPE.title.weight,
                 }}
               >
-                {names?.[s.id] ?? s.name}
+                {lingui._(CARD[s.id].name)}
               </span>
-              <span style={{ ...lbl, color: THEME.accent }}>{s.zoneLabel}</span>
+              <span style={{ ...lbl, color: THEME.accent }}>
+                {lingui._(CARD[s.id].zone)}
+              </span>
             </span>
             <span style={sub}>
-              {s.structure.replace('rest', rest)} · {s.durationLabel} ·{' '}
-              {s.rateRangeLabel}
+              {lingui._(CARD[s.id].structure)} · {lingui._(CARD[s.id].duration)}{' '}
+              · {lingui._(CARD[s.id].rate)}
             </span>
             {pendingId === s.id && (
               <span style={{ fontSize: TYPE.bodySm.size, color: THEME.accent }}>
-                {loading}
+                {lingui._(LOADING)}
               </span>
             )}
           </button>

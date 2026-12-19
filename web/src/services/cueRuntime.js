@@ -7,7 +7,7 @@ import {
   warmStems,
 } from '../utils/cueStitch.js';
 import { VOICES, readCueVoice } from '../utils/cueSettings.js';
-const coachedFolder = (v) => (v === 'encouraging' ? 'enc' : 'dry');
+const coachedVoiceFolder = (v) => (v === 'encouraging' ? 'enc' : 'dry');
 
 let runtime = null;
 
@@ -35,18 +35,18 @@ async function applyCoachedGoLead(cue, intent, voiceKey, index, player) {
   const voice = VOICES[voiceKey];
   if (
     !voice ||
-    index.clips?.[voice.folder]?.[`of_n-${intent.lead.n}of${intent.lead.of}`]
+    index.clips?.[voice]?.[`of_n-${intent.lead.n}of${intent.lead.of}`]
   ) {
     return cue;
   }
   const n = Math.round(intent.lead.n);
   if (!(n >= 1 && n <= 6) || cue.parts.length < 2) return cue;
-  const folder = coachedFolder(voiceKey);
+  const folder = coachedVoiceFolder(voiceKey);
   const ivStem = `iv_n-${n}`;
   const lead = (await player.getIndex('coached'))?.clips?.[folder]?.[ivStem];
   if (!lead) return cue;
   const linePart = cue.parts[1];
-  const line = index.clips?.[voice.folder]?.[linePart.id.split('/')[1]];
+  const line = index.clips?.[voice]?.[linePart.id.split('/')[1]];
   const gap = Math.max(0, GAP_MS - lead[2] - (line?.[1] ?? 0));
   return {
     ...cue,
@@ -77,7 +77,7 @@ export async function playScriptIntent(intent, voiceKey = readCueVoice()) {
   const { player } = getCueRuntime();
   const index = await player.getIndex('coached');
   if (!index) return 'no-index';
-  const folder = coachedFolder(voiceKey);
+  const folder = coachedVoiceFolder(voiceKey);
   const table = index.clips?.[folder];
   if (!table || !intent?.clips?.length) return 'silent';
   const parts = [];
@@ -110,7 +110,7 @@ export async function playScriptIntent(intent, voiceKey = readCueVoice()) {
 
 export function warmScriptClips(clips, voiceKey = readCueVoice()) {
   if (!clips?.length) return;
-  const folder = coachedFolder(voiceKey);
+  const folder = coachedVoiceFolder(voiceKey);
   getCueRuntime().player.warm(
     clips.map((c) => ({ pack: c.pack ?? 'coached', id: `${folder}/${c.stem}` }))
   );

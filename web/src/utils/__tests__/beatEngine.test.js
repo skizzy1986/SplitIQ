@@ -372,6 +372,29 @@ describe('beatEngine — edge rules & Gate 2 clarifications', () => {
     expect(timing.reliable).toBe(false);
   });
 
+  it('marks a rest preview missed when stepBeats sees unreliable rest timing (Gate 2 clarification 2)', () => {
+    const th = COACHED_SESSIONS.find((x) => x.id === 'threshold');
+    const thW = buildCoachedWorkout('threshold', 200);
+    // Rest whose anchor was never recorded (restIv matches, restAt null):
+    // rest timing is unreliable. The preview is not due yet (threshold_r1 is
+    // anchored at 45 s into rest), so only the reliability guard skips it.
+    const noAnchor = {
+      ...createBeatState(),
+      stroked: true,
+      restIv: 2,
+      restAt: null,
+    };
+    const rest = makeTracker({ phase: 'rest', source: 'pm5', intervalNo: 2 });
+    expect(restTimingOf(noAnchor, rest, thW, 5000, 5000).reliable).toBe(false);
+    const res = stepBeats(noAnchor, th.manifest, {
+      tracker: rest,
+      workout: thW,
+      nowMs: 5000,
+    });
+    expect(res.intents).toEqual([]);
+    expect(res.state.missed).toContain('threshold_r1');
+  });
+
   it('skips beats missed while hidden, paused, or muted and never plays them late', () => {
     let st = createBeatState();
     const res1 = stepBeats(st, steady.manifest, {

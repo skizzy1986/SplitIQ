@@ -82,4 +82,7 @@ describe('coachedSessions', () => {
     const shorter = { ...plan, ints: plan.ints.slice(0, 2) };
     expect(isMaterialPlanChange(sig, shorter)).toBe(true);
   });
+  it('returns null for an unknown session id', () => {
+    expect(buildCoachedWorkout('unknown', 200)).toBeNull();
+  });
 });

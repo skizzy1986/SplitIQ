@@ -1,5 +1,8 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup } from '@testing-library/react';
+import { i18n } from '@lingui/core';
+import { messages as coachedEs } from '../../../locales/coached/es.po';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GRADING } from '../../../../scripts/gradingWords.mjs';
@@ -54,6 +57,11 @@ describe('CoachedSessions component', () => {
       expect(text.toLowerCase()).not.toMatch(new RegExp(`\\b${word}\\b`, 'i'));
     }
 
+    // Spanish comes from the lazy coached catalog through Lingui.
+    act(() => {
+      i18n.load('es', coachedEs);
+      i18n.activate('es');
+    });
     const qc = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -70,6 +78,20 @@ describe('CoachedSessions component', () => {
     expect(container.textContent).toContain('SESIONES GUIADAS');
     expect(container.textContent).toContain('Constante 3 × 12');
     expect(container.textContent).toContain('Calienta primero');
+    const es = container.textContent;
+    // Card structure, duration, zone and rate labels are translated too.
+    expect(es).toContain('3 × 12:00 · 1:00 de descanso');
+    expect(es).toContain('1.000 / 750 / 500 / 250 m · 2:00 de descanso');
+    expect(es).toContain('Umbral 4 × 8');
+    expect(es).toContain('Duro 6 × 3');
+    expect(es).toContain('Descendente 1000/750/500/250');
+    expect(es).toContain('38 min');
+    expect(es).toContain('18–20 spm');
+    expect(es).toContain('UT2');
+    expect(es).not.toContain(' rest');
+    expect(es).not.toContain('COACHED SESSIONS');
+    cleanup();
+    act(() => i18n.activate('en'));
   });
 
   it('saves CP-scaled plan with numeric target 19 spm and selects session on tap', () => {

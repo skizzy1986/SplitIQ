@@ -146,4 +146,16 @@ describe('beatEngine — branching & check memory (64 combinations)', () => {
     expect(afterDisconnect.intents[0].clips[0].stem).toBe('c1_neutral');
     expect(afterDisconnect.state.memory.c1).toBe('neutral');
   });
+  it('falls back to neutral on an unmapped check value and records neutral in memory (AC 18)', () => {
+    const res = stepBeats(createBeatState(), manifest, {
+      sample: { elapsedTime: 30, distance: 120, rowingState: 1 },
+      tracker: TRACKER,
+      workout: WORKOUT,
+      nowMs: 30000,
+      checks: { c1: 'unexpected_value' },
+    });
+    expect(res.intents).toHaveLength(1);
+    expect(res.intents[0].clips[0].stem).toBe('c1_neutral');
+    expect(res.state.memory.c1).toBe('neutral');
+  });
 });

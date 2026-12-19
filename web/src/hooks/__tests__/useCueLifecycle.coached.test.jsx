@@ -9,6 +9,7 @@ import { CUES_ENABLED_KEY } from '../../utils/cueSettings.js';
 import {
   clearBeatSession,
   getBeatSession,
+  markBeatDisconnected,
   markFinishAnnounced,
   recordEndReason,
   selectBeatSession,
@@ -122,5 +123,18 @@ describe('useCueLifecycle — coached session reconnect, natural finish, and sin
       expect.anything(),
       expect.anything()
     );
+  });
+  it('ignores a disconnect recorded before the first connect (hasConnected guard)', () => {
+    selectBeatSession('steady', 'sig-1');
+    setBeatEngineState({
+      played: [],
+      missed: [],
+      memory: {},
+      unverified: false,
+    });
+    expect(getBeatSession().hasConnected).toBe(false);
+    markBeatDisconnected();
+    expect(getBeatSession().engineState.unverified).toBe(false);
+    expect(getBeatSession().sessionId).toBe('steady');
   });
 });

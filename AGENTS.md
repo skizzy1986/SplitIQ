@@ -6,13 +6,14 @@
 
 ## Before anything else
 
-1. Read `CLAUDE.md` in full. It is the repo briefing and it binds you exactly as it
-   binds a Claude session. `VISION.md` wins where docs disagree.
-2. Read `docs/COORDINATION.md` for who owns which work, which files to leave
+1. In Scott's Codex sessions, load `$splitiq` once before project work. The
+   skill's `references/codex.md` contains the private factory adapter.
+2. Read `VISION.md`, then `CLAUDE.md` in full. The repo briefing applies to every
+   agent. `VISION.md` wins where docs disagree.
+3. Read `docs/COORDINATION.md` for who owns which work, which files to leave
    alone, and the current roadmap order.
-3. Library facts: look the API up in the current docs (Context7 or whatever
-   documentation tool you have), never answer from memory, and name the source.
-4. Codex factory runs: the adapter to the pipeline is private; Scott supplies it.
+4. Look up library APIs in Context7 or another current documentation source.
+   Never answer from memory. Name the source.
 5. If another session started you, the first message is your whole job. Do that stage
    and report to the session that started you. Do not run the pipeline yourself.
 

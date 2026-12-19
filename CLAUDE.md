@@ -4,11 +4,12 @@
 > this repo needs: the map, the commands and the code rules. `VISION.md` says what the
 > app is for and wins where docs disagree.
 
-> **Scott's sessions (local, cloud or phone): before any other work, invoke the
-> `anthropic-skills:splitiq` skill.** It carries the doctrine this repo no longer
-> holds: Supabase write rules, the load model, the shipping workflow, CI facts and the
-> factory pipeline (`/anthropic-skills:splitiq-orchestrate` and friends). It is a
-> claude.ai account skill, so it loads the same everywhere; its source is private.
+> **Scott's sessions.** Load the private SplitIQ briefing once before project
+> work. Use `$splitiq` in Codex and `/splitiq` in local Claude Code. In Claude
+> cloud or phone sessions, or when the local Claude skill is unavailable, use
+> `/anthropic-skills:splitiq`. If a command already loaded the briefing, keep
+> using that copy. It covers Supabase writes, the load model, shipping, CI
+> and the factory pipeline.
 >
 > **Working for someone other than Scott?** That skill will not be there. An invited
 > collaborator (read-only access, own clone) uses the **`/collaborate`** skill

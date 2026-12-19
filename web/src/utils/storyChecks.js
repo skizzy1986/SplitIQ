@@ -87,7 +87,12 @@ function consumeReading(entry, check, sample, startElapsedS) {
   const windowS = check.windowS ?? 20;
   if (relS < 0 || relS >= windowS) return;
   const slotCount = check.slots ?? 20;
-  const idx = Math.min(slotCount - 1, Math.floor((relS * slotCount) / windowS));
+  // +1e-6 absorbs IEEE 754 drift (e.g. (48.8 - 48) * 2.5 = 1.999999999999993)
+  // so a reading on a slot boundary lands in its own slot (#987 Gate 3).
+  const idx = Math.min(
+    slotCount - 1,
+    Math.floor((relS * slotCount) / windowS + 1e-6)
+  );
   entry.seenTimes.push(srcTime);
   if (entry.slots[idx] != null) return;
   if (!isValidRate(sample.strokeRate)) {

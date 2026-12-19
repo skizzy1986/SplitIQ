@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -149,6 +150,52 @@ describe('StorySessions card, audition, and fresh-install offline playback (#987
       screen.queryByTestId('story-audition-panel')
     ).not.toBeInTheDocument();
     unmount();
+  });
+
+  it('audition plays non-neutral Check 1, 2, 3 replies and the verdict, following a mid-audition rate change', async () => {
+    vi.useFakeTimers();
+    render(
+      wrap(
+        <StorySessions
+          onSelect={vi.fn()}
+          cacheStorage={makeFakeCaches()}
+          tickMs={50}
+        />
+      )
+    );
+    const captionText = () =>
+      screen.queryByTestId('story-caption')?.textContent ?? null;
+    const advanceTo = async (targetS, seen) => {
+      // Each 50 ms tick advances the audition by 0.4 s.
+      while (auditionS < targetS) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(50);
+        });
+        auditionS += 0.4;
+        const c = captionText();
+        if (c && seen[seen.length - 1] !== c) seen.push(c);
+      }
+    };
+    let auditionS = 0;
+
+    // 22 spm through Check 1: reply 1 is high.
+    fireEvent.click(screen.getByRole('button', { name: 'Audition' }));
+    fireEvent.click(screen.getByRole('button', { name: '22 spm' }));
+    const seen = [];
+    await advanceTo(37.6, seen);
+    expect(seen).toContain(EP01_CAPTIONS['take/firsthigh']);
+    expect(seen).not.toContain(EP01_CAPTIONS['lines/sealed1']);
+
+    // Change to 19 spm for Checks 2 and 3: Check 2 says back (Check 1 was
+    // high), Check 3 is ok, and the verdict is back.
+    fireEvent.click(screen.getByRole('button', { name: '19 spm' }));
+    await advanceTo(92, seen);
+    expect(seen).toContain(EP01_CAPTIONS['take/secondback']);
+    expect(seen).toContain(EP01_CAPTIONS['lines/thirdok']);
+    expect(seen).toContain(EP01_CAPTIONS['lines/withdrawn']);
+    for (const neutral of ['sealed2', 'sealed3', 'unsigned']) {
+      expect(seen).not.toContain(EP01_CAPTIONS['lines/' + neutral]);
+    }
   });
 
   it('fresh-install Download for offline caches story pack, 7 reused dry/ clips and both indexes, then plays full episode offline with network off', async () => {

@@ -460,10 +460,12 @@ describe('useScriptedSession — Story Session Episode 01 (#987)', () => {
       base: null,
       source: 'pm5',
     };
+    // Real idle PM5 before the first stroke: workoutState 0, rowingState 0.
     const idle = {
       elapsedTime: 0,
       distance: 0,
-      rowingState: 1,
+      workoutState: 0,
+      rowingState: 0,
       strokeRate: 0,
       strokeRateElapsedTime: 0,
     };
@@ -497,6 +499,17 @@ describe('useScriptedSession — Story Session Episode 01 (#987)', () => {
     rerender(<Harness tracker={readyTracker} metrics={idle} clock={60000} />);
     await act(async () => {});
     expect(getBeatSession().engineState?.readyAt).toBe(60000);
+    for (const clock of [61000, 70000, 76000, 87000, 95000]) {
+      rerender(<Harness tracker={readyTracker} metrics={idle} clock={clock} />);
+      await act(async () => {});
+    }
+    expect(runtimeMock.playScriptIntent.mock.calls.map(([i]) => i.id)).toEqual([
+      'ep01_b1_summons',
+      'ep01_b2_witness',
+      'ep01_b3_plan',
+      'ep01_b4_marks',
+      'ep01_b5_ready',
+    ]);
 
     // 40 s later with no stroke -> opening tone fires independently
     rerender(<Harness tracker={readyTracker} metrics={idle} clock={100000} />);

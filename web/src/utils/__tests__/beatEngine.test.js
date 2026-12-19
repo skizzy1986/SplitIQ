@@ -528,11 +528,15 @@ describe('beatEngine — edge rules & Gate 2 clarifications', () => {
       base: null,
       source: 'pm5',
     };
+    // A real PM5 waiting for the first stroke reports workoutState 0 and
+    // rowingState 0 (inactive), not rowingState 1.
     const idleSample = {
       elapsedTime: 0,
       distance: 0,
-      rowingState: 1,
+      workoutState: 0,
+      rowingState: 0,
       strokeRate: 0,
+      strokeRateElapsedTime: 0,
     };
 
     // Idle PM5 samples while planner is showing (connected: true, ready: false)
@@ -570,6 +574,29 @@ describe('beatEngine — edge rules & Gate 2 clarifications', () => {
       events: { connected: true, ready: true },
     });
     expect(toneRes.intents.map((i) => i.id)).toContain('ep01_open_tone');
+    // Every briefing line emits as it falls due while the PM5 stays idle.
+    let stIdle = createBeatState();
+    const idleEmitted = [];
+    for (const wallMs of [0, 1000, 10000, 16000, 27000, 35000, 41000]) {
+      const ri = stepBeats(stIdle, EP01_MANIFEST, {
+        sample: idleSample,
+        tracker: readyTracker,
+        workout,
+        wallMs,
+        events: { connected: true, ready: true },
+      });
+      stIdle = ri.state;
+      idleEmitted.push(...ri.intents.map((i) => i.id));
+    }
+    expect(idleEmitted).toEqual([
+      'ep01_b1_summons',
+      'ep01_b2_witness',
+      'ep01_b3_plan',
+      'ep01_b4_marks',
+      'ep01_b5_ready',
+      'ep01_open_tone',
+    ]);
+    expect(stIdle.missed).toEqual([]);
 
     // Early rowing at 10 s into briefing skips leftover briefing lines and fires opening tone immediately
     let stEarly = stepBeats(createBeatState(), EP01_MANIFEST, {

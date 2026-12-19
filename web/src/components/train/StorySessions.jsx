@@ -221,8 +221,9 @@ export default function StorySessions({
     setAuditioning(true);
     let engState = createBeatState();
     let chkState = createCheckState(EP01_AUDITION_CHECKS);
-    let t = 0;
+    let tickNo = 0;
     const stepS = 0.4;
+    let t = 0;
     const chStarts = [
       0,
       AUDITION_CH_LEN[0],
@@ -287,7 +288,9 @@ export default function StorySessions({
           onPartStart: cap ? () => setCaption(cap) : undefined,
         });
       }
-      t = Math.round((t + stepS) * 10) / 10;
+      // Integer ticks: t is computed, never accumulated.
+      tickNo += 1;
+      t = Math.round(tickNo * stepS * 10) / 10;
     };
 
     tick();

@@ -234,3 +234,84 @@ describe('LiveErgSessionView voice cues', () => {
     act(() => clearBeatSession());
   });
 });
+
+describe('useWorkoutCues — story suppression outside Check 1 reservation (#987 AC 10, AC 11)', () => {
+  const storySetup = async () => {
+    const bs = await import('../../services/beatSessionState.js');
+    const { EP01_ID, EP01_MANIFEST, buildEp01Workout } =
+      await import('../../stories/ep01Dry.js');
+    return { bs, EP01_ID, EP01_MANIFEST, workout: buildEp01Workout(200) };
+  };
+
+  // Drives useWorkoutCues with real split tracking through a 3 x 12:00 run and
+  // returns the reactive events played at each wall-clock second.
+  function runEpisode(workout, storage, onSecond) {
+    let now = 0;
+    vi.spyOn(globalThis.performance, 'now').mockImplementation(() => now);
+    let tr = createSplitTracker();
+    const { rerender, unmount } = renderHook(
+      ({ metrics, tracker }) =>
+        useWorkoutCues({ metrics, tracker, workout, storage }),
+      { initialProps: { metrics: null, tracker: tr } }
+    );
+    const played = [];
+    for (let t = 0; t <= 2300; t += 1) {
+      now = t * 1000;
+      onSecond?.(t);
+      const rest = (t >= 720 && t < 780) || (t >= 1500 && t < 1560);
+      const e = t >= 1560 ? t - 120 : t >= 780 ? t - 60 : t;
+      const sample = {
+        elapsedTime: e,
+        distance: e * 3.5,
+        workoutState: rest ? 3 : 1,
+        rowingState: rest ? 0 : 1,
+        strokeRate: 26,
+        pace500: 12000,
+        watts: 150,
+      };
+      tr = trackSample(tr, sample, workout, now);
+      playIntent.mockClear();
+      rerender({ metrics: sample, tracker: tr });
+      for (const [intent] of playIntent.mock.calls) {
+        played.push({ t, event: intent.event });
+      }
+    }
+    unmount();
+    return played;
+  }
+
+  it('suppresses reactive go, rest, half, lastmin and rate during a story while no check is reserved', async () => {
+    const { bs, EP01_ID, EP01_MANIFEST, workout } = await storySetup();
+    const storage = memory(on);
+    // Control: the same stream with no story plays each of these cues.
+    const plain = runEpisode(workout, storage, null).map((x) => x.event);
+    for (const ev of ['go', 'rest', 'half', 'lastmin', 'rate', 'target']) {
+      expect(plain, ev).toContain(ev);
+    }
+
+    bs.selectBeatSession(EP01_ID, null, EP01_MANIFEST);
+    bs.setBeatReserved(false);
+    const story = runEpisode(workout, storage, () => bs.setBeatReserved(false));
+    const events = story.map((x) => x.event);
+    expect(bs.isBeatReserved()).toBe(false);
+    for (const ev of ['go', 'rest', 'half', 'lastmin', 'rate']) {
+      expect(events, ev).not.toContain(ev);
+    }
+    // Cues outside the suppressed set still play when nothing is reserved.
+    expect(events).toContain('target');
+    bs.clearBeatSession();
+  });
+
+  it('drops a non-suppressed reactive cue while a story check is reserved', async () => {
+    const { bs, EP01_ID, EP01_MANIFEST, workout } = await storySetup();
+    const storage = memory(on);
+    bs.selectBeatSession(EP01_ID, null, EP01_MANIFEST);
+    // Reserve only around the target announcement (8 s), far from any check.
+    const story = runEpisode(workout, storage, (t) =>
+      bs.setBeatReserved(t >= 5 && t <= 12)
+    );
+    const target = story.filter((x) => x.event === 'target');
+    expect(target).toEqual([]);
+    bs.clearBeatSession();
+  });
+});

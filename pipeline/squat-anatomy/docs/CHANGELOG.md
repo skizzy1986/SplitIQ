@@ -5,6 +5,9 @@
 - The handle rides one line from the catch's height to the breastbone's lower end at the finish; the elbow finishes at 136.8° with the handle on the body.
 - Every limit's source and every number of the project's own is printed in `docs/row/REFERENCES.md`; `docs/SIMPLIFICATIONS.md` lists what the arm still simplifies. The squat page is unchanged.
 - Stage `armik` solves with BLAS on one thread, since SLSQP's path follows SciPy's BLAS thread count. `requirements.txt` gains `threadpoolctl` for it.
+- The row's data leaves out the 46 muscles of the arm and the shoulder (`row/withheld.py`). Their skin is bound in the squat's bar grip and cannot follow the stroke's arm, so the files hold bones only there until #906's rig carries them; each keeps its name and its modelled activation in the muscle table. The 28 muscles of the trunk and the neck are written and judged as before, and the two pinned lists keep three rows each, every one at its earlier figure.
+- The trapezius's transverse part takes no weight from the humerus, on which Gray (1918) gives it no fibre: 36 vertices move by up to 2.6 mm.
+- The build refuses a written vertex whose blend of two frames would change side between two samples, or whose two frames stand more than 170° apart (`row/skinfixture.py:blend_sides`).
 
 ## Rowing: the arm's foundations (#956, December 2026)
 - Readers for the two published arm models the row's arm paths are to be fitted from (`core/simm.py`, `row/model/osim.py`), their nine pinned files and `python -m row fetch armmodels --from <folder>`, a bone registration per model body (`row/model/armreg.py`) and the pose map that reads the model's elbow and forearm from the row's bone frames (`row/model/posemap.py`). No data moves and no stage calls them yet; the squat page is unchanged.

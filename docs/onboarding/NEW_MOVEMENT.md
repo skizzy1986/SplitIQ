@@ -124,6 +124,11 @@ between two events named by the movement config.
   255, then takes slot 0 as the pivot on trust. The pipeline's `dense()`
   (`row/skinfixture.py`) refuses slots that break the order, and `pack_slots` writes
   them in it;
+- that no two frames a dual-quaternion vertex blends pass half a turn apart between
+  two samples. The web takes each influence on its pivot's side by the sign of their
+  quaternions' dot, so where that sign changes inside a step the vertex jumps. The
+  row's build refuses such a dataset, and any such pair more than 170° apart
+  (`row/skinfixture.py:blend_sides`);
 - that event ids fit `/^[a-z][A-Za-z0-9]*$/`. The web checks an event's position, not
   its name.
 

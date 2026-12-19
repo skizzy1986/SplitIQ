@@ -44,9 +44,12 @@ const TOKENS = at('tokens');
 const APP = at('App');
 const OVERVIEW = at('OverviewView');
 const MOBILE = at('MobileApp');
+const TRAIN = at('MobileTrain');
 const ES = {
   'src/locales/es.po': at('i18n-es'),
   'src/locales/views/es.po': at('i18n-es-views'),
+  // The lazy Coached Sessions catalog's Spanish (#983).
+  'src/locales/coached/es.po': at('i18n-es-coached'),
 };
 const TOOL = Object.fromEntries(
   MOVEMENTS.map(({ id, root }) => [id, at(`anatomy-${stem(root)}`)])
@@ -94,6 +97,14 @@ function fixture() {
       file: MOBILE,
       isDynamicEntry: true,
       imports: ['index.html'],
+      dynamicImports: ['src/views/mobile/MobileTrain.jsx'],
+    },
+    // Phone Train lazy-loads the Coached Sessions catalog's Spanish.
+    'src/views/mobile/MobileTrain.jsx': {
+      file: TRAIN,
+      isDynamicEntry: true,
+      imports: ['src/views/mobile/MobileApp.jsx'],
+      dynamicImports: ['src/locales/coached/es.po'],
     },
     ...Object.fromEntries(
       Object.entries(ES).map(([key, file]) => [
@@ -138,6 +149,7 @@ function fixture() {
     [APP]: `t(${JSON.stringify(VIEWS_EN)})`,
     [OVERVIEW]: 'overview',
     [MOBILE]: 'mobile',
+    [TRAIN]: 'train',
     ...Object.fromEntries(Object.values(ES).map((file) => [file, 'es'])),
     ...Object.fromEntries(MOVEMENTS.map(({ id }) => [TOOL[id], id])),
     [SHARED]: 'shared',
@@ -229,7 +241,7 @@ describe('check-bundle-size.mjs on a fixture build', () => {
     expect(json.budgetKb).toBe(475);
     expect(json.dashEsBudgetKb).toBe(16.1);
     expect(files(json.assets)).toEqual(
-      sorted([MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW, MOBILE])
+      sorted([MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW, MOBILE, TRAIN])
     );
     expect(files(json.dashEsAssets)).toEqual(sorted(Object.values(ES)));
 
@@ -470,6 +482,44 @@ describe('check-bundle-size.mjs on a fixture build', () => {
     expect(status).toBe(0);
     expect(files(json.desktopFirstAssets)).toEqual(
       sorted([MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW])
+    );
+  });
+});
+
+describe("the lazy Coached Sessions catalog's Spanish (#983)", () => {
+  const COACHED_ES = ES['src/locales/coached/es.po'];
+
+  it('counts coached/es once, in the Spanish catalogs and not in the dashboard total', () => {
+    const { status, json } = size(fixture());
+    expect(status).toBe(0);
+    expect(files(json.dashEsAssets)).toContain(base(COACHED_ES));
+    expect(
+      json.dashEsAssets.filter((a) => a.file === base(COACHED_ES))
+    ).toHaveLength(1);
+    expect(files(json.assets)).not.toContain(base(COACHED_ES));
+    expect(json.dashEs).toBe(
+      json.dashEsAssets.reduce((sum, a) => sum + a.gzip, 0)
+    );
+  });
+
+  it('leaves coached/es out of the dashboard total even when it is large', () => {
+    const fx = fixture();
+    fx.files[COACHED_ES] = incompressible(8 * 1024);
+    const { status, json } = size(fx);
+    expect(status).toBe(0);
+    expect(files(json.assets)).not.toContain(base(COACHED_ES));
+    const coached = json.dashEsAssets.find((a) => a.file === base(COACHED_ES));
+    expect(coached.gzip).toBe(gzipSync(fx.files[COACHED_ES]).length);
+  });
+
+  it('counts coached/es against the unchanged 16.1 KB Spanish budget', () => {
+    const fx = fixture();
+    fx.files[COACHED_ES] = incompressible(17 * 1024);
+    const { status, stderr, json } = size(fx);
+    expect(json?.dashEsBudgetKb ?? 16.1).toBe(16.1);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(
+      /✖ Dashboard Spanish catalog is [\d.]+ KB over the 16.1 KB/
     );
   });
 });

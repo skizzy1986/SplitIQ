@@ -13,6 +13,9 @@ import SplitTable from './SplitTable.jsx';
 import CueMuteButton from './CueMuteButton.jsx';
 import IntervalProgress from './IntervalProgress.jsx';
 import { useWorkoutCues } from '../hooks/useWorkoutCues.js';
+import { useScriptedSession } from '../hooks/useScriptedSession.js';
+import { useScreenWakeLock } from '../hooks/useScreenWakeLock.js';
+import { recordEndReason } from '../services/beatSessionState.js';
 import {
   bandForInterval,
   classifyBand,
@@ -271,7 +274,25 @@ export function LiveErgSessionView({
           message: 'Piece done',
           comment: 'Live erg: every planned interval is rowed (rowing words)',
         });
+  const coached = useScriptedSession({
+    metrics,
+    tracker,
+    workout,
+    status,
+    clock,
+    storage,
+  });
+  useScreenWakeLock(
+    coached.active &&
+      (status === 'connected' || status === 'rowing') &&
+      phase !== 'done'
+  );
   useWorkoutCues({ metrics, tracker, workout, storage });
+  const handleEnd = () => {
+    recordEndReason('manual');
+    coached.cancelScript();
+    onEnd?.();
+  };
 
   return (
     <main
@@ -318,7 +339,7 @@ export function LiveErgSessionView({
         {onEnd && (status === 'connected' || status === 'rowing') && (
           <button
             type="button"
-            onClick={onEnd}
+            onClick={handleEnd}
             style={{
               minHeight: 44,
               padding: `0 ${SPACE.md}px`,

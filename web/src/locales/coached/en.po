@@ -1,0 +1,119 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-19 11:55+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#. Coached session duration
+#: src/components/train/CoachedSessions.jsx
+msgid "~16 min"
+msgstr "~16 min"
+
+#. Coached session structure: distances, rest
+#: src/components/train/CoachedSessions.jsx
+msgid "1,000 / 750 / 500 / 250 m · 2:00 rest"
+msgstr "1,000 / 750 / 500 / 250 m · 2:00 rest"
+
+#. Coached session stroke-rate range; spm stays as is
+#: src/components/train/CoachedSessions.jsx
+msgid "18–20 spm"
+msgstr "18–20 spm"
+
+#. Coached session stroke-rate range; spm stays as is
+#: src/components/train/CoachedSessions.jsx
+msgid "22–28 spm"
+msgstr "22–28 spm"
+
+#. Coached session stroke-rate range; spm stays as is
+#: src/components/train/CoachedSessions.jsx
+msgid "24–26 spm"
+msgstr "24–26 spm"
+
+#. Coached session stroke-rate range; spm stays as is
+#: src/components/train/CoachedSessions.jsx
+msgid "28–30 spm"
+msgstr "28–30 spm"
+
+#. Coached session structure: intervals × length, rest
+#: src/components/train/CoachedSessions.jsx
+msgid "3 × 12:00 · 1:00 rest"
+msgstr "3 × 12:00 · 1:00 rest"
+
+#. Coached session duration
+#: src/components/train/CoachedSessions.jsx
+msgid "33 min"
+msgstr "33 min"
+
+#. Coached session duration
+#. Coached session duration
+#: src/components/train/CoachedSessions.jsx
+msgid "38 min"
+msgstr "38 min"
+
+#. Coached session structure: intervals × length, rest
+#: src/components/train/CoachedSessions.jsx
+msgid "4 × 8:00 · 2:00 rest"
+msgstr "4 × 8:00 · 2:00 rest"
+
+#. Coached session structure: intervals × length, rest
+#: src/components/train/CoachedSessions.jsx
+msgid "6 × 3:00 · 3:00 rest"
+msgstr "6 × 3:00 · 3:00 rest"
+
+#. Rowing zone; keep as is
+#: src/components/train/CoachedSessions.jsx
+msgid "AN"
+msgstr "AN"
+
+#. Section heading on phone Train, all capitals
+#: src/components/train/CoachedSessions.jsx
+msgid "COACHED SESSIONS"
+msgstr "COACHED SESSIONS"
+
+#. Coached session name
+#: src/components/train/CoachedSessions.jsx
+msgid "Hard 6 × 3"
+msgstr "Hard 6 × 3"
+
+#. Shown on a Coached session card while the power targets are still loading
+#: src/components/train/CoachedSessions.jsx
+msgid "Loading targets…"
+msgstr "Loading targets…"
+
+#. Coached session name
+#: src/components/train/CoachedSessions.jsx
+msgid "Steady 3 × 12"
+msgstr "Steady 3 × 12"
+
+#. Coached session name
+#: src/components/train/CoachedSessions.jsx
+msgid "Step-down 1000/750/500/250"
+msgstr "Step-down 1000/750/500/250"
+
+#. Coached session name
+#: src/components/train/CoachedSessions.jsx
+msgid "Threshold 4 × 8"
+msgstr "Threshold 4 × 8"
+
+#. Rowing zone; keep as is
+#: src/components/train/CoachedSessions.jsx
+msgid "TR"
+msgstr "TR"
+
+#. Rowing zones; keep as is
+#: src/components/train/CoachedSessions.jsx
+msgid "UT1–AN"
+msgstr "UT1–AN"
+
+#. Rowing zone; keep as is
+#: src/components/train/CoachedSessions.jsx
+msgid "UT2"
+msgstr "UT2"
+
+#. Under the Coached sessions heading
+#: src/components/train/CoachedSessions.jsx
+msgid "Warm up first — main set only."
+msgstr "Warm up first — main set only."

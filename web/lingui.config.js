@@ -106,6 +106,12 @@ export default defineConfig({
       include: VIEWS_SOURCES.map(rooted),
     },
     {
+      // Coached Sessions' words (#983), loaded lazily with the Coached
+      // Sessions module on phone Train, so they stay out of first paint.
+      path: '<rootDir>/src/locales/coached/{locale}',
+      include: ['<rootDir>/src/components/train/CoachedSessions.jsx'],
+    },
+    {
       path: '<rootDir>/src/locales/{locale}',
       include: ['<rootDir>/src'],
       exclude: [
@@ -116,6 +122,7 @@ export default defineConfig({
         '<rootDir>/src/movements/**',
         '**/__tests__/**',
         '**/*.test.*',
+        '<rootDir>/src/components/train/CoachedSessions.jsx',
         ...VIEWS_SOURCES.map(rooted),
       ],
     },

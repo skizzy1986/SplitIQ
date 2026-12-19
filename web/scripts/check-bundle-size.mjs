@@ -280,7 +280,13 @@ const DESKTOP_FIRST_KEYS = [
 ];
 const PHONE_FIRST_KEYS = [DASHBOARD_BOOT, 'src/views/mobile/MobileApp.jsx'];
 const TOOL_ROOTS = MOVEMENTS.map((m) => m.root);
-const DASH_ES_ROOTS = ['src/locales/es.po', 'src/locales/views/es.po'];
+// The lazy Coached Sessions catalog's Spanish (src/locales/coached/es.po, #983)
+// is a dashboard Spanish catalog too: fetched only on choosing Spanish.
+const DASH_ES_ROOTS = [
+  'src/locales/es.po',
+  'src/locales/views/es.po',
+  'src/locales/coached/es.po',
+];
 // The views catalog's English rides in the lazy shells' chunk (App.jsx and
 // MobileApp.jsx import src/i18n/views.js). It has no manifest key, so it is
 // kept off first paint by its words: messages only it holds.

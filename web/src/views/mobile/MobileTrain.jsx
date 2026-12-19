@@ -12,6 +12,7 @@ import WeekStrip from '../../components/train/WeekStrip.jsx';
 import UpNextList from '../../components/train/UpNextList.jsx';
 import EmptyPlanCue from '../../components/train/EmptyPlanCue.jsx';
 import ToolsRow from '../../components/train/ToolsRow.jsx';
+import CoachedSessions from '../../components/train/CoachedSessions.jsx';
 import { SPACE, TYPE } from '../../constants/tokens.js';
 import { useSessions } from '../../hooks/useSessions.js';
 import { useEasyBand } from '../../hooks/useEasyBand.js';
@@ -76,6 +77,14 @@ const PLAN_ENTRY = {
   label: 'Plan a session',
   detail: 'Build your intervals now, no PM5 needed',
   token: 'accent',
+};
+
+const cuesOn = () => {
+  try {
+    return window.localStorage.getItem('splitiq.cues.enabled') === '1';
+  } catch {
+    return false;
+  }
 };
 
 export { ENTRIES, PLAN_ENTRY };
@@ -149,6 +158,7 @@ export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
   // never filtered by the chip (Gate 2, decision 1), then the tools.
   const today = todayIso();
   const chip = picked ?? defaultChip(sessions, today);
+  const showCoached = chip === 'erg' && readLiveErgFlag() && cuesOn();
   const entries =
     chip === 'strength'
       ? [ENTRIES[1]]
@@ -198,6 +208,10 @@ export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
         onStart={onMode}
         locale={i18n.locale}
       />
+
+      {showCoached && (
+        <CoachedSessions locale={i18n.locale} onSelect={() => onMode('erg')} />
+      )}
 
       <Section id="train-week">
         <Trans comment="Section heading, all capitals">THIS WEEK</Trans>

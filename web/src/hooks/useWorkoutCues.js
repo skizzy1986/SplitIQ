@@ -1,13 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { readLiveErgFlag } from '../live-erg/liveErgFlag.js';
 import { bandForInterval } from '../live-erg/intervalModel.js';
-import { playIntent, warmVoice } from '../services/cueRuntime.js';
+import {
+  getCueRuntime,
+  playIntent,
+  warmVoice,
+} from '../services/cueRuntime.js';
+import { getBeatSession, isScriptBusy } from '../services/beatSessionState.js';
 import {
   readCueChatter,
   readCueVoice,
   readCuesEnabled,
 } from '../utils/cueSettings.js';
 import { createCueState, detectCues } from '../utils/cueTriggers.js';
+
+// Cues that keep playing in coached sessions even when a script beat is active.
+// Telemetry cues (zone, rate, hit/miss, split, target announce) give way (#983).
+const KEEP_DURING_SCRIPT = new Set([
+  'go',
+  'rest',
+  'half',
+  'lastmin',
+  'last500',
+  'finish',
+]);
 
 // Runs the cue triggers on each new PM5 sample (#785). Off unless the athlete
 // turned on both the new live screen and Voice cues (beta); then it does
@@ -42,6 +58,22 @@ export function useWorkoutCues({ metrics, tracker, workout, storage }) {
       }
     );
     stateRef.current = state;
-    for (const intent of intents) playIntent(intent, settings.voice);
+    const isCoached = Boolean(getBeatSession().sessionId);
+    const scriptActive =
+      isCoached &&
+      (isScriptBusy() || getCueRuntime().player.hasScriptActivity());
+    for (const intent of intents) {
+      if (isCoached && scriptActive && !KEEP_DURING_SCRIPT.has(intent.event)) {
+        continue;
+      }
+      const nextIntent = isCoached
+        ? {
+            ...intent,
+            protect: intent.event === 'go' || intent.event === 'rest',
+            coachedGoLead: intent.event === 'go',
+          }
+        : intent;
+      playIntent(nextIntent, settings.voice);
+    }
   }, [settings, metrics, tracker, workout]);
 }

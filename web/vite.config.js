@@ -16,6 +16,10 @@ import { HEALTH_NETWORK_ONLY_ROUTE } from './scripts/healthRoute.mjs';
 import { I18N_CODE_ROUTE, I18N_GLOB_IGNORES } from './scripts/i18nChunks.mjs';
 import { resolveAppBuild } from './scripts/appBuild.mjs';
 import { cueCacheName, readVoiceCuesPin } from './scripts/fetch-voice-cues.mjs';
+import {
+  coachedCacheName,
+  readCoachedSessionsPin,
+} from './scripts/fetch-coached-sessions.mjs';
 import { pwaDisplayName } from './src/utils/testersBuild.js';
 
 // The ground was written down in five places — index.html twice, two PWA
@@ -119,6 +123,18 @@ export default defineConfig(({ command }) => ({
             options: {
               cacheName: cueCacheName(readVoiceCuesPin().tag),
               expiration: { maxEntries: 800 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Coached-session clips (#983): fetched at build time into
+            // public/audio/coached, never precached, cached on first use in
+            // its own cache so cues-v1 stays untouched.
+            urlPattern: /\/audio\/coached\/.*\.(mp3|json)$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: coachedCacheName(readCoachedSessionsPin().tag),
+              expiration: { maxEntries: 80 },
               cacheableResponse: { statuses: [200] },
             },
           },

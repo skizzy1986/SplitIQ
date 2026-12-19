@@ -1,16 +1,14 @@
 import { captureError } from '../utils/sentry.js';
 
-// Plays the voice cues (#785) through Web Audio. Not <audio>: a buffer source
-// triggers fast and is scheduled on the audio clock, so a lead and its line
-// sit 220 ms apart to the sample. Whether a Web Audio context in the Android
-// WebView pauses another app's music (Spotify) is not known; the Settings test
-// cue exists to find out on a real phone.
+// Plays the voice cues (#785) and coached-session beats (#983) through Web
+// Audio. Not <audio>: a buffer source triggers fast and is scheduled on the
+// audio clock, so a lead and its line sit 220 ms apart to the sample.
 //
-// One voice at a time. A speaking cue is never cut except by `finish` and
-// cancelAll(). A new P0-P2 cue while speaking waits as the single pending cue;
-// a P3 cue is dropped. A cue past its ttlMs when the slot frees is discarded.
-// Tones never play over speech, except the end sting that follows the finish
-// line (cue.tone.after).
+// One voice at a time. A speaking cue is never cut except by finish (unless
+// waitForScript holds finish for a speaking script beat on a natural end) and
+// cancelAll(). Protected transitions (go/rest in coached sessions) wait in
+// their own slot without ttlMs expiry; script beats wait in their own slot so
+// reactive cues cannot displace them.
 
 // Decoded audio is 32-bit float: about 187 KB a second at 48 kHz. 24 MiB is
 // about two minutes. Not measured on a phone yet (WIRING-SPEC manual test M8).
@@ -32,19 +30,33 @@ export function createCuePlayer({
   nowMs = () => globalThis.performance.now(),
   report = captureError,
   base = '/audio/cues',
+  coachedBase = '/audio/coached',
 } = {}) {
+  const packs = {
+    cues: [base, 'cues.index.json'],
+    coached: [coachedBase, 'coached.index.json'],
+  };
   const cache = new Map();
   const inflight = new Map();
   const listeners = new Set();
-  let index = null;
-  let indexLoading = null;
-  let indexReported = false;
+  const indices = new Map();
+  const indexLoading = new Map();
+  const indexReported = new Set();
   let gains = null;
   let slot = null;
   let pending = null;
+  let protectedPending = null;
+  let scriptPending = null;
+  let heldFinish = null;
   let muted = false;
   let lastToneAt = -Infinity;
   const toneSources = new Set();
+
+  const packInfo = (pack = 'cues') => packs[pack] ?? packs.cues;
+
+  function cacheKey(id, pack = 'cues') {
+    return pack === 'cues' ? id : `${pack}:${id}`;
+  }
 
   function gainsFor(ctx) {
     if (gains?.ctx === ctx) return gains;
@@ -57,26 +69,29 @@ export function createCuePlayer({
     return gains;
   }
 
-  async function getIndex() {
-    if (index) return index;
-    if (!indexLoading) {
-      indexLoading = (async () => {
+  async function getIndex(pack = 'cues') {
+    if (indices.has(pack)) return indices.get(pack);
+    if (!indexLoading.has(pack)) {
+      const [pBase, pIdx] = packInfo(pack);
+      const job = (async () => {
+        let loaded = null;
         try {
-          const res = await fetchFn(`${base}/cues.index.json`);
+          const res = await fetchFn(`${pBase}/${pIdx}`);
           if (!res.ok) throw new Error(`cue index HTTP ${res.status}`);
-          index = await res.json();
+          loaded = await res.json();
+          indices.set(pack, loaded);
         } catch (err) {
-          // Each later cue asks again; the failure is reported once.
-          if (!indexReported) {
-            indexReported = true;
-            report(err, { source: 'cuePlayer', clip: 'cues.index.json' });
+          if (!indexReported.has(pack)) {
+            indexReported.add(pack);
+            report(err, { source: 'cuePlayer', clip: pIdx });
           }
         }
-        indexLoading = null;
-        return index;
+        indexLoading.delete(pack);
+        return loaded;
       })();
+      indexLoading.set(pack, job);
     }
-    return indexLoading;
+    return indexLoading.get(pack);
   }
 
   function evict() {
@@ -89,32 +104,34 @@ export function createCuePlayer({
     }
   }
 
-  function load(id) {
-    const hit = cache.get(id);
+  function load(id, pack = 'cues') {
+    const key = cacheKey(id, pack);
+    const hit = cache.get(key);
     if (hit) {
       // Re-insert so the oldest-used clip is the first to go.
-      cache.delete(id);
-      cache.set(id, hit);
+      cache.delete(key);
+      cache.set(key, hit);
       return Promise.resolve(hit);
     }
-    if (inflight.has(id)) return inflight.get(id);
+    if (inflight.has(key)) return inflight.get(key);
     const ctx = getContext();
+    const [pBase] = packInfo(pack);
     const job = (async () => {
       try {
-        const res = await fetchFn(`${base}/${id}.mp3`);
+        const res = await fetchFn(`${pBase}/${id}.mp3`);
         if (!res.ok) throw new Error(`cue clip HTTP ${res.status}`);
         const decoded = await ctx.decodeAudioData(await res.arrayBuffer());
-        cache.set(id, decoded);
+        cache.set(key, decoded);
         evict();
         return decoded;
       } catch (err) {
-        report(err, { source: 'cuePlayer', clip: id });
+        report(err, { source: 'cuePlayer', clip: key });
         throw err;
       } finally {
-        inflight.delete(id);
+        inflight.delete(key);
       }
     })();
-    inflight.set(id, job);
+    inflight.set(key, job);
     return job;
   }
 
@@ -142,7 +159,31 @@ export function createCuePlayer({
     drain();
   }
 
+  function clearQueues() {
+    pending = protectedPending = scriptPending = heldFinish = null;
+  }
+
   function drain() {
+    if (heldFinish) {
+      const fin = heldFinish;
+      clearQueues();
+      start(fin);
+      return;
+    }
+    if (protectedPending) {
+      const next = protectedPending;
+      protectedPending = null;
+      start(next);
+      return;
+    }
+    if (scriptPending) {
+      const next = scriptPending;
+      scriptPending = null;
+      if (nowMs() - next.queuedAt <= next.ttlMs) {
+        start(next);
+        return;
+      }
+    }
     const next = pending;
     pending = null;
     if (next && nowMs() - next.queuedAt <= next.ttlMs) start(next);
@@ -154,16 +195,22 @@ export function createCuePlayer({
     const ctx = getContext();
     let buffers;
     try {
-      const ids = cue.parts.map((p) => p.id);
-      if (cue.tone) ids.push(cue.tone.id);
-      buffers = await Promise.all(ids.map(load));
+      const loads = cue.parts.map((p) =>
+        load(p.id, p.pack ?? cue.pack ?? 'cues')
+      );
+      if (cue.tone) loads.push(load(cue.tone.id, cue.tone.pack ?? 'cues'));
+      buffers = await Promise.all(loads);
     } catch {
       // load() has already reported it; the cue is skipped.
       free(mine);
       return 'failed';
     }
     if (slot !== mine) return 'cancelled';
-    if (cue.event !== 'finish' && nowMs() - cue.queuedAt > cue.ttlMs) {
+    if (
+      cue.event !== 'finish' &&
+      !cue.protect &&
+      nowMs() - cue.queuedAt > cue.ttlMs
+    ) {
       free(mine);
       return 'stale';
     }
@@ -203,7 +250,7 @@ export function createCuePlayer({
     }
     const done = () => free(mine);
     if (last) last.onended = done;
-    // A suspended context never fires `ended`; this keeps the slot from
+    // A suspended context never fires ended; this keeps the slot from
     // sticking shut.
     setTimeout(done, (end - ctx.currentTime) * 1000 + FREE_SLACK_MS);
     return 'started';
@@ -215,7 +262,7 @@ export function createCuePlayer({
       return 'dropped';
     }
     try {
-      const buf = await load(cue.tone.id);
+      const buf = await load(cue.tone.id, cue.tone.pack ?? 'cues');
       const src = playBuffer(
         ctx,
         buf,
@@ -232,9 +279,8 @@ export function createCuePlayer({
     }
   }
 
-  // cue: { event, priority, ttlMs, parts: [{ id, startMs }], tone }, from
-  // cueStitch. Resolves with what happened to it, for the test button and
-  // the tests; nothing in a live session waits on it.
+  // cue: { event, priority, ttlMs, parts: [{ id, startMs, pack? }], tone,
+  // protect?, script?, waitForScript? }. Resolves with what happened to it.
   async function play(input) {
     if (muted) return 'muted';
     if (!getContext()) return 'no-audio';
@@ -242,11 +288,25 @@ export function createCuePlayer({
     if (!cue.parts.length) return playTone(cue);
     if (slot) {
       if (cue.event === 'finish') {
-        // Finish cuts anything, and nothing waiting may speak after it.
-        pending = null;
+        // Natural finish during a scripted session lets a speaking script beat
+        // finish before playing the finish line and end sting (#983).
+        if (cue.waitForScript && slot.cue?.script) {
+          clearQueues();
+          heldFinish = cue;
+          return 'queued';
+        }
+        clearQueues();
         stopSources(slot.sources);
         slot = null;
         return start(cue);
+      }
+      if (cue.protect) {
+        protectedPending = cue;
+        return 'queued';
+      }
+      if (cue.script) {
+        scriptPending = cue;
+        return 'queued';
       }
       if (cue.priority <= 2) {
         if (!pending || cue.priority <= pending.priority) pending = cue;
@@ -257,28 +317,43 @@ export function createCuePlayer({
     return start(cue);
   }
 
+  function cancelScript() {
+    scriptPending = null;
+    if (slot?.cue?.script) {
+      stopSources(slot.sources);
+      slot = null;
+      drain();
+    }
+  }
+
   function cancelAll() {
-    pending = null;
+    clearQueues();
     if (slot) stopSources(slot.sources);
     slot = null;
     stopSources(toneSources);
     toneSources.clear();
   }
 
-  // Drops what is waiting, but lets the speaking cue and tones finish.
-  function clearPending() {
-    pending = null;
-  }
+  const clearPending = clearQueues;
 
   return {
     getIndex,
     play,
+    cancelScript,
     cancelAll,
     clearPending,
-    warm(ids) {
+    hasScriptActivity: () => Boolean(slot?.cue?.script || scriptPending),
+    warm(ids, pack = 'cues') {
       if (!getContext()) return;
       ids.reduce(
-        (chain, id) => chain.then(() => load(id)).catch(() => {}),
+        (chain, entry) =>
+          chain
+            .then(() =>
+              typeof entry === 'string'
+                ? load(entry, pack)
+                : load(entry.id, entry.pack ?? pack)
+            )
+            .catch(() => {}),
         Promise.resolve()
       );
     },
@@ -295,6 +370,7 @@ export function createCuePlayer({
     dispose() {
       cancelAll();
       cache.clear();
+      indices.clear();
       listeners.clear();
     },
   };

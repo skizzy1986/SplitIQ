@@ -36,3 +36,7 @@ supabase/.temp/
 # Voice-cue clips (#785): fetched by web/scripts/fetch-voice-cues.mjs, not committed.
 # The slim index next to them is tracked.
 web/public/audio/cues/*/
+
+# Coached-session clips and pack index (#983): fetched by
+# web/scripts/fetch-coached-sessions.mjs, not committed.
+web/public/audio/coached/

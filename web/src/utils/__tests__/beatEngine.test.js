@@ -1,0 +1,498 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { createBeatState, restTimingOf, stepBeats } from '../beatEngine.js';
+import {
+  COACHED_SESSIONS,
+  buildCoachedWorkout,
+} from '../../coached/coachedSessions.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+function makeTracker(overrides = {}) {
+  return {
+    phase: 'ready',
+    source: 'pm5',
+    intervalNo: 1,
+    base: { t: 0, d: 0 },
+    splits: [],
+    restS: null,
+    restStart: null,
+    ...overrides,
+  };
+}
+
+function makeSample(overrides = {}) {
+  return {
+    elapsedTime: 0,
+    distance: 0,
+    watts: 200,
+    pace500: 120,
+    rowingState: 1,
+    ...overrides,
+  };
+}
+
+describe('beatEngine — content separation', () => {
+  it('contains no session names, story text or clip stems', () => {
+    const src = readFileSync(resolve(here, '../beatEngine.js'), 'utf8');
+    const forbidden = [
+      'cs_steady',
+      'cs_threshold',
+      'cs_hard',
+      'cs_stepdown',
+      'iv_n-',
+      'iv_last',
+      'Steady 3',
+      'Threshold 4',
+      'Hard 6',
+      'Step-down',
+    ];
+    for (const token of forbidden) {
+      expect(src).not.toContain(token);
+    }
+  });
+});
+
+describe('beatEngine — all four coached manifests', () => {
+  it('replays Steady 3x12 deterministically in order (PM5 programmed)', () => {
+    const session = COACHED_SESSIONS.find((s) => s.id === 'steady');
+    const workout = buildCoachedWorkout('steady', 200);
+    const run = () => {
+      let st = createBeatState();
+      const fired = [];
+      const push = (res) => {
+        st = res.state;
+        for (const intent of res.intents) {
+          fired.push(intent.clips.map((c) => c.stem).join('+'));
+        }
+      };
+      // Connect + ready -> intro
+      push(
+        stepBeats(st, session.manifest, {
+          tracker: makeTracker({ phase: 'ready' }),
+          workout,
+          nowMs: 1000,
+          wallMs: 1000,
+          events: { connected: true, ready: true },
+        })
+      );
+      // Interval 1 at 3:00 (180 s)
+      push(
+        stepBeats(st, session.manifest, {
+          sample: makeSample({ elapsedTime: 180 }),
+          tracker: makeTracker({ phase: 'work', intervalNo: 1 }),
+          workout,
+          nowMs: 181000,
+        })
+      );
+      // Rest 1 starts at 720 s -> enter rest
+      push(
+        stepBeats(st, session.manifest, {
+          sample: makeSample({ elapsedTime: 720 }),
+          tracker: makeTracker({ phase: 'rest', intervalNo: 2 }),
+          workout,
+          nowMs: 721000,
+        })
+      );
+      // Rest cue ended + 2 s (at +5 s into 60 s rest, 55 s remaining)
+      push(
+        stepBeats(st, session.manifest, {
+          sample: makeSample({ elapsedTime: 725 }),
+          tracker: makeTracker({ phase: 'rest', intervalNo: 2 }),
+          workout,
+          nowMs: 726000,
+        })
+      );
+      // Rest 2 starts -> enter rest
+      push(
+        stepBeats(st, session.manifest, {
+          sample: makeSample({ elapsedTime: 1500 }),
+          tracker: makeTracker({ phase: 'rest', intervalNo: 3 }),
+          workout,
+          nowMs: 1501000,
+        })
+      );
+      push(
+        stepBeats(st, session.manifest, {
+          sample: makeSample({ elapsedTime: 1505 }),
+          tracker: makeTracker({ phase: 'rest', intervalNo: 3 }),
+          workout,
+          nowMs: 1506000,
+        })
+      );
+      // Interval 3 at 3:00
+      push(
+        stepBeats(st, session.manifest, {
+          sample: makeSample({ elapsedTime: 1740 }),
+          tracker: makeTracker({
+            phase: 'work',
+            intervalNo: 3,
+            base: { t: 1560, d: 0 },
+          }),
+          workout,
+          nowMs: 1741000,
+        })
+      );
+      return fired;
+    };
+
+    const expected = [
+      'cs_steady_intro-1',
+      'cs_steady_i1_mid-1',
+      'iv_n-2+cs_steady_rest-1',
+      'iv_last-1+cs_steady_last_rest-1',
+      'cs_steady_i3_mid-1',
+    ];
+    expect(run()).toEqual(expected);
+    expect(run()).toEqual(expected);
+  });
+
+  it('replays Threshold 4x8 in Just Row (phone rest source)', () => {
+    const session = COACHED_SESSIONS.find((s) => s.id === 'threshold');
+    const workout = buildCoachedWorkout('threshold', 220);
+    let st = createBeatState();
+    const clips = [];
+    const step = (input) => {
+      const res = stepBeats(st, session.manifest, input);
+      st = res.state;
+      for (const i of res.intents)
+        clips.push(i.clips.map((c) => c.stem).join('+'));
+    };
+
+    step({
+      tracker: makeTracker({ phase: 'ready', source: 'phone' }),
+      workout,
+      nowMs: 0,
+      events: { connected: true, ready: true },
+    });
+    step({
+      sample: makeSample({ elapsedTime: 120 }),
+      tracker: makeTracker({ phase: 'work', source: 'phone', intervalNo: 1 }),
+      workout,
+      nowMs: 120000,
+    });
+    for (let r = 1; r <= 3; r++) {
+      const restStart = r * 600000;
+      step({
+        tracker: makeTracker({
+          phase: 'rest',
+          source: 'phone',
+          intervalNo: r + 1,
+          restS: 120,
+          restStart,
+        }),
+        workout,
+        nowMs: restStart + 45000,
+        wallMs: restStart + 45000,
+      });
+    }
+    step({
+      sample: makeSample({ elapsedTime: 2160 }),
+      tracker: makeTracker({
+        phase: 'work',
+        source: 'phone',
+        intervalNo: 4,
+        base: { t: 1800, d: 0 },
+      }),
+      workout,
+      nowMs: 2160000,
+    });
+
+    expect(clips).toEqual([
+      'cs_threshold_intro-1',
+      'cs_threshold_i1_mid-1',
+      'iv_n-2+cs_threshold_rest-1',
+      'iv_n-3+cs_threshold_rest-1',
+      'iv_last-1+cs_threshold_last_rest-1',
+      'cs_threshold_i4_late-1',
+    ]);
+  });
+
+  it('replays Hard 6x3 and Step-down 1000/750/500/250 completely', () => {
+    const hard = COACHED_SESSIONS.find((s) => s.id === 'hard');
+    const hardW = buildCoachedWorkout('hard', 200);
+    let hSt = createBeatState();
+    const hardClips = [];
+    const hStep = (input) => {
+      const res = stepBeats(hSt, hard.manifest, input);
+      hSt = res.state;
+      for (const i of res.intents)
+        hardClips.push(i.clips.map((c) => c.stem).join('+'));
+    };
+    hStep({
+      tracker: makeTracker({ phase: 'ready' }),
+      workout: hardW,
+      nowMs: 0,
+      events: { connected: true, ready: true },
+    });
+    for (let r = 1; r <= 5; r++) {
+      const t0 = r * 400000;
+      hStep({
+        tracker: makeTracker({ phase: 'rest', intervalNo: r + 1 }),
+        workout: hardW,
+        nowMs: t0,
+      });
+      hStep({
+        tracker: makeTracker({ phase: 'rest', intervalNo: r + 1 }),
+        workout: hardW,
+        nowMs: t0 + 60000,
+      });
+    }
+    expect(hardClips).toEqual([
+      'cs_hard_intro-1',
+      'iv_n-2+cs_hard_rest-1',
+      'iv_n-3+cs_hard_rest-1',
+      'iv_n-4+cs_hard_late_rest-1',
+      'iv_n-5+cs_hard_late_rest-1',
+      'iv_last-1+cs_hard_last_rest-1',
+    ]);
+
+    const sd = COACHED_SESSIONS.find((s) => s.id === 'stepdown');
+    const sdW = buildCoachedWorkout('stepdown', 200);
+    let sSt = createBeatState();
+    const sdClips = [];
+    const sStep = (input) => {
+      const res = stepBeats(sSt, sd.manifest, input);
+      sSt = res.state;
+      for (const i of res.intents)
+        sdClips.push(i.clips.map((c) => c.stem).join('+'));
+    };
+    sStep({
+      tracker: makeTracker({ phase: 'ready' }),
+      workout: sdW,
+      nowMs: 0,
+      events: { connected: true, ready: true },
+    });
+    sStep({
+      sample: makeSample({ elapsedTime: 120, distance: 500 }),
+      tracker: makeTracker({ phase: 'work', intervalNo: 1 }),
+      workout: sdW,
+      nowMs: 120000,
+    });
+    sStep({
+      tracker: makeTracker({ phase: 'rest', intervalNo: 2 }),
+      workout: sdW,
+      nowMs: 240000,
+    });
+    sStep({
+      tracker: makeTracker({ phase: 'rest', intervalNo: 2 }),
+      workout: sdW,
+      nowMs: 285000,
+    });
+    sStep({
+      sample: makeSample({ elapsedTime: 450, distance: 1375 }),
+      tracker: makeTracker({
+        phase: 'work',
+        intervalNo: 2,
+        base: { t: 360, d: 1000 },
+      }),
+      workout: sdW,
+      nowMs: 450000,
+    });
+    sStep({
+      tracker: makeTracker({ phase: 'rest', intervalNo: 3 }),
+      workout: sdW,
+      nowMs: 550000,
+    });
+    sStep({
+      tracker: makeTracker({ phase: 'rest', intervalNo: 3 }),
+      workout: sdW,
+      nowMs: 595000,
+    });
+    sStep({
+      tracker: makeTracker({ phase: 'rest', intervalNo: 4 }),
+      workout: sdW,
+      nowMs: 800000,
+    });
+    sStep({
+      tracker: makeTracker({ phase: 'rest', intervalNo: 4 }),
+      workout: sdW,
+      nowMs: 845000,
+    });
+    expect(sdClips).toEqual([
+      'cs_stepdown_intro-1',
+      'cs_stepdown_1000_mid-1',
+      'iv_n-2+cs_stepdown_r1-1',
+      'cs_stepdown_750_mid-1',
+      'iv_n-3+cs_stepdown_r2-1',
+      'iv_last-1+cs_stepdown_r3-1',
+    ]);
+  });
+});
+
+describe('beatEngine — edge rules & Gate 2 clarifications', () => {
+  const steady = COACHED_SESSIONS.find((s) => s.id === 'steady');
+  const steadyW = buildCoachedWorkout('steady', 200);
+
+  it('drops the intro if firstStroke arrives before connected+ready', () => {
+    const res = stepBeats(createBeatState(), steady.manifest, {
+      tracker: makeTracker({ phase: 'work', intervalNo: 1 }),
+      sample: makeSample({ elapsedTime: 1 }),
+      workout: steadyW,
+      nowMs: 1000,
+      events: { connected: true, ready: false, firstStroke: true },
+    });
+    expect(res.intents).toEqual([]);
+    expect(res.state.missed).toContain('steady_intro');
+  });
+
+  it('skips rest preview when remaining time is < duration + 10 s or unreliable', () => {
+    const th = COACHED_SESSIONS.find((s) => s.id === 'threshold');
+    const thW = buildCoachedWorkout('threshold', 200);
+    // Phone rest with only 12 s left (needs 6 + 10 = 16 s) -> skipped
+    const shortRest = stepBeats(createBeatState(), th.manifest, {
+      tracker: makeTracker({
+        phase: 'rest',
+        source: 'phone',
+        intervalNo: 2,
+        restS: 57,
+        restStart: 0,
+      }),
+      workout: thW,
+      nowMs: 45000,
+      wallMs: 45000,
+    });
+    expect(shortRest.intents).toEqual([]);
+    expect(shortRest.state.missed).toContain('threshold_r1');
+
+    // Unreliable PM5 rest (no planned rest on workout) -> skipped
+    const badW = {
+      type: 'int',
+      ints: [{ work: 480, unit: 's', rest: 0, watts: 195, rate: 25 }],
+    };
+    const timing = restTimingOf(
+      { ...createBeatState(), restAt: 0, restIv: 2 },
+      makeTracker({ phase: 'rest', source: 'pm5', intervalNo: 2 }),
+      badW,
+      45000,
+      45000
+    );
+    expect(timing.reliable).toBe(false);
+  });
+
+  it('skips beats missed while hidden, paused, or muted and never plays them late', () => {
+    let st = createBeatState();
+    const res1 = stepBeats(st, steady.manifest, {
+      sample: makeSample({ elapsedTime: 180, rowingState: 0 }),
+      tracker: makeTracker({ phase: 'work', intervalNo: 1 }),
+      workout: steadyW,
+      nowMs: 180000,
+      events: { hidden: true },
+    });
+    expect(res1.intents).toEqual([]);
+    expect(res1.state.missed).toContain('steady_i1_mid');
+
+    // Visible & rowing again 5 s later -> still never replays
+    const res2 = stepBeats(res1.state, steady.manifest, {
+      sample: makeSample({ elapsedTime: 185, rowingState: 1 }),
+      tracker: makeTracker({ phase: 'work', intervalNo: 1 }),
+      workout: steadyW,
+      nowMs: 185000,
+      events: { visible: true },
+    });
+    expect(res2.intents).toEqual([]);
+  });
+
+  it('suppresses positional narration and prevents replay after genuine disconnect', () => {
+    let st = createBeatState();
+    // Play intro and i1_mid before disconnect
+    st = stepBeats(st, steady.manifest, {
+      tracker: makeTracker({ phase: 'ready' }),
+      workout: steadyW,
+      nowMs: 1000,
+      events: { connected: true, ready: true },
+    }).state;
+    st = stepBeats(st, steady.manifest, {
+      sample: makeSample({ elapsedTime: 180 }),
+      tracker: makeTracker({ phase: 'work', intervalNo: 1 }),
+      workout: steadyW,
+      nowMs: 180000,
+    }).state;
+    expect(st.played).toEqual(['steady_intro', 'steady_i1_mid']);
+
+    // Genuine disconnect
+    st = stepBeats(st, steady.manifest, {
+      events: { disconnected: true },
+    }).state;
+    expect(st.unverified).toBe(true);
+
+    // Reconnect with fresh tracker starting at interval 1 -> no replay, positional skipped
+    const r1 = stepBeats(st, steady.manifest, {
+      tracker: makeTracker({ phase: 'ready' }),
+      workout: steadyW,
+      nowMs: 200000,
+      events: { connected: true, ready: true },
+    });
+    expect(r1.intents).toEqual([]);
+
+    const r2 = stepBeats(r1.state, steady.manifest, {
+      sample: makeSample({ elapsedTime: 180 }),
+      tracker: makeTracker({
+        phase: 'work',
+        intervalNo: 3,
+        base: { t: 0, d: 0 },
+      }),
+      workout: steadyW,
+      nowMs: 380000,
+    });
+    expect(r2.intents).toEqual([]);
+    expect(r2.state.missed).toContain('steady_i3_mid');
+  });
+
+  it('stops interval-naming beats on plan mismatch and preloads next 1-2 beats', () => {
+    const wrongWorkout = {
+      type: 'int',
+      ints: [
+        { work: 720, unit: 's', rest: 60, watts: 125, rate: 19 },
+        { work: 720, unit: 's', rest: 0, watts: 125, rate: 19 },
+      ],
+    };
+    const res = stepBeats(createBeatState(), steady.manifest, {
+      sample: makeSample({ elapsedTime: 180 }),
+      tracker: makeTracker({ phase: 'work', intervalNo: 3 }),
+      workout: wrongWorkout,
+      nowMs: 180000,
+    });
+    expect(res.state.planMismatch).toBe(true);
+    expect(res.intents).toEqual([]);
+
+    // Preload on fresh state includes next 2 beats' clips
+    const fresh = stepBeats(createBeatState(), steady.manifest, {
+      tracker: makeTracker({ phase: 'ready' }),
+      workout: steadyW,
+      nowMs: 0,
+      events: { connected: false, ready: true },
+    });
+    expect(fresh.preload).toEqual([
+      { pack: 'coached', stem: 'cs_steady_intro-1' },
+      { pack: 'coached', stem: 'cs_steady_i1_mid-1' },
+    ]);
+  });
+
+  it('supports wall-time beats anchored to readyConnected (for #987 briefings)', () => {
+    const fixture = {
+      id: 'wall_fixture',
+      kind: 'story',
+      beats: [
+        {
+          id: 'briefing_1',
+          anchor: { wall: { from: 'readyConnected', atS: 40 } },
+          clips: [{ pack: 'story', stem: 'ep01_b1' }],
+          caption: 'Forty seconds to the line.',
+        },
+      ],
+    };
+    let st = stepBeats(createBeatState(), fixture, {
+      wallMs: 10000,
+      events: { connected: true, ready: true },
+    }).state;
+    const early = stepBeats(st, fixture, { wallMs: 45000 });
+    expect(early.intents).toEqual([]);
+    const due = stepBeats(early.state, fixture, { wallMs: 50000 });
+    expect(due.intents).toHaveLength(1);
+    expect(due.intents[0].kind).toBe('story');
+    expect(due.caption).toBe('Forty seconds to the line.');
+  });
+});

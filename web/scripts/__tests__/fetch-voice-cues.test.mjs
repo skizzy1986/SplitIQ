@@ -212,13 +212,19 @@ describe('cues-v1 runtime cache route (vite.config.js)', () => {
         await mod.default({ command: 'build', mode: 'production' });
       }
       return pwa.options.workbox.runtimeCaching
-        .filter((r) => String(r.urlPattern).includes('audio'))
+        .filter((r) => r.urlPattern?.test?.('/audio/cues/dry/go-1.mp3'))
         .map((r) => r.options.cacheName);
     };
     try {
       expect(await pinned('voice-cues-v1')).toEqual(['cues-v1']);
       // A new bank gets a new cache, so no phone keeps the old clips.
       expect(await pinned('voice-cues-v2')).toEqual(['cues-v2']);
+      const coachedCaches = pwa.options.workbox.runtimeCaching
+        .filter((r) =>
+          r.urlPattern?.test?.('/audio/coached/dry/cs_steady_intro-1.mp3')
+        )
+        .map((r) => r.options.cacheName);
+      expect(coachedCaches).toEqual(['coached-sessions-v1']);
     } finally {
       vi.doUnmock('../fetch-voice-cues.mjs');
       vi.resetModules();

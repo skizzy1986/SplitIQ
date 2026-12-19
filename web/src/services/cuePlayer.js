@@ -1,14 +1,16 @@
 import { captureError } from '../utils/sentry.js';
 
-// Plays the voice cues (#785) and coached-session beats (#983) through Web
-// Audio. Not <audio>: a buffer source triggers fast and is scheduled on the
-// audio clock, so a lead and its line sit 220 ms apart to the sample.
+// Plays the voice cues (#785), coached-session beats (#983), and story-session
+// beats (#987) through Web Audio. Not <audio>: a buffer source triggers fast
+// and is scheduled on the audio clock, so a lead and its line sit 220 ms apart
+// to the sample.
 //
 // One voice at a time. A speaking cue is never cut except by finish (unless
-// waitForScript holds finish for a speaking script beat on a natural end) and
-// cancelAll(). Protected transitions (go/rest in coached sessions) wait in
-// their own slot without ttlMs expiry; script beats wait in their own slot so
-// reactive cues cannot displace them.
+// waitForScript holds finish for a speaking script beat on a natural end, or
+// a story closing tail is running) and cancelAll(). Protected transitions
+// (go/rest in coached and story sessions) wait in their own slot without ttlMs
+// expiry; script beats wait in their own slot so reactive cues cannot displace
+// them.
 
 // Decoded audio is 32-bit float: about 187 KB a second at 48 kHz. 24 MiB is
 // about two minutes. Not measured on a phone yet (WIRING-SPEC manual test M8).
@@ -31,10 +33,12 @@ export function createCuePlayer({
   report = captureError,
   base = '/audio/cues',
   coachedBase = '/audio/coached',
+  storyBase = '/audio/story',
 } = {}) {
   const packs = {
     cues: [base, 'cues.index.json'],
     coached: [coachedBase, 'coached.index.json'],
+    story: [storyBase, 'story.index.json'],
   };
   const cache = new Map();
   const inflight = new Map();
@@ -153,9 +157,17 @@ export function createCuePlayer({
     }
   }
 
+  function clearTimers(mine) {
+    if (!mine?.timers) return;
+    for (const id of mine.timers) clearTimeout(id);
+    mine.timers.length = 0;
+  }
+
   function free(mine) {
     if (slot !== mine) return;
+    clearTimers(mine);
     slot = null;
+    mine.cue.onDone?.();
     drain();
   }
 
@@ -190,7 +202,7 @@ export function createCuePlayer({
   }
 
   async function start(cue) {
-    const mine = { cue, sources: [] };
+    const mine = { cue, sources: [], timers: [] };
     slot = mine;
     const ctx = getContext();
     let buffers;
@@ -209,6 +221,7 @@ export function createCuePlayer({
     if (
       cue.event !== 'finish' &&
       !cue.protect &&
+      !cue.tail &&
       nowMs() - cue.queuedAt > cue.ttlMs
     ) {
       free(mine);
@@ -233,8 +246,20 @@ export function createCuePlayer({
     cue.parts.forEach((part, i) => {
       const buf = buffers[i];
       const at = t0 + lead + part.startMs / 1000;
-      const src = playBuffer(ctx, buf, at, g.voice);
+      const isTonePart = part.id.startsWith('tone/');
+      const src = playBuffer(ctx, buf, at, isTonePart ? g.tone : g.voice);
       mine.sources.push(src);
+      if (cue.onPartStart) {
+        const delayMs = Math.max(0, (at - ctx.currentTime) * 1000);
+        if (delayMs === 0 || i === 0) cue.onPartStart(i);
+        else {
+          mine.timers.push(
+            setTimeout(() => {
+              if (slot === mine) cue.onPartStart(i);
+            }, delayMs)
+          );
+        }
+      }
       if (at + buf.duration >= end) {
         end = at + buf.duration;
         last = src;
@@ -252,7 +277,9 @@ export function createCuePlayer({
     if (last) last.onended = done;
     // A suspended context never fires ended; this keeps the slot from
     // sticking shut.
-    setTimeout(done, (end - ctx.currentTime) * 1000 + FREE_SLACK_MS);
+    mine.timers.push(
+      setTimeout(done, (end - ctx.currentTime) * 1000 + FREE_SLACK_MS)
+    );
     return 'started';
   }
 
@@ -280,13 +307,29 @@ export function createCuePlayer({
   }
 
   // cue: { event, priority, ttlMs, parts: [{ id, startMs, pack? }], tone,
-  // protect?, script?, waitForScript? }. Resolves with what happened to it.
+  // protect?, script?, tail?, waitForScript?, onPartStart?, onDone? }.
   async function play(input) {
     if (muted) return 'muted';
     if (!getContext()) return 'no-audio';
     const cue = { ...input, queuedAt: nowMs() };
     if (!cue.parts.length) return playTone(cue);
     if (slot) {
+      if (slot.cue?.tail && !cue.tail) {
+        // A natural-finish story tail plays to completion; reactive cues
+        // (including reactive finish) do not cut it (#987).
+        return 'dropped';
+      }
+      if (cue.tail) {
+        clearQueues();
+        if (slot.cue?.script) {
+          heldFinish = cue;
+          return 'queued';
+        }
+        clearTimers(slot);
+        stopSources(slot.sources);
+        slot = null;
+        return start(cue);
+      }
       if (cue.event === 'finish') {
         // Natural finish during a scripted session lets a speaking script beat
         // finish before playing the finish line and end sting (#983).
@@ -296,6 +339,7 @@ export function createCuePlayer({
           return 'queued';
         }
         clearQueues();
+        clearTimers(slot);
         stopSources(slot.sources);
         slot = null;
         return start(cue);
@@ -319,17 +363,27 @@ export function createCuePlayer({
 
   function cancelScript() {
     scriptPending = null;
-    if (slot?.cue?.script) {
+    if (protectedPending?.script) protectedPending = null;
+    if (heldFinish?.script || heldFinish?.tail) heldFinish = null;
+    if (slot?.cue?.script || slot?.cue?.tail) {
+      clearTimers(slot);
       stopSources(slot.sources);
+      const old = slot;
       slot = null;
+      old.cue.onDone?.();
       drain();
     }
   }
 
   function cancelAll() {
     clearQueues();
-    if (slot) stopSources(slot.sources);
-    slot = null;
+    if (slot) {
+      clearTimers(slot);
+      stopSources(slot.sources);
+      const old = slot;
+      slot = null;
+      old.cue.onDone?.();
+    }
     stopSources(toneSources);
     toneSources.clear();
   }
@@ -342,7 +396,14 @@ export function createCuePlayer({
     cancelScript,
     cancelAll,
     clearPending,
-    hasScriptActivity: () => Boolean(slot?.cue?.script || scriptPending),
+    hasScriptActivity: () =>
+      Boolean(
+        slot?.cue?.script ||
+        slot?.cue?.tail ||
+        scriptPending ||
+        protectedPending?.script ||
+        heldFinish?.tail
+      ),
     warm(ids, pack = 'cues') {
       if (!getContext()) return;
       ids.reduce(

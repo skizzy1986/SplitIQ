@@ -317,6 +317,7 @@ describe('mergeStatus', () => {
       workoutState: 1,
       rowingState: 1,
       strokeRate: 24,
+      strokeRateElapsedTime: 599.5,
       pace500: 12000,
       paceStr: '2:00.0',
       watts: 203,
@@ -1066,6 +1067,38 @@ describe('24-bit sentinel and underflow guard (#980)', () => {
           byteLength: 19,
         })
       );
+    });
+  });
+  describe('mergeStatus 0032 elapsed timestamp (#987)', () => {
+    it('exposes add1.elapsedTime as strokeRateElapsedTime when 0032 is fresh without changing display fields', () => {
+      const sample = mergeStatus(
+        { elapsedTime: 360.5, distance: 1500, workoutState: 1, rowingState: 1 },
+        { elapsedTime: 360.0, strokeRate: 19, currentPace: 12000 },
+        { elapsedTime: 360.0, totalCalories: 90 }
+      );
+      expect(sample.strokeRate).toBe(19);
+      expect(sample.strokeRateElapsedTime).toBe(360.0);
+      expect(sample.pace500).toBe(12000);
+      expect(sample.paceStr).toBe('2:00.0');
+      expect(sample.watts).toBeGreaterThan(0);
+    });
+
+    it('returns null strokeRateElapsedTime when 0032 is missing or stale', () => {
+      const missing = mergeStatus(
+        { elapsedTime: 360.5, distance: 1500, workoutState: 1, rowingState: 1 },
+        null,
+        null
+      );
+      expect(missing.strokeRate).toBeNull();
+      expect(missing.strokeRateElapsedTime).toBeNull();
+
+      const stale = mergeStatus(
+        { elapsedTime: 365.0, distance: 1500, workoutState: 1, rowingState: 1 },
+        { elapsedTime: 360.0, strokeRate: 19, currentPace: 12000 },
+        null
+      );
+      expect(stale.strokeRate).toBeNull();
+      expect(stale.strokeRateElapsedTime).toBeNull();
     });
   });
 });

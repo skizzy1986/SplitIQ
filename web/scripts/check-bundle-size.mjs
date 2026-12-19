@@ -18,10 +18,11 @@
 //   is entry + AuthGate + the MobileApp shell.
 //
 //   TOTAL — every emitted asset, whether or not it ships on first paint. A
-//   loose tripwire at 475 KB (Scott, 29 Nov 2026, #856). A heavy dependency
-//   parked behind a lazy route is still noticed rather than free. Anything
-//   that would go past 475 KB returns to Scott; TOTAL is not raised per PR
-//   under #504.
+//   loose tripwire, 486 KB (raised 475 -> 486 for #987, Scott's Gate 2
+//   Amendment 1, 19 Dec 2026; previously 475 KB, Scott, 29 Nov 2026, #856).
+//   A heavy dependency parked behind a lazy route is still noticed rather
+//   than free. Anything that would go past 486 KB returns to Scott; TOTAL
+//   is not raised per PR under #504.
 //
 // Gating only on TOTAL — which this script did until #331 — makes the check
 // actively hostile to code-splitting: splitting trades a much smaller entry
@@ -201,11 +202,12 @@ import { parsePo } from './i18n-review-sheet.mjs';
 // TOTAL raised 439 -> 475 on 2026-11-29 (Scott, "Approved all. Keep sentry
 // tracking", Australia/Perth, #856: first-load budgets and a one-time
 // tripwire for the rest of #819). TOTAL is no longer raised per slice under
-// #504. It is a loose tripwire: anything that would go past 475 KB returns
-// to Scott. Phone and desktop first-load budgets, below, are the hard
+// #504. It is a loose tripwire: anything that would go past it returns
+// to Scott. Raised 475 -> 486 KB for #987 (Scott's Gate 2 Amendment 1,
+// 19 Dec 2026). Phone and desktop first-load budgets, below, are the hard
 // ratchets for what a logged-in user actually downloads.
 const MAX_ENTRY_GZIP_KB = 208;
-const MAX_TOTAL_GZIP_KB = 475;
+const MAX_TOTAL_GZIP_KB = 486;
 
 // The dashboard's Spanish catalog. Measured 2026-11-13 (i18n PR-1) at 2.8 KB;
 // +~2 KB, to the nearest whole KB. It grows with every translated view (Phase 2+), each
@@ -286,6 +288,7 @@ const DASH_ES_ROOTS = [
   'src/locales/es.po',
   'src/locales/views/es.po',
   'src/locales/coached/es.po',
+  'src/locales/story/es.po',
 ];
 // The views catalog's English rides in the lazy shells' chunk (App.jsx and
 // MobileApp.jsx import src/i18n/views.js). It has no manifest key, so it is
@@ -713,7 +716,7 @@ for (const [label, bytes, budgetKb, advice] of [
     'Total',
     totalBytes,
     MAX_TOTAL_GZIP_KB,
-    'TOTAL is a loose tripwire set at 475 KB (Scott, 29 Nov 2026, #856). A total past 475 KB returns to Scott; do not raise MAX_TOTAL_GZIP_KB in this PR under the old #504 procedure.',
+    "TOTAL is a loose tripwire set at 486 KB (raised from 475 KB for #987, Scott's Gate 2 Amendment 1, 19 Dec 2026). A total past 486 KB returns to Scott; do not raise MAX_TOTAL_GZIP_KB in this PR under the old #504 procedure.",
   ],
   ...movements.flatMap((m) => [
     [

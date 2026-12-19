@@ -112,6 +112,15 @@ export default defineConfig({
       include: ['<rootDir>/src/components/train/CoachedSessions.jsx'],
     },
     {
+      // Story Sessions' words (#987), loaded lazily with Story Sessions
+      // and the live screen, so they stay out of first paint.
+      path: '<rootDir>/src/locales/story/{locale}',
+      include: [
+        '<rootDir>/src/components/train/StorySessions.jsx',
+        '<rootDir>/src/live-erg/StoryCaptions.jsx',
+      ],
+    },
+    {
       path: '<rootDir>/src/locales/{locale}',
       include: ['<rootDir>/src'],
       exclude: [
@@ -123,6 +132,8 @@ export default defineConfig({
         '**/__tests__/**',
         '**/*.test.*',
         '<rootDir>/src/components/train/CoachedSessions.jsx',
+        '<rootDir>/src/components/train/StorySessions.jsx',
+        '<rootDir>/src/live-erg/StoryCaptions.jsx',
         ...VIEWS_SOURCES.map(rooted),
       ],
     },

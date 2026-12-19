@@ -8,10 +8,11 @@
   },
   "scripts": {
     "dev": "vite",
-    "prebuild": "node scripts/fetch-voice-cues.mjs && node scripts/fetch-coached-sessions.mjs",
+    "prebuild": "node scripts/fetch-voice-cues.mjs && node scripts/fetch-coached-sessions.mjs && node scripts/fetch-story-packs.mjs",
     "build": "vite build",
     "cues:fetch": "node scripts/fetch-voice-cues.mjs",
     "coached:fetch": "node scripts/fetch-coached-sessions.mjs",
+    "story:fetch": "node scripts/fetch-story-packs.mjs",
     "preview": "vite preview",
     "size": "node scripts/check-bundle-size.mjs",
     "test": "vitest run",

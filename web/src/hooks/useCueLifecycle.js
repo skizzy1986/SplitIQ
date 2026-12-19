@@ -6,9 +6,11 @@ import {
   getBeatSession,
   getEndReason,
   hasFinishAnnounced,
+  isStorySession,
   markBeatConnected,
   markBeatDisconnected,
   markFinishAnnounced,
+  setBeatCaption,
 } from '../services/beatSessionState.js';
 import {
   markCuesOnboarded,
@@ -51,8 +53,24 @@ export function useCueLifecycle(status, saveState, storage) {
       if (!hasFinishAnnounced()) {
         markFinishAnnounced();
         const manual = getEndReason() === 'manual';
-        const hasScript = Boolean(getBeatSession().sessionId);
+        const session = getBeatSession();
+        const hasScript = Boolean(session.sessionId);
+        const story = isStorySession();
         loadRuntime().then((rt) => {
+          if (story) {
+            if (manual) {
+              rt.getCueRuntime().player.cancelAll?.();
+              setBeatCaption(null);
+              clearBeatSession();
+              return;
+            }
+            if (!session.engineState?.unverified && session.manifest?.tail) {
+              return rt.playStoryTail(session.manifest, {
+                onCaption: setBeatCaption,
+              });
+            }
+            return;
+          }
           if (manual) rt.getCueRuntime().player.cancelScript?.();
           return hasScript
             ? rt.playLifecycle('finish', voice, { waitForScript: !manual })

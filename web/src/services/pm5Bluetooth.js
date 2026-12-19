@@ -195,6 +195,7 @@ export function mergeStatus(general, add1, add2) {
     workoutState: general.workoutState,
     rowingState: general.rowingState,
     strokeRate: a1 ? a1.strokeRate : null,
+    strokeRateElapsedTime: a1 ? a1.elapsedTime : null,
     pace500,
     paceStr: parsePace(pace500),
     // pace500ToWatts(0) is Infinity, so a zero pace has no watts.

@@ -20,6 +20,10 @@ import {
   coachedCacheName,
   readCoachedSessionsPin,
 } from './scripts/fetch-coached-sessions.mjs';
+import {
+  storyCacheName,
+  readStoryPacksPin,
+} from './scripts/fetch-story-packs.mjs';
 import { pwaDisplayName } from './src/utils/testersBuild.js';
 
 // The ground was written down in five places — index.html twice, two PWA
@@ -134,6 +138,18 @@ export default defineConfig(({ command }) => ({
             handler: 'CacheFirst',
             options: {
               cacheName: coachedCacheName(readCoachedSessionsPin().tag),
+              expiration: { maxEntries: 80 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Story-session clips (#987): fetched at build time into
+            // public/audio/story, never precached, cached on first use in
+            // its own cache so cues-v1 and coached stay untouched.
+            urlPattern: /\/audio\/story\/.*\.(mp3|json)$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: storyCacheName(readStoryPacksPin().tag),
               expiration: { maxEntries: 80 },
               cacheableResponse: { statuses: [200] },
             },

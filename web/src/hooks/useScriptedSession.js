@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readLiveErgFlag } from '../live-erg/liveErgFlag.js';
 import { stepBeats } from '../utils/beatEngine.js';
+import { isCheckReserved, stepStoryChecks } from '../utils/storyChecks.js';
 import {
   disableForPlanChange,
   getBeatSession,
   hasFinishAnnounced,
   markFinishAnnounced,
   recordEndReason,
+  setBeatCaption,
+  setBeatCheckState,
   setBeatEngineState,
+  setBeatReserved,
   setScriptBusy,
   subscribeBeatSession,
 } from '../services/beatSessionState.js';
@@ -15,6 +19,7 @@ import {
   getCueRuntime,
   playLifecycle,
   playScriptIntent,
+  playStoryTail,
   warmScriptClips,
 } from '../services/cueRuntime.js';
 import { readCueVoice, readCuesEnabled } from '../utils/cueSettings.js';
@@ -40,8 +45,14 @@ export function useScriptedSession({
   }));
   const [meta, setMeta] = useState(() => {
     const s = getBeatSession();
-    return { id: s.sessionId, manifest: s.manifest };
+    return {
+      id: s.sessionId,
+      manifest: s.manifest,
+      caption: s.caption,
+      plannerStarted: s.plannerStarted,
+    };
   });
+  const [wallTick, setWallTick] = useState(0);
   const lastWarm = useRef('');
   const prevPhase = useRef(tracker?.phase ?? 'ready');
 
@@ -50,9 +61,17 @@ export function useScriptedSession({
       subscribeBeatSession(() => {
         const s = getBeatSession();
         setMeta((prev) =>
-          prev.id === s.sessionId && prev.manifest === s.manifest
+          prev.id === s.sessionId &&
+          prev.manifest === s.manifest &&
+          prev.caption === s.caption &&
+          prev.plannerStarted === s.plannerStarted
             ? prev
-            : { id: s.sessionId, manifest: s.manifest }
+            : {
+                id: s.sessionId,
+                manifest: s.manifest,
+                caption: s.caption,
+                plannerStarted: s.plannerStarted,
+              }
         );
       }),
     []
@@ -60,9 +79,12 @@ export function useScriptedSession({
 
   const manifest = cfg.on && meta.id ? meta.manifest : null;
   const active = Boolean(manifest);
+  const isStory = manifest?.kind === 'story';
 
   const cancelScript = useCallback(() => {
     setScriptBusy(false);
+    setBeatReserved(false);
+    setBeatCaption(null);
     getCueRuntime().player.cancelScript();
   }, []);
 
@@ -75,18 +97,42 @@ export function useScriptedSession({
     }
   }, [active, workout]);
 
+  // Wall-clock tick for story opening briefing so lines and the 0:40 opening
+  // tone fire even when the athlete sits idle before the first stroke.
+  useEffect(() => {
+    if (
+      !active ||
+      !isStory ||
+      !meta.plannerStarted ||
+      (tracker?.phase ?? 'ready') !== 'ready' ||
+      (status !== 'connected' && status !== 'rowing')
+    ) {
+      return;
+    }
+    const id = setInterval(() => setWallTick((n) => n + 1), 500);
+    return () => clearInterval(id);
+  }, [active, isStory, meta.plannerStarted, tracker?.phase, status]);
+
   useEffect(() => {
     if (!active || !manifest) return;
     const before = prevPhase.current;
     const phase = tracker?.phase ?? 'ready';
     prevPhase.current = phase;
 
+    const session = getBeatSession();
     const { player } = getCueRuntime();
     const firstStroke = phase !== 'ready' && before === 'ready';
     if (firstStroke && player.hasScriptActivity()) {
-      const st = getBeatSession().engineState;
-      if (st && st.played.length <= 1 && st.played[0]?.endsWith('_intro')) {
+      const st = session.engineState;
+      const onlyIntro =
+        st &&
+        st.played.length > 0 &&
+        st.played.every(
+          (id) => id.endsWith('_intro') || id.startsWith('ep01_b')
+        );
+      if (onlyIntro) {
         player.cancelScript();
+        setBeatCaption(null);
       }
     }
 
@@ -94,8 +140,24 @@ export function useScriptedSession({
       phase === 'done' && before !== 'done' && tracker?.source === 'phone';
     if (plannedComplete) recordEndReason('plannedComplete');
 
+    let resolvedChecks = null;
+    if (isStory && manifest.checks?.length) {
+      const stepped = stepStoryChecks(session.checkState, manifest.checks, {
+        sample: metrics,
+        tracker,
+        unverified: Boolean(session.engineState?.unverified),
+        disconnected: false,
+      });
+      setBeatCheckState(stepped.state);
+      resolvedChecks = stepped.checks;
+    }
+
+    const ready = isStory
+      ? Boolean(session.plannerStarted && phase === 'ready')
+      : phase === 'ready';
+
     const { state, intents, preload } = stepBeats(
-      getBeatSession().engineState,
+      session.engineState,
       manifest,
       {
         sample: metrics,
@@ -103,9 +165,10 @@ export function useScriptedSession({
         workout,
         nowMs: globalThis.performance.now(),
         wallMs: clock ?? Date.now(),
+        checks: resolvedChecks,
         events: {
           connected: status === 'connected' || status === 'rowing',
-          ready: phase === 'ready',
+          ready,
           firstStroke,
           hidden: typeof document !== 'undefined' && Boolean(document.hidden),
           muted: player.isMuted(),
@@ -127,7 +190,15 @@ export function useScriptedSession({
     if (intents.length) {
       setScriptBusy(true);
       for (const intent of intents) {
-        playScriptIntent(intent, cfg.voice).finally(() =>
+        const cap = intent.caption ?? null;
+        playScriptIntent(intent, cfg.voice, {
+          onPartStart: cap ? () => setBeatCaption(cap) : undefined,
+          onDone: cap
+            ? () => {
+                if (getBeatSession().caption === cap) setBeatCaption(null);
+              }
+            : undefined,
+        }).finally(() =>
           setScriptBusy(getCueRuntime().player.hasScriptActivity())
         );
       }
@@ -135,21 +206,46 @@ export function useScriptedSession({
       setScriptBusy(player.hasScriptActivity());
     }
 
+    if (isStory && manifest.checks?.length) {
+      setBeatReserved(
+        isCheckReserved(
+          manifest.checks,
+          tracker,
+          metrics,
+          state,
+          intents.length > 0 || player.hasScriptActivity()
+        )
+      );
+    }
+
     if (plannedComplete && !hasFinishAnnounced()) {
       markFinishAnnounced();
-      playLifecycle('finish', cfg.voice, { waitForScript: true });
+      if (isStory) {
+        if (!state.unverified && manifest.tail) {
+          playStoryTail(manifest, { onCaption: setBeatCaption });
+        }
+      } else {
+        playLifecycle('finish', cfg.voice, { waitForScript: true });
+      }
     }
-  }, [active, manifest, metrics, tracker, workout, status, clock, cfg.voice]);
+  }, [
+    active,
+    isStory,
+    manifest,
+    metrics,
+    tracker,
+    workout,
+    status,
+    clock,
+    cfg.voice,
+    meta.plannerStarted,
+    wallTick,
+  ]);
 
-  useEffect(() => {
-    if (!active || !manifest || typeof document === 'undefined')
-      return undefined;
-    const onVis = () => {
-      if (document.hidden) setScriptBusy(false);
-    };
-    document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
-  }, [active, manifest]);
-
-  return { active, cancelScript };
+  return {
+    active,
+    isStory,
+    caption: isStory ? meta.caption : null,
+    cancelScript,
+  };
 }

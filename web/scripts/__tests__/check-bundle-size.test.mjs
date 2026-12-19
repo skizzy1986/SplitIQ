@@ -50,6 +50,8 @@ const ES = {
   'src/locales/views/es.po': at('i18n-es-views'),
   // The lazy Coached Sessions catalog's Spanish (#983).
   'src/locales/coached/es.po': at('i18n-es-coached'),
+  // The lazy Story Sessions catalog's Spanish (#987).
+  'src/locales/story/es.po': at('i18n-es-story'),
 };
 const TOOL = Object.fromEntries(
   MOVEMENTS.map(({ id, root }) => [id, at(`anatomy-${stem(root)}`)])
@@ -104,7 +106,7 @@ function fixture() {
       file: TRAIN,
       isDynamicEntry: true,
       imports: ['src/views/mobile/MobileApp.jsx'],
-      dynamicImports: ['src/locales/coached/es.po'],
+      dynamicImports: ['src/locales/coached/es.po', 'src/locales/story/es.po'],
     },
     ...Object.fromEntries(
       Object.entries(ES).map(([key, file]) => [
@@ -238,7 +240,7 @@ describe('check-bundle-size.mjs on a fixture build', () => {
     );
     expect(json.desktopFirstBudgetKb).toBe(322);
     expect(json.phoneFirstBudgetKb).toBe(214);
-    expect(json.budgetKb).toBe(475);
+    expect(json.budgetKb).toBe(486);
     expect(json.dashEsBudgetKb).toBe(16.1);
     expect(files(json.assets)).toEqual(
       sorted([MAIN, CSS, AUTH, TOKENS, APP, OVERVIEW, MOBILE, TRAIN])
@@ -356,22 +358,22 @@ describe('check-bundle-size.mjs on a fixture build', () => {
     expect(json.desktopFirst).toBeGreaterThan(322 * 1024);
   });
 
-  it('fails a total past 475 KB and says it returns to Scott', () => {
+  it('fails a total past 486 KB and says it returns to Scott', () => {
     const fx = fixture();
     // APP is in TOTAL and in the desktop first-load graph, so size it
     // between the desktop budget and the total tripwire, then past both
-    // by going well over 475 KB. The tripwire message must still appear.
-    const over = (475 + 1) * 1024;
+    // by going well over 486 KB. The tripwire message must still appear.
+    const over = (486 + 1) * 1024;
     fx.files[APP] = incompressible(over);
     const { status, stderr, json } = size(fx);
     expect(status).toBe(1);
-    expect(stderr).toMatch(/✖ Total is [\d.]+ KB over the 475 KB/);
+    expect(stderr).toMatch(/✖ Total is [\d.]+ KB over the 486 KB/);
     expect(stderr).toContain('returns to Scott');
     expect(stderr).toContain(
       'do not raise MAX_TOTAL_GZIP_KB in this PR under the old #504 procedure'
     );
     expect(stderr).not.toContain('raise MAX_TOTAL_GZIP_KB deliberately (#504)');
-    expect(json.total).toBeGreaterThan(475 * 1024);
+    expect(json.total).toBeGreaterThan(486 * 1024);
   });
 
   it.each([
@@ -521,5 +523,27 @@ describe("the lazy Coached Sessions catalog's Spanish (#983)", () => {
     expect(stderr).toMatch(
       /✖ Dashboard Spanish catalog is [\d.]+ KB over the 16.1 KB/
     );
+  });
+});
+
+describe('the lazy Story Sessions Spanish catalog (#987)', () => {
+  const STORY_ES = ES['src/locales/story/es.po'];
+
+  it('counts story/es once, in the Spanish catalogs and not in the dashboard total', () => {
+    const { status, json } = size(fixture());
+    expect(status).toBe(0);
+    expect(files(json.dashEsAssets)).toContain(base(STORY_ES));
+    expect(
+      json.dashEsAssets.filter((a) => a.file === base(STORY_ES))
+    ).toHaveLength(1);
+    expect(files(json.assets)).not.toContain(base(STORY_ES));
+  });
+
+  it('counts story/es against the unchanged 16.1 KB Spanish budget', () => {
+    const fx = fixture();
+    fx.files[STORY_ES] = incompressible(17 * 1024);
+    const { status, stderr } = size(fx);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/dash es|Spanish/i);
   });
 });

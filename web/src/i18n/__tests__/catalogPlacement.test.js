@@ -47,18 +47,19 @@ const MACRO_IMPORT = /from\s+['"]@lingui\/(?:core|react)\/macro['"]/;
 // when lingui.config.js extracts it into that catalog AND excludes it from
 // both the boot catalog and the views catalog; otherwise it is still unlisted.
 const COACHED_CATALOG = '<rootDir>/src/locales/coached/{locale}';
+const STORY_CATALOG = '<rootDir>/src/locales/story/{locale}';
 const rooted = (f) => '<rootDir>/' + f;
-function coachedSources(config = linguiConfig) {
+function lazyCatalogSources(catalogPath, config = linguiConfig) {
   const { catalogs } = config;
-  const coached = catalogs.find((c) => c.path === COACHED_CATALOG);
-  if (!coached) return [];
+  const cat = catalogs.find((c) => c.path === catalogPath);
+  if (!cat) return [];
   const boot = catalogs.find(
     (c) => c.path === '<rootDir>/src/locales/{locale}'
   );
   const views = catalogs.find(
     (c) => c.path === '<rootDir>/src/locales/views/{locale}'
   );
-  return (coached.include ?? [])
+  return (cat.include ?? [])
     .filter((f) => f.startsWith('<rootDir>/'))
     .map((f) => f.slice('<rootDir>/'.length))
     .filter(
@@ -67,6 +68,10 @@ function coachedSources(config = linguiConfig) {
         !(views?.include ?? []).includes(rooted(f))
     );
 }
+const coachedSources = (config = linguiConfig) =>
+  lazyCatalogSources(COACHED_CATALOG, config);
+const storySources = (config = linguiConfig) =>
+  lazyCatalogSources(STORY_CATALOG, config);
 
 // messageFiles: files that import a Lingui macro, so extraction reads them.
 // allFiles: every source file. A VIEWS_SOURCES entry may use Lingui without
@@ -137,7 +142,7 @@ describe('dashboard catalog placement', () => {
         allFiles: files.map((f) => f.path),
         viewsSources: VIEWS_SOURCES,
         bootAllowlist: BOOT_ALLOWLIST,
-        lazySources: coachedSources(),
+        lazySources: [...coachedSources(), ...storySources()],
       })
     ).toEqual({
       unlisted: [],
@@ -290,5 +295,27 @@ describe('the lazy Coached Sessions catalog', () => {
         lazySources: [COACHED],
       }).unlisted
     ).toEqual(['src/views/New.jsx']);
+  });
+});
+
+describe('the lazy Story Sessions catalog', () => {
+  const STORY = 'src/components/train/StorySessions.jsx';
+  const CAPTIONS = 'src/live-erg/StoryCaptions.jsx';
+
+  it('places StorySessions.jsx and StoryCaptions.jsx in the lazy story catalog, not views or boot', () => {
+    expect(storySources()).toEqual([STORY, CAPTIONS]);
+    expect(VIEWS_SOURCES).not.toContain(STORY);
+    expect(VIEWS_SOURCES).not.toContain(CAPTIONS);
+    expect(BOOT_ALLOWLIST).not.toContain(STORY);
+    expect(BOOT_ALLOWLIST).not.toContain(CAPTIONS);
+  });
+
+  it('does not place a story source that the boot catalog still extracts', () => {
+    const catalogs = linguiConfig.catalogs.map((c) =>
+      c.path === '<rootDir>/src/locales/{locale}'
+        ? { ...c, exclude: c.exclude.filter((e) => e !== rooted(STORY)) }
+        : c
+    );
+    expect(storySources({ catalogs })).toEqual([CAPTIONS]);
   });
 });

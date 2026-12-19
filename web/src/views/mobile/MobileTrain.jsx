@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { msg } from '@lingui/core/macro';
 import ErgLiveView from '../ErgLiveView.jsx';
@@ -13,6 +13,11 @@ import UpNextList from '../../components/train/UpNextList.jsx';
 import EmptyPlanCue from '../../components/train/EmptyPlanCue.jsx';
 import ToolsRow from '../../components/train/ToolsRow.jsx';
 import CoachedSessions from '../../components/train/CoachedSessions.jsx';
+// Story Sessions (#987) load lazily so their code and captions stay out of
+// the MobileTrain chunk.
+const StorySessions = lazy(
+  () => import('../../components/train/StorySessions.jsx')
+);
 import { SPACE, TYPE } from '../../constants/tokens.js';
 import { useSessions } from '../../hooks/useSessions.js';
 import { useEasyBand } from '../../hooks/useEasyBand.js';
@@ -211,6 +216,11 @@ export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
 
       {showCoached && (
         <CoachedSessions locale={i18n.locale} onSelect={() => onMode('erg')} />
+      )}
+      {showCoached && (
+        <Suspense fallback={null}>
+          <StorySessions locale={i18n.locale} onSelect={() => onMode('erg')} />
+        </Suspense>
       )}
 
       <Section id="train-week">

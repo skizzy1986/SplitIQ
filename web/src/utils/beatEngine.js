@@ -194,6 +194,10 @@ export function stepBeats(prev, manifest, input = {}) {
 
   const paused = sample?.rowingState === 0;
   const blocked = Boolean(ev.hidden || ev.muted || paused);
+  // Before the first stroke a real PM5 reports rowingState 0 (idle, flywheel
+  // stopped), which is not a pause. Pre-stroke ready / readyConnected beats
+  // are gated only on hidden or muted (#987 Gate 3 Round 1).
+  const preStrokeBlocked = Boolean(ev.hidden || ev.muted);
   const usable = Boolean(
     !s.unverified && !paused && !ev.hidden && tracker && sample
   );
@@ -212,6 +216,7 @@ export function stepBeats(prev, manifest, input = {}) {
         id: beat.id,
         kind: beat.kind ?? manifest?.kind ?? 'coached',
         clips: r.clips,
+        caption: r.caption,
         anchor: a,
         priority: beat.priority ?? 1,
         protect: Boolean(beat.protect),
@@ -240,15 +245,24 @@ export function stepBeats(prev, manifest, input = {}) {
     if (a.event === 'ready') {
       if (s.stroked || s.unverified) miss(beat.id);
       else if (ev.connected && ev.ready)
-        blocked ? miss(beat.id) : emit(beat, a);
+        preStrokeBlocked ? miss(beat.id) : emit(beat, a);
       continue;
     }
 
     if (a.wall?.from === 'readyConnected') {
+      if (beat.skipOnStroke && s.stroked) {
+        miss(beat.id);
+        continue;
+      }
+      if (a.onFirstStroke && ev.firstStroke) {
+        preStrokeBlocked || s.unverified ? miss(beat.id) : emit(beat, a);
+        continue;
+      }
       if (s.readyAt == null) continue;
       const el = (wallMs - s.readyAt) / 1000;
       if (el < a.wall.atS) continue;
-      if (el > a.wall.atS + expS || blocked) miss(beat.id);
+      if (el > a.wall.atS + expS || preStrokeBlocked || s.unverified)
+        miss(beat.id);
       else emit(beat, a);
       continue;
     }

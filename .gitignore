@@ -40,3 +40,5 @@ web/public/audio/cues/*/
 # Coached-session clips and pack index (#983): fetched by
 # web/scripts/fetch-coached-sessions.mjs, not committed.
 web/public/audio/coached/
+# web/scripts/fetch-story-packs.mjs, not committed.
+web/public/audio/story/

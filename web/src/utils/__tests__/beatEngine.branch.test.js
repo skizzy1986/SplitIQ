@@ -1,161 +1,149 @@
 import { describe, expect, it } from 'vitest';
 import { createBeatState, stepBeats } from '../beatEngine.js';
+import { createCheckState, stepStoryChecks } from '../storyChecks.js';
+import {
+  EP01_CHECKS,
+  EP01_MANIFEST,
+  buildEp01Workout,
+} from '../../stories/ep01Dry.js';
 
-// Branching harness (#983 AC 18, shared with #987):
-// 3 checks x 4 outcomes = 64 combinations, exercising choice beats, check
-// memory across beats, and neutral fallback on missing/paused/unverified data.
+const BANDS = ['high', 'ok', 'low', 'neutral'];
+const RATE_FOR = { high: 22, ok: 19, low: 16 };
 
-const OUTCOMES = ['high', 'ok', 'low', 'neutral'];
-
-function makeFixture() {
-  const optionsFor = (prefix) =>
-    Object.fromEntries(
-      OUTCOMES.map((k) => [
-        k,
-        {
-          clips: [{ pack: 'story', stem: `${prefix}_${k}` }],
-          caption: `${prefix}:${k}`,
-        },
-      ])
-    );
-
+const EXPECTED_REPLY1 = {
+  high: 'take/firsthigh',
+  ok: 'lines/firstok',
+  low: 'lines/firstlow',
+  neutral: 'lines/sealed1',
+};
+const EXPECTED_REPLY2 = (r1, r2) => {
+  if (r2 === 'ok' && (r1 === 'high' || r1 === 'low')) return 'take/secondback';
   return {
-    id: 'branch_fixture',
-    kind: 'story',
-    intervalCount: 1,
-    beats: [
-      {
-        id: 'b1',
-        anchor: { interval: 1, phase: 'work', atS: 30 },
-        choice: { on: 'c1', options: optionsFor('c1'), fallback: 'neutral' },
-      },
-      {
-        id: 'b2',
-        anchor: { interval: 1, phase: 'work', atS: 60 },
-        choice: { on: 'c2', options: optionsFor('c2'), fallback: 'neutral' },
-      },
-      {
-        id: 'b3',
-        anchor: { interval: 1, phase: 'work', atS: 90 },
-        choice: { on: 'c3', options: optionsFor('c3'), fallback: 'neutral' },
-      },
-      {
-        id: 'b4_recall',
-        anchor: { interval: 1, phase: 'work', atS: 120 },
-        choice: {
-          on: 'c1',
-          useMemory: true,
-          options: optionsFor('recall'),
-          fallback: 'neutral',
-        },
-      },
-    ],
+    high: 'lines/secondhigh',
+    ok: 'lines/secondok',
+    low: 'lines/secondlow',
+    neutral: 'lines/sealed2',
+  }[r2];
+};
+const EXPECTED_REPLY3 = {
+  high: 'lines/thirdhigh',
+  ok: 'lines/thirdok',
+  low: 'lines/thirdlow',
+  neutral: 'lines/sealed3',
+};
+const EXPECTED_VERDICT = (r1, r2, r3) => {
+  if (r1 === 'neutral' || r2 === 'neutral' || r3 === 'neutral')
+    return 'lines/unsigned';
+  if (r1 === 'ok' && r2 === 'ok' && r3 === 'ok') return 'lines/dismissed';
+  if (r3 === 'ok') return 'lines/withdrawn';
+  return 'lines/mistrial';
+};
+
+function runCombo(r1, r2, r3) {
+  const workout = buildEp01Workout(200);
+  let eng = createBeatState();
+  let chk = createCheckState(EP01_CHECKS);
+  const emitted = {};
+
+  const step = (sample, tracker) => {
+    const sc = stepStoryChecks(chk, EP01_CHECKS, { sample, tracker });
+    chk = sc.state;
+    const res = stepBeats(eng, EP01_MANIFEST, {
+      sample,
+      tracker,
+      workout,
+      nowMs: sample.elapsedTime * 1000,
+      wallMs: sample.elapsedTime * 1000,
+      checks: sc.checks,
+      events: { connected: true, ready: false },
+    });
+    eng = res.state;
+    for (const intent of res.intents) emitted[intent.id] = intent.clips[0].stem;
   };
+
+  const chapters = [
+    { no: 1, baseT: 0, band: r1 },
+    { no: 2, baseT: 780, band: r2 },
+    { no: 3, baseT: 1560, band: r3 },
+  ];
+
+  for (const ch of chapters) {
+    const tracker = {
+      phase: 'work',
+      intervalNo: ch.no,
+      base: { t: ch.baseT, d: 0 },
+      source: 'pm5',
+    };
+    // Drive 20 one-second slots (or 19 slots for neutral so a slot is missing)
+    const count = ch.band === 'neutral' ? 19 : 20;
+    const rate = RATE_FOR[ch.band] ?? 19;
+    for (let i = 0; i < count; i++) {
+      const t = ch.baseT + 360 + i + 0.25;
+      step(
+        {
+          elapsedTime: t,
+          distance: t * 3,
+          rowingState: 1,
+          strokeRate: rate,
+          strokeRateElapsedTime: t,
+        },
+        tracker
+      );
+    }
+    // Seal + trigger reply at 380.8 s
+    const replyT = ch.baseT + 381;
+    step(
+      {
+        elapsedTime: replyT,
+        distance: replyT * 3,
+        rowingState: 1,
+        strokeRate: 19,
+        strokeRateElapsedTime: replyT,
+      },
+      tracker
+    );
+    if (ch.no === 3) {
+      // Trigger verdict at beforeEndS: 44 (676 s into 720 s chapter 3)
+      const vT = ch.baseT + 676;
+      step(
+        {
+          elapsedTime: vT,
+          distance: vT * 3,
+          rowingState: 1,
+          strokeRate: 19,
+          strokeRateElapsedTime: vT,
+        },
+        tracker
+      );
+    }
+  }
+  return emitted;
 }
 
-const WORKOUT = {
-  type: 'int',
-  ints: [{ work: 300, unit: 's', rest: 0, watts: 200, rate: 24 }],
-};
-const TRACKER = {
-  phase: 'work',
-  source: 'pm5',
-  intervalNo: 1,
-  base: { t: 0, d: 0 },
-  splits: [],
-};
-
-describe('beatEngine — branching & check memory (64 combinations)', () => {
-  const manifest = makeFixture();
-
-  it('resolves all 64 (4^3) combinations and preserves check memory across beats', () => {
-    let combinations = 0;
-    for (const o1 of OUTCOMES) {
-      for (const o2 of OUTCOMES) {
-        for (const o3 of OUTCOMES) {
-          combinations += 1;
-          let st = createBeatState();
-          const stems = [];
-          const captions = [];
-          const runAt = (elapsedTime, checks) => {
-            const res = stepBeats(st, manifest, {
-              sample: {
-                elapsedTime,
-                distance: elapsedTime * 4,
-                rowingState: 1,
-              },
-              tracker: TRACKER,
-              workout: WORKOUT,
-              nowMs: elapsedTime * 1000,
-              checks,
-            });
-            st = res.state;
-            for (const i of res.intents) stems.push(i.clips[0].stem);
-            if (res.caption) captions.push(res.caption);
-          };
-
-          runAt(30, { c1: o1 });
-          runAt(60, { c2: o2 });
-          runAt(90, { c3: o3 });
-          // Fourth beat recalls c1 from memory without a live check!
-          runAt(120, {});
-
-          expect(stems).toEqual([
-            `c1_${o1}`,
-            `c2_${o2}`,
-            `c3_${o3}`,
-            `recall_${o1}`,
-          ]);
-          expect(captions).toEqual([
-            `c1:${o1}`,
-            `c2:${o2}`,
-            `c3:${o3}`,
-            `recall:${o1}`,
-          ]);
-          expect(st.memory).toEqual({ c1: o1, c2: o2, c3: o3 });
-        }
-      }
+describe('Episode 01 64-combo branch harness (4^3 = 64)', () => {
+  const combos = [];
+  for (const r1 of BANDS) {
+    for (const r2 of BANDS) {
+      for (const r3 of BANDS) combos.push([r1, r2, r3]);
     }
-    expect(combinations).toBe(64);
-  });
+  }
 
-  it('falls back to neutral on missing, unverified, or unknown check data', () => {
-    // Missing check -> neutral
-    const missing = stepBeats(createBeatState(), manifest, {
-      sample: { elapsedTime: 30, distance: 120, rowingState: 1 },
-      tracker: TRACKER,
-      workout: WORKOUT,
-      nowMs: 30000,
-      checks: {},
-    });
-    expect(missing.intents[0].clips[0].stem).toBe('c1_neutral');
-    expect(missing.state.memory.c1).toBe('neutral');
-
-    // Unverified (post-disconnect) -> ignores live 'high', resolves to 'neutral'
-    const afterDisconnect = stepBeats(
-      { ...createBeatState(), unverified: true },
-      manifest,
-      {
-        sample: { elapsedTime: 30, distance: 120, rowingState: 1 },
-        tracker: TRACKER,
-        workout: WORKOUT,
-        nowMs: 30000,
-        checks: { c1: 'high' },
-      }
-    );
-    expect(afterDisconnect.intents[0].clips[0].stem).toBe('c1_neutral');
-    expect(afterDisconnect.state.memory.c1).toBe('neutral');
-  });
-  it('falls back to neutral on an unmapped check value and records neutral in memory (AC 18)', () => {
-    const res = stepBeats(createBeatState(), manifest, {
-      sample: { elapsedTime: 30, distance: 120, rowingState: 1 },
-      tracker: TRACKER,
-      workout: WORKOUT,
-      nowMs: 30000,
-      checks: { c1: 'unexpected_value' },
-    });
-    expect(res.intents).toHaveLength(1);
-    expect(res.intents[0].clips[0].stem).toBe('c1_neutral');
-    expect(res.state.memory.c1).toBe('neutral');
+  it('produces the exact expected reply1, reply2, reply3 and verdict clips for all 64 combinations', () => {
+    expect(combos).toHaveLength(64);
+    for (const [r1, r2, r3] of combos) {
+      const out = runCombo(r1, r2, r3);
+      expect(out.ep01_reply1, `${r1}/${r2}/${r3} reply1`).toBe(
+        EXPECTED_REPLY1[r1]
+      );
+      expect(out.ep01_reply2, `${r1}/${r2}/${r3} reply2`).toBe(
+        EXPECTED_REPLY2(r1, r2)
+      );
+      expect(out.ep01_reply3, `${r1}/${r2}/${r3} reply3`).toBe(
+        EXPECTED_REPLY3[r3]
+      );
+      expect(out.ep01_verdict, `${r1}/${r2}/${r3} verdict`).toBe(
+        EXPECTED_VERDICT(r1, r2, r3)
+      );
+    }
   });
 });

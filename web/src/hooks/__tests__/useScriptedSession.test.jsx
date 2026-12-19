@@ -24,6 +24,7 @@ const runtimeMock = vi.hoisted(() => ({
   warmVoice: vi.fn(),
   warmScriptClips: vi.fn(),
   playLifecycle: vi.fn().mockResolvedValue('started'),
+  playStoryTail: vi.fn().mockResolvedValue('started'),
   cancelScript: vi.fn(),
   hasScriptActivity: vi.fn(() => false),
   detected: [],
@@ -36,6 +37,7 @@ vi.mock('../../services/cueRuntime.js', () => ({
   warmVoice: (...args) => runtimeMock.warmVoice(...args),
   warmScriptClips: (...args) => runtimeMock.warmScriptClips(...args),
   playLifecycle: (...args) => runtimeMock.playLifecycle(...args),
+  playStoryTail: (...args) => runtimeMock.playStoryTail(...args),
   getCueRuntime: () => ({
     player: {
       cancelScript: runtimeMock.cancelScript,
@@ -441,5 +443,145 @@ describe('LiveErgSessionView — manual END in a coached session', () => {
     expect(getEndReason()).toBe('manual');
     expect(runtimeMock.cancelScript).toHaveBeenCalled();
     expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useScriptedSession — Story Session Episode 01 (#987)', () => {
+  it('waits for planner Start before starting briefing, plays 0:40 opening tone independently, and skips leftover briefing on early stroke', async () => {
+    const { EP01_ID, EP01_MANIFEST, buildEp01Workout } =
+      await import('../../stories/ep01Dry.js');
+    const { markPlannerStarted } =
+      await import('../../services/beatSessionState.js');
+    const workout = buildEp01Workout(200);
+    selectBeatSession(EP01_ID, planSignatureOf(workout), EP01_MANIFEST);
+    const readyTracker = {
+      phase: 'ready',
+      intervalNo: 0,
+      base: null,
+      source: 'pm5',
+    };
+    // Real idle PM5 before the first stroke: workoutState 0, rowingState 0.
+    const idle = {
+      elapsedTime: 0,
+      distance: 0,
+      workoutState: 0,
+      rowingState: 0,
+      strokeRate: 0,
+      strokeRateElapsedTime: 0,
+    };
+
+    function Harness({ tracker, metrics, clock }) {
+      useScriptedSession({
+        metrics,
+        tracker,
+        workout,
+        status: 'connected',
+        clock,
+        storage: window.localStorage,
+      });
+      return null;
+    }
+
+    // Idle PM5 samples before planner Start must NOT consume briefing
+    const { rerender } = render(
+      <Harness tracker={readyTracker} metrics={idle} clock={10000} />
+    );
+    await act(async () => {});
+    rerender(<Harness tracker={readyTracker} metrics={idle} clock={60000} />);
+    await act(async () => {});
+    expect(runtimeMock.playScriptIntent).not.toHaveBeenCalled();
+    expect(getBeatSession().engineState?.readyAt).toBeNull();
+
+    // Planner Start pressed -> briefing begins at clock 60000
+    act(() => {
+      markPlannerStarted();
+    });
+    rerender(<Harness tracker={readyTracker} metrics={idle} clock={60000} />);
+    await act(async () => {});
+    expect(getBeatSession().engineState?.readyAt).toBe(60000);
+    for (const clock of [61000, 70000, 76000, 87000, 95000]) {
+      rerender(<Harness tracker={readyTracker} metrics={idle} clock={clock} />);
+      await act(async () => {});
+    }
+    expect(runtimeMock.playScriptIntent.mock.calls.map(([i]) => i.id)).toEqual([
+      'ep01_b1_summons',
+      'ep01_b2_witness',
+      'ep01_b3_plan',
+      'ep01_b4_marks',
+      'ep01_b5_ready',
+    ]);
+
+    // 40 s later with no stroke -> opening tone fires independently
+    rerender(<Harness tracker={readyTracker} metrics={idle} clock={100000} />);
+    await act(async () => {});
+    expect(
+      runtimeMock.playScriptIntent.mock.calls.map(([i]) => i.id)
+    ).toContain('ep01_open_tone');
+  });
+
+  it('triggers Just Row closing sequence on verified 3rd-interval completion and blocks it when unverified', async () => {
+    const { EP01_ID, EP01_MANIFEST, buildEp01Workout } =
+      await import('../../stories/ep01Dry.js');
+    const { markBeatConnected, markBeatDisconnected } =
+      await import('../../services/beatSessionState.js');
+    const workout = buildEp01Workout(200);
+    selectBeatSession(EP01_ID, planSignatureOf(workout), EP01_MANIFEST);
+
+    function Harness({ tracker, metrics }) {
+      useScriptedSession({
+        metrics,
+        tracker,
+        workout,
+        status: 'rowing',
+        clock: 2400000,
+        storage: window.localStorage,
+      });
+      return null;
+    }
+
+    const work3 = {
+      phase: 'work',
+      intervalNo: 3,
+      base: { t: 1560, d: 0 },
+      source: 'phone',
+    };
+    const done3 = {
+      phase: 'done',
+      intervalNo: 3,
+      base: { t: 1560, d: 0 },
+      source: 'phone',
+    };
+    const sample = {
+      elapsedTime: 2280,
+      distance: 7000,
+      rowingState: 1,
+      strokeRate: 19,
+      strokeRateElapsedTime: 2280,
+    };
+
+    const { rerender, unmount } = render(
+      <Harness tracker={work3} metrics={sample} />
+    );
+    await act(async () => {});
+    runtimeMock.playStoryTail.mockClear();
+    rerender(<Harness tracker={done3} metrics={sample} />);
+    await act(async () => {});
+    expect(runtimeMock.playStoryTail).toHaveBeenCalledTimes(1);
+    expect(runtimeMock.playLifecycle).not.toHaveBeenCalled();
+    unmount();
+
+    // Unverified completion after disconnect must NOT trigger closing sequence
+    clearBeatSession();
+    runtimeMock.playStoryTail.mockClear();
+    selectBeatSession(EP01_ID, planSignatureOf(workout), EP01_MANIFEST);
+    markBeatConnected();
+    markBeatDisconnected();
+    const { rerender: rerender2 } = render(
+      <Harness tracker={work3} metrics={sample} />
+    );
+    await act(async () => {});
+    rerender2(<Harness tracker={done3} metrics={sample} />);
+    await act(async () => {});
+    expect(runtimeMock.playStoryTail).not.toHaveBeenCalled();
   });
 });

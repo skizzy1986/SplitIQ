@@ -382,3 +382,34 @@ describe('LiveErgSession warm-up and cool-down labels (#784 Slice 1)', () => {
     }
   });
 });
+
+it('removes the send panel when a work sample arrives during a send', async () => {
+  const store = memory();
+  store.setItem('splitiq.liveErg.workout', JSON.stringify(plan));
+  let resolve;
+  const send = vi.fn(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      })
+  );
+  const pm5Send = { send, blocked: null, hasSent: false, isSent: () => false };
+  const { rerender } = render(
+    <LiveErgSessionView storage={store} pm5Send={pm5Send} />
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Send to PM5' }));
+  expect(screen.getByText(/Sending to the PM5/)).toBeInTheDocument();
+  rerender(
+    <LiveErgSessionView
+      storage={store}
+      pm5Send={pm5Send}
+      metrics={sample(1, 2, 5)}
+    />
+  );
+  expect(screen.queryByText(/Sending to the PM5/)).not.toBeInTheDocument();
+  expect(screen.getByTestId('live-erg-session')).toHaveAttribute(
+    'data-phase',
+    'work'
+  );
+  resolve({ ok: true });
+});

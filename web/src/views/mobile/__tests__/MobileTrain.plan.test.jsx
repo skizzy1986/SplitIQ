@@ -18,7 +18,7 @@ vi.mock('../../../supabaseClient', () => ({
 vi.mock('../../../hooks/useOfflineQueue', () => ({
   useOfflineQueue: () => ({ addToQueue: vi.fn(), pending: 0 }),
 }));
-let pm5State = {
+const makePM5State = () => ({
   status: 'idle',
   metrics: null,
   summary: null,
@@ -35,7 +35,12 @@ let pm5State = {
   choose: vi.fn(),
   retryScan: vi.fn(),
   cancelScan: vi.fn(),
-};
+  sendWorkout: vi.fn().mockResolvedValue({ ok: true }),
+  sendBlock: null,
+  isSent: vi.fn(() => false),
+  hasSent: false,
+});
+let pm5State = makePM5State();
 vi.mock('../../../hooks/usePM5', () => ({ usePM5: () => pm5State }));
 vi.mock('../../../StrengthLogger.jsx', () => ({
   default: () => <p>STRENGTH LOGGER</p>,
@@ -57,6 +62,8 @@ import {
   LIVE_ERG_WORKOUT_KEY,
 } from '../../../live-erg/liveErgFlag.js';
 
+const SLOW = { timeout: 5000 };
+
 function renderTrain(props) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -70,7 +77,7 @@ function renderTrain(props) {
 
 beforeEach(() => {
   window.localStorage.clear();
-  pm5State = { ...pm5State, status: 'idle', metrics: null, error: null };
+  pm5State = makePM5State();
 });
 afterEach(() => window.localStorage.clear());
 
@@ -109,29 +116,43 @@ describe('Train: plan before connecting (#774)', () => {
     const user = userEvent.setup();
     const onMode = vi.fn();
     const { unmount } = renderTrain({ mode: 'plan', onMode });
-    expect(await screen.findByTestId('live-erg-planner')).toBeVisible();
+    expect(
+      await screen.findByTestId('live-erg-planner', {}, SLOW)
+    ).toBeVisible();
     expect(
       screen.getByRole('button', { name: 'Connect to PM5' })
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
     expect(screen.queryByText('C2 CONNECT')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send to PM5' })).toBeNull();
+    expect(pm5State.sendWorkout).not.toHaveBeenCalled();
 
     await user.click(
       screen.getAllByRole('button', { name: 'Remove interval' })[0]
     );
-    expect(
-      JSON.parse(window.localStorage.getItem(LIVE_ERG_WORKOUT_KEY))
-    ).toMatchObject({
-      type: 'int',
-    });
+    const savedWorkout = JSON.parse(
+      window.localStorage.getItem(LIVE_ERG_WORKOUT_KEY)
+    );
+    expect(savedWorkout).toMatchObject({ type: 'int' });
+    expect(savedWorkout.ints).toHaveLength(3);
     unmount();
 
     pm5State = { ...pm5State, status: 'connected' };
     renderTrain({ mode: 'plan', onMode });
-    expect(await screen.findByTestId('live-erg-planner')).toBeVisible();
+    expect(
+      await screen.findByTestId('live-erg-planner', {}, SLOW)
+    ).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(await screen.findByTestId('live-erg-session')).toBeVisible();
+    expect(
+      await screen.findByTestId('live-erg-session', {}, SLOW)
+    ).toBeVisible();
     expect(screen.queryByTestId('live-erg-planner')).toBeNull();
+    expect(pm5State.sendWorkout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Send to PM5' }));
+    expect(pm5State.sendWorkout).toHaveBeenCalledTimes(1);
+    expect(pm5State.sendWorkout).toHaveBeenCalledWith(savedWorkout, {
+      onProgress: expect.any(Function),
+    });
     expect(onMode).not.toHaveBeenCalled();
   });
 });

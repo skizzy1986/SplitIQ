@@ -59,7 +59,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hdxhKx` | We could not sign you in. Try again. | No pudimos iniciar sesión. Inténtalo de nuevo. | Login error for any unrecognised cause. Only shown in Spanish. · src/utils/authError.js |
 | `y1oEoC` | Wrong email or password. | Correo o contraseña incorrectos. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 
-## Dashboard views (src/locales/views, 644 strings)
+## Dashboard views (src/locales/views, 662 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -123,6 +123,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `mdEzyZ` | 6/19/26 | mm/dd/aa | Date field placeholder. The app stores month/day/year, so in Spanish write the format (mm/dd/aa) rather than a sample date a reader would take as day/month · src/components/LogSessionForm.jsx |
 | `4VXqzE` | 8-WEEK TSS HISTORY | HISTORIAL DE TSS · 8 SEMANAS | Chart title, all capitals; TSS stays as is · src/views/mobile/MobileAnalytics.jsx |
 | `I7ivWQ` | A cycling session. | Una sesión de ciclismo. | src/views/SessionView.jsx |
+| `5xG__8` | A piece is running on the PM5. End it there first (Menu, then Terminate). SplitIQ keeps recording. | Hay una sesión en curso en el PM5. Termínala allí primero (Menú y luego Terminar). SplitIQ sigue registrando. | src/constants/pm5SendMessages.js |
 | `_jWxW-` | A rowing session. | Una sesión de remo. | src/views/SessionView.jsx |
 | `uyJsf6` | About | Acerca de | Settings section heading for the app version · src/views/SettingsView.jsx |
 | `E_zq0B` | About this plan | Sobre este plan | src/live-erg/LiveErgSession.jsx |
@@ -195,6 +196,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `tcceNK` | clean | en condiciones | Blood pressure reading taken under proper resting conditions · src/views/RecoveryView.jsx |
 | `xCJdfg` | Clear | Quitar | Button: clear the selected range · src/components/session/RangeSummary.jsx |
 | `yz7wBu` | Close | Cerrar | src/components/LogSessionForm.jsx |
+| `vVNu8_` | Code: {code} | Código: {code} | src/live-erg/PM5SendPanel.jsx |
 | `9ka0UE` | Collected {collected} | Tomada el {collected} | When the blood sample was taken · src/views/RecoveryView.jsx |
 | `ee5U1M` | Composite of RHR vs baseline, HRV vs baseline, sleep, and training load (TSB {tsbSigned}). Heuristic, not validated — cross-check against sRPE and how you actually feel. | Combina la RHR frente a la línea base, la HRV frente a la línea base, el sueño y la carga de entrenamiento (TSB {tsbSigned}). Es una heurística, no está validada: contrástala con el sRPE y con cómo te sientes de verdad. | {tsbSigned} is the signed form value, e.g. +4.2 · src/views/RecoveryView.jsx |
 | `bt_S9M` | Composite of RHR vs baseline, HRV vs baseline, sleep, and training load (TSB unavailable — excluded from this score). Heuristic, not validated — cross-check against sRPE and how you actually feel. | Combina la RHR frente a la línea base, la HRV frente a la línea base, el sueño y la carga de entrenamiento (TSB no disponible: queda fuera de este puntaje). Es una heurística, no está validada: contrástala con el sRPE y con cómo te sientes de verdad. | src/views/RecoveryView.jsx |
@@ -218,6 +220,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `stSfoD` | Could not read the Strava connection status | No pudimos leer el estado de la conexión con Strava | Error state heading · src/components/StravaConnectPanel.jsx |
 | `ttgl-o` | Could not save that. Try again. | No se pudo guardar. Inténtalo de nuevo. | Error: a save did not go through · Error: a save did not go through · Error: a save did not go through · src/components/BirthYearForm.jsx · src/views/TrainingPathPrompt.jsx · src/views/TrainingSettingsSection.jsx |
 | `pSobqw` | Could not start the Strava connection. Try again. | No pudimos iniciar la conexión con Strava. Inténtalo de nuevo. | Error after pressing Connect Strava · src/components/StravaConnectPanel.jsx |
+| `lD139p` | Couldn't check the PM5, so nothing was sent. | No se pudo verificar el PM5, así que no se envió nada. | src/constants/pm5SendMessages.js |
 | `hNVOGX` | Couldn't connect to that PM5. Check it's awake and not connected to another phone, then tap it again. | No pudimos conectarnos con ese PM5. Revisa que esté activo y que no esté conectado a otro teléfono, y vuelve a tocarlo. | Shown above the list of nearby PM5 monitors after the chosen one failed to connect; "it" is that monitor in the list · src/constants/pm5ErrorMessages.js |
 | `NVdgu4` | Couldn't load {what}. | No se pudo cargar: {what}. | {what} is the card's title in lower case, e.g. blood pressure · src/components/HealthRecordCard.jsx |
 | `fTrBoL` | Couldn't play the cue. Try again. | No se pudo reproducir la indicación. Inténtalo de nuevo. | src/views/mobile/VoiceCuesLabs.jsx |
@@ -422,6 +425,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `EEeUQr` | Open the session page for {label} | Abrir la página de la sesión {label} | src/components/LogEntry.jsx |
 | `SyBHo9` | Open Train | Abrir Entrenar | src/views/mobile/MobileAnalytics.jsx · src/views/mobile/MobileToday.jsx |
 | `mdAnsd` | Opening Strava… | Abriendo Strava… | Button, busy · src/components/StravaConnectPanel.jsx |
+| `tlCGhw` | Or row without sending: set the same workout on the PM5 by hand (Intervals, then Variable) and start rowing. | O rema sin enviar: configura la misma sesión manualmente en el PM5 (Intervalos y luego Variable) y empieza a remar. | src/constants/pm5SendMessages.js |
 | `i3Z-_Z` | Out of range | Fuera de alcance | On a list row whose monitor has not been seen for a few seconds; the row cannot be tapped until it is seen again · src/components/PM5Picker.jsx |
 | `eRUsoR` | Over-rating easy work is the common error — anchor to the talk test. TRIANGULATION: sRPE (felt) + Strava RE (HR-dist) + watts/HR (output) cross-checked every session. All agree = confidence; diverge = early fatigue/stress signal. | El error común es sobrevalorar el trabajo fácil: guíate por la prueba del habla. TRIANGULACIÓN: sRPE (percibido) + RE de Strava (FC-dist.) + vatios/FC (producción), contrastados en cada sesión. Todos coinciden = confianza; si difieren = señal temprana de fatiga o estrés. | Strava is a brand; RE is relative effort; HR is heart rate · src/views/LogView.jsx |
 | `6_dCYd` | Overview | Resumen | Desktop Today pane · src/App.jsx |
@@ -443,8 +447,8 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `owhFS-` | Play a test cue | Reproducir una indicación de prueba | Settings button. Plays one short test cue so you can hear it and check what it does to your music · src/views/mobile/VoiceCuesLabs.jsx |
 | `xZbXPh` | Played. Did your music keep going? | Reproducida. ¿Tu música siguió sonando? | src/views/mobile/VoiceCuesLabs.jsx |
 | `7c0B_l` | PM5 connected | PM5 conectado | src/live-erg/LiveErgSession.jsx |
-| `q4PNIP` | PM5 connected. Build your intervals here. Set the same workout on the PM5 (Intervals, then Variable) and start rowing. SplitIQ follows each interval’s target here. Sending the workout from the phone comes next. | PM5 conectado. Arma tus intervalos aquí. Configura el mismo entrenamiento en el PM5 (Intervalos, luego Variable) y empieza a remar. SplitIQ sigue aquí la meta de cada intervalo. Enviar el entrenamiento desde el teléfono viene después. | src/live-erg/LiveErgSession.jsx |
-| `YjYpSv` | PM5 connected. Your saved plan is loaded; change it here if you need to. Set the same workout on the PM5 (Intervals, then Variable) and start rowing. SplitIQ follows each interval’s target here. Sending the workout from the phone comes next. | PM5 conectado. Tu plan guardado ya está cargado; cámbialo aquí si lo necesitas. Configura el mismo entrenamiento en el PM5 (Intervalos, luego Variable) y empieza a remar. SplitIQ sigue aquí la meta de cada intervalo. Enviar el entrenamiento desde el teléfono viene después. | src/live-erg/LiveErgSession.jsx |
+| `z1rpnV` | PM5 connected. Build your intervals here. SplitIQ follows each interval’s target here. | PM5 conectado. Crea tus intervalos aquí. SplitIQ sigue aquí el objetivo de cada intervalo. | src/live-erg/LiveErgSession.jsx |
+| `FrwOIC` | PM5 connected. Your saved plan is loaded; change it here if you need to. SplitIQ follows each interval’s target here. | PM5 conectado. Se cargó tu plan guardado; cámbialo aquí si lo necesitas. SplitIQ sigue aquí el objetivo de cada intervalo. | src/live-erg/LiveErgSession.jsx |
 | `md9aZA` | PM5 connection | Conexión al PM5 | src/live-erg/LiveErgSession.jsx |
 | `AbImpV` | PM5 not connected | PM5 no conectado | src/live-erg/LiveErgSession.jsx |
 | `7F65H5` | Post: | Después: | Meal after the session · src/components/WorkoutItem.jsx |
@@ -513,6 +517,13 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `Q3eLed` | Searching for PM5s… | Buscando PM5… | Shown while the app searches for nearby PM5 rowing monitors · src/components/PM5Picker.jsx · src/live-erg/LiveErgSession.jsx |
 | `R4OWFD` | Sections | Secciones | src/App.jsx |
 | `dWPDm3` | Selected range | Tramo seleccionado | src/components/session/RangeSummary.jsx |
+| `J_jxKQ` | Send again | Enviar de nuevo | src/constants/pm5SendMessages.js |
+| `B28spE` | Send to PM5 | Enviar al PM5 | src/constants/pm5SendMessages.js |
+| `XdpJYa` | Send to PM5 writes each interval's length, rest and watt target to the PM5, which shows the target as a pace. Rate stays on the phone: the PM5 has no command for it. | Enviar al PM5 escribe la duración, el descanso y la potencia objetivo de cada intervalo en el PM5, que muestra el objetivo como ritmo. La cadencia queda en el teléfono: el PM5 no tiene un comando para ella. | src/live-erg/IntervalBuilder.jsx |
+| `RRMY03` | Sending needs a real PM5. | Para enviar necesitas un PM5 real. | src/constants/pm5SendMessages.js |
+| `k3QS_U` | Sending stopped at interval {interval} of {intervals}. The PM5 may hold part of the workout. | El envío se detuvo en el intervalo {interval} de {intervals}. Es posible que el PM5 conserve parte de la sesión. | src/live-erg/PM5SendPanel.jsx |
+| `jlB3ju` | Sending to the PM5: interval {interval} of {intervals} | Enviando al PM5: intervalo {interval} de {intervals} | src/live-erg/PM5SendPanel.jsx |
+| `ROhUce` | Sent to the PM5. Start rowing when you're ready. | Enviado al PM5. Empieza a remar cuando estés listo. | src/constants/pm5SendMessages.js |
 | `CqO9qC` | Session | Sesión | src/views/SessionView.jsx |
 | `Mo7fYT` | Session · {duration} | Sesión · {duration} | src/components/LogEntry.jsx |
 | `UpQiCm` | SESSION COMPLETE | SESIÓN TERMINADA | Screen eyebrow after the row ends, all capitals · src/views/ErgLiveView.jsx |
@@ -523,6 +534,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `bppwtk` | SESSIONS | SESIONES | Screen heading, all capitals · Stat label, all capitals · src/views/mobile/MobileSessionLog.jsx · src/views/mobile/MobileToday.jsx |
 | `ffCJn3` | Sessions could not be loaded. | No se pudieron cargar las sesiones. | src/views/CalendarView.jsx · src/views/PlanView.jsx |
 | `a-E6u3` | SESSIONS LOGGED | SESIONES REGISTRADAS | Stat tile, all capitals · src/views/OverviewView.jsx |
+| `HxPbS7` | Set the same workout on the PM5 (Intervals, then Variable) and start rowing. | Configura la misma sesión en el PM5 (Intervalos y luego Variable) y empieza a remar. | src/live-erg/LiveErgSession.jsx |
 | `Tz0i8g` | Settings | Configuración | Link to the Settings screen · Mobile top bar button that opens Settings · src/App.jsx · src/components/mobile/MobileTopBar.jsx · src/components/session/SessionState.jsx · src/views/mobile/MobileSettings.jsx · src/views/SettingsView.jsx |
 | `F28qJt` | SETTINGS | CONFIGURACIÓN | Section eyebrow, all capitals · src/views/SettingsView.jsx |
 | `FKcroQ` | Share Concept2 links or Fitbod screenshots to add sessions. sRPE captured every session. | Comparte enlaces de Concept2 o capturas de pantalla de Fitbod para agregar sesiones. El sRPE se registra en cada sesión. | Concept2 and Fitbod are brand names: keep them · src/views/LogView.jsx |
@@ -617,17 +629,22 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `afDuFS` | The new password must be different from the current one. | La contraseña nueva debe ser distinta de la actual. | Change-password error. · src/components/ChangePasswordPanel.jsx |
 | `VIO1J5` | The number in each name is the serial on your monitor's Connect screen. | El número de cada nombre es el número de serie que aparece en la pantalla Connect de tu monitor. | Under the title of the list of nearby rowing monitors. Connect is the name of a menu screen on the PM5 monitor itself, not a button in the app · src/components/PM5Picker.jsx |
 | `f-dNms` | The password could not be changed. Try again. | No se pudo cambiar la contraseña. Inténtalo de nuevo. | Change-password error for any other cause. · src/components/ChangePasswordPanel.jsx |
+| `9XK0Mv` | The PM5 is finishing the last piece. Send again in a moment. | El PM5 está terminando la sesión anterior. Vuelve a enviar en un momento. | src/constants/pm5SendMessages.js |
+| `M6zh4G` | The PM5 started a piece while sending. Check the PM5 screen. SplitIQ keeps recording. | El PM5 comenzó una sesión durante el envío. Revisa la pantalla del PM5. SplitIQ sigue registrando. | src/constants/pm5SendMessages.js |
 | `-LCNXs` | The scheduled import has not run recently. Sync now to catch up. | La importación programada no se ha ejecutado últimamente. Sincroniza ahora para ponerte al día. | src/utils/stravaStatus.js |
 | `GauHsj` | The session could not be loaded. | No se pudo cargar la sesión. | Session page: the row failed to load · src/components/session/SessionState.jsx |
 | `UrS17K` | The Strava token could not be refreshed. Reconnect to resume importing. | No se pudo renovar el token de Strava. Reconecta para seguir importando. | src/utils/stravaStatus.js |
 | `OTLmjW` | The trace could not be loaded. | No se pudo cargar el trazado. | Session page: network or server error · src/components/session/SessionState.jsx |
 | `U2ohn5` | The trace for this session is not available. | El trazado de esta sesión no está disponible. | Session page: trace unavailable, unknown source · src/components/session/sourceCopy.js |
 | `WBdBgs` | The two new passwords don't match. | Las dos contraseñas nuevas no coinciden. | Change-password error. · src/components/ChangePasswordPanel.jsx |
+| `HrtMTE` | The workout went across, but the PM5 didn't confirm it. Check the PM5 screen before you row. | La sesión se envió, pero el PM5 no la confirmó. Revisa la pantalla del PM5 antes de remar. | src/constants/pm5SendMessages.js |
 | `FEr96N` | Theme | Tema | src/components/ThemeControl.jsx · src/views/SettingsView.jsx |
 | `k7TAMw` | There is no session with this id in your log. | No hay ninguna sesión con este id en tu registro. | Session page: not found · src/components/session/SessionState.jsx |
 | `TDJakS` | This activity is no longer on Strava, so there is no trace. | Esta actividad ya no está en Strava, así que no hay trazado. | Session page: trace unavailable · src/components/session/sourceCopy.js |
 | `Abevso` | This activity was recorded on a Garmin device. Its trace appears once Garmin attribution is in place. | Esta actividad se registró en un dispositivo Garmin. El trazado aparece cuando la atribución de Garmin esté lista. | Session page: trace unavailable. Garmin is a brand name · src/components/session/sourceCopy.js |
 | `Ji5D5_` | This phone can't use Bluetooth Low Energy, so it can't connect to a PM5. | Este teléfono no puede usar Bluetooth Low Energy, así que no puede conectarse a un PM5. | Android app error. Bluetooth Low Energy is a technology name; PM5 is the rowing machine monitor: keep both · src/constants/pm5ErrorMessages.js |
+| `yOS15f` | This plan is outside what the PM5 accepts, so nothing was sent. | Este plan supera lo que acepta el PM5, así que no se envió nada. | src/constants/pm5SendMessages.js |
+| `uUcb6h` | This PM5 didn't open its control channel. Reconnect it, or row without sending. | Este PM5 no abrió su canal de control. Vuelve a conectarlo o rema sin enviar. | src/constants/pm5SendMessages.js |
 | `Jsvx1L` | This screen didn't load. Check your connection. | Esta pantalla no cargó. Revisa tu conexión. | Shown in place of a phone screen whose code failed to load · src/views/mobile/MobileApp.jsx |
 | `ffbH3r` | This session has a summary only; no trace is linked to it. | Esta sesión solo tiene resumen; no tiene un trazado vinculado. | Session page: no series source · src/components/session/SessionState.jsx |
 | `2MpFog` | This session has no power reading, so no time in zone. | Esta sesión no tiene lectura de potencia, así que no hay tiempo en zona. | Session page zones · src/components/session/ZoneBar.jsx |
@@ -656,7 +673,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `ouzTMv` | TRAINING LOAD UNAVAILABLE | CARGA DE ENTRENAMIENTO NO DISPONIBLE | All capitals · All capitals · src/views/mobile/MobileAnalytics.jsx · src/views/OverviewView.jsx |
 | `V1yilb` | Training phase | Fase de entrenamiento | src/views/OverviewView.jsx |
 | `rHdlg1` | Triglycerides | Triglicéridos | Blood lipid marker · src/utils/healthRecords.js |
-| `KDw4GX` | Try again | Volver a intentar | Button that searches for PM5 monitors again · src/components/PM5Picker.jsx |
+| `KDw4GX` | Try again | Volver a intentar | Button that searches for PM5 monitors again · src/components/PM5Picker.jsx · src/live-erg/PM5SendPanel.jsx |
 | `u62wQ4` | Try again in a moment. | Inténtalo de nuevo en un momento. | Error state detail · src/components/StravaConnectPanel.jsx |
 | `sLqPhy` | TSS LOGGED | TSS REGISTRADO | Stat label, all capitals; TSS stays as is · src/views/mobile/MobileToday.jsx |
 | `3lLYyO` | Tweak | Ajustar | src/views/mobile/MobileToday.jsx |
@@ -697,6 +714,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `5stnf9` | You are on the no-strap path. You rate effort by feel. | Estás en el camino sin banda. Calificas el esfuerzo a tu sensación. | Settings: current path is the no-strap path, rating effort by feel · src/views/TrainingSettingsSection.jsx |
 | `0CxgJ1` | You are on the strap path. | Estás en el camino con banda. | Settings: current path is the strap path · src/views/TrainingSettingsSection.jsx |
 | `79xNkx` | You can change this later in Settings. | Puedes cambiar esto más tarde en Configuración. | Reassurance under the strap question · src/views/TrainingPathPrompt.jsx |
+| `Fn8xDj` | You changed the plan after sending it. Send it again, or the PM5 keeps the one you sent. | Cambiaste el plan después de enviarlo. Envíalo de nuevo o el PM5 conservará el que enviaste. | src/constants/pm5SendMessages.js |
 | `JEmBPE` | You have not chosen yet. | Aún no has elegido. | Settings: nothing chosen yet · src/views/TrainingSettingsSection.jsx |
 | `nU3Bjh` | your avg | tu promedio | Followed by a number: your own average · Followed by a number: your own average · src/views/mobile/MobileRecovery.jsx · src/views/RecoveryView.jsx |
 | `-UYlA5` | Your training load will be recalculated. This cannot be undone. | Tu carga de entrenamiento se volverá a calcular. Esto no se puede deshacer. | src/utils/stravaDisconnect.js |

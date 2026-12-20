@@ -5,7 +5,7 @@ before starting work. The official decision log is the private ops repo's
 `docs/ROADMAP.md`. `VISION.md` still wins where docs disagree;
 see the VISION.md rule below.
 
-Last updated: 15 December 2026, 18:10 Perth (UTC+8). Re-query GitHub
+Last updated: 20 December 2026, 11:53 Perth (UTC+8). Re-query GitHub
 before treating the status section as live.
 
 ## Roadmap order (D31)
@@ -113,6 +113,10 @@ ruling on #744 (at most one target per interval).
   lane order below.
 
 ## PM5 lane order
+
+On 20 December Scott assigned the [#747](https://github.com/skizzy1986/SplitIQ/issues/747)
+interval send (S2) to Codex ahead of #883. This changes the order below
+for S2 only. The piece chooser (S3) still needs its own PR.
 
 Recorded 12 December 2026, 10:29 Perth (UTC+8), from Scott. It replaces the
 order recorded on [#747](https://github.com/skizzy1986/SplitIQ/issues/747) on

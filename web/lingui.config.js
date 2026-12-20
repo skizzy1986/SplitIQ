@@ -69,6 +69,9 @@ export const VIEWS_SOURCES = [
   'src/components/PM5Picker.jsx',
   // Planning an interval workout before the PM5 connects (#774).
   'src/live-erg/LiveErgSession.jsx',
+  'src/live-erg/PM5SendPanel.jsx',
+  'src/live-erg/IntervalBuilder.jsx',
+  'src/constants/pm5SendMessages.js',
   // Progress within an interval on the live screen (#881).
   'src/live-erg/IntervalProgress.jsx',
   // The phone shell's pane-load error (#857).

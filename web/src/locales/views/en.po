@@ -277,6 +277,10 @@ msgstr "8-WEEK TSS HISTORY"
 msgid "A cycling session."
 msgstr "A cycling session."
 
+#: src/constants/pm5SendMessages.js
+msgid "A piece is running on the PM5. End it there first (Menu, then Terminate). SplitIQ keeps recording."
+msgstr "A piece is running on the PM5. End it there first (Menu, then Terminate). SplitIQ keeps recording."
+
 #: src/views/SessionView.jsx
 msgid "A rowing session."
 msgstr "A rowing session."
@@ -620,6 +624,10 @@ msgstr "Clear"
 msgid "Close"
 msgstr "Close"
 
+#: src/live-erg/PM5SendPanel.jsx
+msgid "Code: {code}"
+msgstr "Code: {code}"
+
 #. When the blood sample was taken
 #: src/views/RecoveryView.jsx
 msgid "Collected {collected}"
@@ -734,6 +742,10 @@ msgstr "Could not save that. Try again."
 #: src/components/StravaConnectPanel.jsx
 msgid "Could not start the Strava connection. Try again."
 msgstr "Could not start the Strava connection. Try again."
+
+#: src/constants/pm5SendMessages.js
+msgid "Couldn't check the PM5, so nothing was sent."
+msgstr "Couldn't check the PM5, so nothing was sent."
 
 #. Shown above the list of nearby PM5 monitors after the chosen one failed to connect; "it" is that monitor in the list
 #: src/constants/pm5ErrorMessages.js
@@ -1696,6 +1708,10 @@ msgstr "Open Train"
 msgid "Opening Strava…"
 msgstr "Opening Strava…"
 
+#: src/constants/pm5SendMessages.js
+msgid "Or row without sending: set the same workout on the PM5 by hand (Intervals, then Variable) and start rowing."
+msgstr "Or row without sending: set the same workout on the PM5 by hand (Intervals, then Variable) and start rowing."
+
 #. On a list row whose monitor has not been seen for a few seconds; the row cannot be tapped until it is seen again
 #: src/components/PM5Picker.jsx
 msgid "Out of range"
@@ -1801,12 +1817,12 @@ msgid "PM5 connected"
 msgstr "PM5 connected"
 
 #: src/live-erg/LiveErgSession.jsx
-msgid "PM5 connected. Build your intervals here. Set the same workout on the PM5 (Intervals, then Variable) and start rowing. SplitIQ follows each interval’s target here. Sending the workout from the phone comes next."
-msgstr "PM5 connected. Build your intervals here. Set the same workout on the PM5 (Intervals, then Variable) and start rowing. SplitIQ follows each interval’s target here. Sending the workout from the phone comes next."
+msgid "PM5 connected. Build your intervals here. SplitIQ follows each interval’s target here."
+msgstr "PM5 connected. Build your intervals here. SplitIQ follows each interval’s target here."
 
 #: src/live-erg/LiveErgSession.jsx
-msgid "PM5 connected. Your saved plan is loaded; change it here if you need to. Set the same workout on the PM5 (Intervals, then Variable) and start rowing. SplitIQ follows each interval’s target here. Sending the workout from the phone comes next."
-msgstr "PM5 connected. Your saved plan is loaded; change it here if you need to. Set the same workout on the PM5 (Intervals, then Variable) and start rowing. SplitIQ follows each interval’s target here. Sending the workout from the phone comes next."
+msgid "PM5 connected. Your saved plan is loaded; change it here if you need to. SplitIQ follows each interval’s target here."
+msgstr "PM5 connected. Your saved plan is loaded; change it here if you need to. SplitIQ follows each interval’s target here."
 
 #: src/live-erg/LiveErgSession.jsx
 msgid "PM5 connection"
@@ -2139,6 +2155,34 @@ msgstr "Sections"
 msgid "Selected range"
 msgstr "Selected range"
 
+#: src/constants/pm5SendMessages.js
+msgid "Send again"
+msgstr "Send again"
+
+#: src/constants/pm5SendMessages.js
+msgid "Send to PM5"
+msgstr "Send to PM5"
+
+#: src/live-erg/IntervalBuilder.jsx
+msgid "Send to PM5 writes each interval's length, rest and watt target to the PM5, which shows the target as a pace. Rate stays on the phone: the PM5 has no command for it."
+msgstr "Send to PM5 writes each interval's length, rest and watt target to the PM5, which shows the target as a pace. Rate stays on the phone: the PM5 has no command for it."
+
+#: src/constants/pm5SendMessages.js
+msgid "Sending needs a real PM5."
+msgstr "Sending needs a real PM5."
+
+#: src/live-erg/PM5SendPanel.jsx
+msgid "Sending stopped at interval {interval} of {intervals}. The PM5 may hold part of the workout."
+msgstr "Sending stopped at interval {interval} of {intervals}. The PM5 may hold part of the workout."
+
+#: src/live-erg/PM5SendPanel.jsx
+msgid "Sending to the PM5: interval {interval} of {intervals}"
+msgstr "Sending to the PM5: interval {interval} of {intervals}"
+
+#: src/constants/pm5SendMessages.js
+msgid "Sent to the PM5. Start rowing when you're ready."
+msgstr "Sent to the PM5. Start rowing when you're ready."
+
 #: src/views/SessionView.jsx
 msgid "Session"
 msgstr "Session"
@@ -2186,6 +2230,10 @@ msgstr "Sessions could not be loaded."
 #: src/views/OverviewView.jsx
 msgid "SESSIONS LOGGED"
 msgstr "SESSIONS LOGGED"
+
+#: src/live-erg/LiveErgSession.jsx
+msgid "Set the same workout on the PM5 (Intervals, then Variable) and start rowing."
+msgstr "Set the same workout on the PM5 (Intervals, then Variable) and start rowing."
 
 #. Link to the Settings screen
 #. Mobile top bar button that opens Settings
@@ -2634,6 +2682,14 @@ msgstr "The number in each name is the serial on your monitor's Connect screen."
 msgid "The password could not be changed. Try again."
 msgstr "The password could not be changed. Try again."
 
+#: src/constants/pm5SendMessages.js
+msgid "The PM5 is finishing the last piece. Send again in a moment."
+msgstr "The PM5 is finishing the last piece. Send again in a moment."
+
+#: src/constants/pm5SendMessages.js
+msgid "The PM5 started a piece while sending. Check the PM5 screen. SplitIQ keeps recording."
+msgstr "The PM5 started a piece while sending. Check the PM5 screen. SplitIQ keeps recording."
+
 #: src/utils/stravaStatus.js
 msgid "The scheduled import has not run recently. Sync now to catch up."
 msgstr "The scheduled import has not run recently. Sync now to catch up."
@@ -2662,6 +2718,10 @@ msgstr "The trace for this session is not available."
 msgid "The two new passwords don't match."
 msgstr "The two new passwords don't match."
 
+#: src/constants/pm5SendMessages.js
+msgid "The workout went across, but the PM5 didn't confirm it. Check the PM5 screen before you row."
+msgstr "The workout went across, but the PM5 didn't confirm it. Check the PM5 screen before you row."
+
 #: src/components/ThemeControl.jsx
 #: src/views/SettingsView.jsx
 msgid "Theme"
@@ -2686,6 +2746,14 @@ msgstr "This activity was recorded on a Garmin device. Its trace appears once Ga
 #: src/constants/pm5ErrorMessages.js
 msgid "This phone can't use Bluetooth Low Energy, so it can't connect to a PM5."
 msgstr "This phone can't use Bluetooth Low Energy, so it can't connect to a PM5."
+
+#: src/constants/pm5SendMessages.js
+msgid "This plan is outside what the PM5 accepts, so nothing was sent."
+msgstr "This plan is outside what the PM5 accepts, so nothing was sent."
+
+#: src/constants/pm5SendMessages.js
+msgid "This PM5 didn't open its control channel. Reconnect it, or row without sending."
+msgstr "This PM5 didn't open its control channel. Reconnect it, or row without sending."
 
 #. Shown in place of a phone screen whose code failed to load
 #: src/views/mobile/MobileApp.jsx
@@ -2831,6 +2899,7 @@ msgstr "Triglycerides"
 
 #. Button that searches for PM5 monitors again
 #: src/components/PM5Picker.jsx
+#: src/live-erg/PM5SendPanel.jsx
 msgid "Try again"
 msgstr "Try again"
 
@@ -3025,6 +3094,10 @@ msgstr "You are on the strap path."
 #: src/views/TrainingPathPrompt.jsx
 msgid "You can change this later in Settings."
 msgstr "You can change this later in Settings."
+
+#: src/constants/pm5SendMessages.js
+msgid "You changed the plan after sending it. Send it again, or the PM5 keeps the one you sent."
+msgstr "You changed the plan after sending it. Send it again, or the PM5 keeps the one you sent."
 
 #. Settings: nothing chosen yet
 #: src/views/TrainingSettingsSection.jsx

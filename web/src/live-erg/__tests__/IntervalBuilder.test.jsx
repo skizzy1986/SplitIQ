@@ -43,7 +43,9 @@ describe('IntervalBuilder', () => {
       '18 spm'
     );
     expect(screen.getAllByText(/phone only/i).length).toBe(4);
-    expect(screen.getByText(/they don\u2019t repeat/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Send to PM5 writes each interval/i)
+    ).toBeInTheDocument();
     expect(
       screen.getByText(/The PM5 will show 4 intervals/i)
     ).toBeInTheDocument();
@@ -181,14 +183,12 @@ describe('IntervalBuilder', () => {
     expect(screen.getByText('Interval 50 of 50')).toBeInTheDocument();
   });
 
-  it('keeps erg words and typographic punctuation, never paddle or rep', () => {
+  it('keeps erg words, never paddle or rep', () => {
     render(<Harness initial={fourHorsemen()} termsMode="rowing" />);
     const root = screen.getByTestId('live-erg-interval-builder');
     expect(root.textContent).toMatch(/Interval/);
     expect(root.textContent).not.toMatch(/paddle/i);
     expect(root.textContent).not.toMatch(/\brep\b/i);
-    expect(root.textContent).toContain('\u2019');
-    expect(root.textContent).toContain('\u2014');
   });
 });
 

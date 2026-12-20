@@ -13,9 +13,15 @@ spike estimated because no published figure was found.
 
 Entries added after the record (the arm solve's shoulder rotation, spec-759 errata row 14; the upper body's
 attachments, §2.9) quote the source itself, read in full by this project; each says so in its locator.
+
+The arm's pose (#956) added the sources of the hand's, the wrist's and the thumb's ranges and two studies of rowers'
+arms. Each locator says who was measured and how, and what the figures are (means, spreads, ranges). In these
+entries words inside quotation marks are the source's own; a table's figures are given as the table prints them,
+outside quotation marks. ``PART`` is a source of which only the parts its locator names were read: nothing else of
+it is relied on.
 """
 
-READ = ('FULL TEXT', 'FULL PAGE', 'data', 'ABSTRACT')
+READ = ('FULL TEXT', 'FULL PAGE', 'data', 'ABSTRACT', 'PART')
 
 REFS = {
     'engstrom2023': dict(
@@ -258,6 +264,8 @@ REFS = {
                                        'Males'),
             ('ages 20 to 44, pronation', 'Elbow pronation 82.0 (81.0 – 83.0) 76.9 (75.6 – 78.2)'),
             ('ages 20 to 44, supination', 'Elbow supination 90.6 (89.2 – 92.0) 85.0 (83.8 – 86.2)'),
+            ('ages 20 to 44, shoulder flexion', 'Shoulder flexion 172.0 (170.9 – 173.1) 168.8 (167.3 – 170.3)'),
+            ('ages 20 to 44, elbow flexion', 'Elbow flexion 150.0 (149.1 – 150.9) 144.6 (143.6 – 145.6)'),
         )),
     'britishRowing': dict(
         citation='British Rowing, indoor rowing technique page',
@@ -319,12 +327,15 @@ REFS = {
                  'Lewis, Philadelphia: Lea & Febiger (public domain)',
         locator='archive.org/details/anatomyofhumanbo1918gray: its full OCR text, read in full by this project on '
                 '2026-12-01, not from the #753 record. Quoted as the text reads, whitespace collapsed and words broken '
-                'at a line end joined; one quote per muscle of row/model/upper.py:ATTACH',
+                'at a line end joined; one quote per muscle of row/model/upper.py:ATTACH, and one per muscle of its '
+                'NO_SHARE (#956), read in the same text on 2026-12-19',
         read='FULL TEXT',
         quotes=(
             ('Trapezius (descending part)', 'It arises from the external occipital protuberance and the medial third '
                                             'of the superior nuchal line of the occipital bone … the superior fibers are '
                                             'inserted into the posterior border of the lateral third of the clavicle'),
+            ('Trapezius (transverse part)', 'the middle fibers into the medial margin of the acromion, and into the '
+                                            'superior lip of the posterior border of the spine of the scapula'),
             ('Rhomboid major', 'The Rhomboideus major (Fig. 409) arises by tendinous fibers from the spinous processes '
                                'of the second, third, fourth, and fifth thoracic vertebrae and the supraspinal ligament, '
                                'and is inserted into a narrow tendinous arch, attached above to the lower part of the '
@@ -655,6 +666,137 @@ REFS = {
         quotes=(
             ('V5, the yaw', 'Our hinge reads 30.7° at yaw 0 and 10.6° at yaw 20, measured against the tibia-only '
                             'distal line, our stand-in for Sheehan\'s tibial z axis (quoted in §3).'),
+        )),
+    'armPose956': dict(
+        citation='SplitIQ #956, the rowing arm\'s pose: the numbers this project set where no source gives one, each '
+                 'named a design number where it is used and printed with its value in docs/row/REFERENCES.md, "The '
+                 'arm and the hand"',
+        locator='issue #956 of this repository; row/model/armrow.py, row/model/rowarm.py and row/model/erg.py',
+        read='FULL TEXT', quotes=()),
+    'ertel2023': dict(
+        citation='Ertel, Mornieux, Simon & Gauchard (2023), Characterizing the effects of an ergonomic handle on upper '
+                 'limbs kinematics and neuromuscular activity, comfort, and performance during ergometer rowing, '
+                 'Applied Ergonomics 113: 104093 (CC BY-NC 4.0, non-commercial: cited for numbers read from its '
+                 'graphs and one short quote)',
+        locator='doi:10.1016/j.apergo.2023.104093; the authors\' manuscript on HAL (hal-04187983), read in full by '
+                'this project on 2026-12-12. 29 rowers of national or international level (6 women, 23 men), the '
+                'left arm, four inertial units, a mobile ergometer with the regular circular handle; the group\'s '
+                'mean and SD at the rowers\' competitive rate are what is used. The curves of its Figure 3 are read '
+                'off the graphs by eye at nine points of the stroke cycle (row/model/ertelgraphs.py): graph '
+                'readings, not figures the paper prints',
+        read='FULL TEXT',
+        quotes=(
+            ('the licence', 'Distributed under a Creative Commons CC BY-NC 4.0 - Attribution - Non-commercial use - '
+                            'International License'),
+            ('the angles', '"elbow (flexion-extension with 0° at full extension), and shoulder '
+                           '(antepulsion-retropulsion in the sagittal plane and abduction-adduction in the frontal '
+                           'plane with 0° corresponding to a neutral hanging arm)"'),
+        )),
+    'urbanczyk2021': dict(
+        citation='Urbanczyk (2021), Using biomechanics to define the role of the upper extremity in rowing '
+                 'performance, PhD thesis, Imperial College London (its repository page lists it as open access under '
+                 'CC BY-NC 4.0; that was read through a summarising fetch, not as the licence\'s own text)',
+        locator='spiral.imperial.ac.uk/entities/publication/28f32891-62d1-43c7-b89d-4ceddf6d506c; read in part by '
+                'this project, first-hand from the thesis\'s text: Table 6.3 (the angles\' conventions), Figure 6.3 '
+                '(the forearm\'s rotation over the stroke, read off the graph at the catch, good to about 3°) and '
+                'Table 6.4 (the maxima). 36 rowers (20 women, 16 men) on a Concept 2 Model D, the right arm, optical '
+                'motion capture; group means. Cited for where measured rowers hold the forearm on straight arms, '
+                'beside the anchor of row/model/armrow.py (docs/SIMPLIFICATIONS.md)',
+        read='PART',
+        quotes=(
+            ('the elbow\'s zero (Table 6.3)', '"fully extended and supinated"'),
+            ('the forearm at the catch (Figure 6.3, a graph reading)', 'about 93° of pronation from that zero'),
+            ('the forearm at the finish (Table 6.4)', '"Max Supination 56.4 to 57.5"'),
+        )),
+    'holzbauer2021': dict(
+        citation='Holzbauer, Hopfner, Haslhofer, Kwasny, Duscher & Froschauer (2021), Radial and palmar active range '
+                 'of motion measurement: reliability of six methods in healthy adults, J Plast Surg Hand Surg 55(1): '
+                 '41–47 (open access)',
+        locator='doi:10.1080/2000656X.2020.1828899; read in full by this project on 2026-12-13. 29 healthy adults (16 '
+                'women, 13 men, median age 24, 20 to 34), the dominant hand, active movement, three examiners. The '
+                'figures used are the angle between the first and second metacarpals: means and SDs, with the least '
+                'and the most of all three examiners\' readings in brackets. The paper finds the palmar reading\'s '
+                'agreement between examiners poor (ICC 0.339)',
+        read='FULL TEXT',
+        quotes=(
+            ('the planes', '"\'Radial\' indicates a measurement plane parallel to the palm, and \'palmar\' a plane '
+                           'perpendicular to the palm."'),
+            ('the angle between the two bones',
+             '"the Moeltgen goniometer\'s pivot was placed over the thumb CMC joint and the 2 branches were aligned '
+             'to the mid-dorsal points of the first and second metacarpal heads in maximal adduction ... and '
+             'abduction"'),
+            ('Table 1, the intermetacarpal angle, mean ± SD (range), degrees',
+             'radial adduction 23.0 ± 4.9 (0–35); radial abduction 51.5 ± 7.7 (30–72); palmar abduction 47.2 ± 7.3 '
+             '(34–70)'),
+        )),
+    'ifssh': dict(
+        citation='International Federation of Societies for Surgery of the Hand (2001), Terminology for Hand Surgery, '
+                 'chapter 5, Atlas of surface anatomy and joint motion (the Federation\'s web copy)',
+        locator='ifssh.info/terminology_hand_surgery.php, the chapter\'s PDF; its pages on the thumb (10 to 12) read '
+                'first-hand by this project on 2026-12-13. A terminology, not a measured sample: it gives its arcs '
+                'as an orientation. Cited for which angle the thumb base\'s range is measured as. The misprints in '
+                'the quotes are the source\'s',
+        read='PART',
+        quotes=(
+            ('palmar abduction', '"the movement in wich the thumb metacarpal moves away from the index metacarpal at '
+                                 'right angle to the plane of the palm. It is measured by the angle formed between the '
+                                 'thumb and the index metacarpals, averaging about 40º."'),
+            ('radial abduction', '"the movement in which the thumb metacarpal moves away from the index finger '
+                                 'metacarpal in the plane of the palm. It is measured by the angle formed between the '
+                                 'thumb and index metacarpals, averaging about 40º."'),
+            ('adduction', '"the opposite of radial abduction. The thumb metacarpal moves towards the center of the '
+                          'palm. The thumb al the T-MC joint is limited to about 15º"'),
+        )),
+    'barakat2013': dict(
+        citation='Barakat, Field & Taylor (2013), The range of movement of the thumb, HAND 8: 179–182',
+        locator='doi:10.1007/s11552-013-9492-y; all four pages read by this project on 2026-12-13. 100 consecutive '
+                'people without thumb pathology (62 women, 38 men, mean age 26, 18 to 37), the right thumb, two '
+                'examiners; the paper does not say whether the movement was active or passive. The figures are means '
+                'and SDs, with the least and the most measured in brackets',
+        read='FULL TEXT',
+        quotes=(
+            ('the knuckle (metacarpophalangeal joint), mean ± SD (range), degrees',
+             'flexion 60 ± 5.5 (43–70); extension 8.1 ± 4.4 (0–15)'),
+            ('the end joint (interphalangeal joint), mean ± SD (range), degrees',
+             'flexion 88 ± 2.3 (80–90); extension 12 ± 9.2 (0–45)'),
+            ('the end joint\'s extension', '"The variability of the IPJ extension is markedly greater than any other '
+                                           'range of movement"'),
+        )),
+    'mohamedIbrahim2024': dict(
+        citation='Mohamed Ibrahim et al. (2024), The Normal Active Range of Motion of the Index, Middle, Ring, and '
+                 'Little Fingers in a Sample of Indian Population, Indian J Plast Surg 57(4): 248–255 (CC BY-NC-ND: '
+                 'cited for one table\'s figures and one short quote)',
+        locator='doi:10.1055/s-0044-1788593 (PMC11436331); the Methods, Tables 1 and 2 and the Results read '
+                'first-hand by this project on 2026-12-12, the rest not read. 195 volunteers (116 men, 79 women), both '
+                'hands (390), active movement, a goniometer. The figures are the national means and SDs; the national '
+                'SD pools four centres whose means differ',
+        read='PART',
+        quotes=(
+            ('how the angles are given', '"all flexion ROM and hyperextension ROM as a positive value measured from '
+                                         'the neutral position"'),
+            ('Table 2, National (mean ± SD), degrees: flexion, hyperextension at the knuckle / the middle joint / the '
+             'end joint',
+             'index 86.0 ± 9.2, 25.7 ± 6.8 / 97.2 ± 16.9, 13.7 ± 7.8 / 81.6 ± 13.9, 6.0 ± 6.0; middle 86.6 ± 10.4, 24.7 '
+             '± 6.7 / 96.2 ± 15.8, 15.6 ± 8.1 / 84.5 ± 13.1, 8.4 ± 6.7; ring 84.2 ± 8.6, 22.3 ± 7.1 / 96.0 ± 15.9, 16.2 '
+             '± 8.0 / 82.1 ± 14.6, 8.1 ± 6.8; little 85.0 ± 8.4, 26.3 ± 6.2 / 91.8 ± 12.7, 13.2 ± 8.4 / 84.6 ± 12.9, 6.8 '
+             '± 6.7'),
+        )),
+    'fan2019': dict(
+        citation='Fan, Cepek, Symonette, Ross, Chinchalkar & Grant (2019), Variation of Grip Strength and Wrist Range '
+                 'of Motion with Forearm Rotation in Healthy Young Volunteers Aged 23 to 30, J Hand Microsurg 11(2): '
+                 '88–93 (© Thieme, no open licence on the page: cited for four figures and one line)',
+        locator='doi:10.1055/s-0038-1676134 (PMC6692155); read in part by this project on 2026-12-16: the abstract, '
+                'and Table 1 as the public PMC page shows it. The rest of the paper was not read, so how the wrist '
+                'was measured (the instrument, active or passive) is not known here. The figures are means of the '
+                'men, the forearm in pronation; the table gives each with an SD and for both hands, and each figure '
+                'used is the smaller of the two hands\' means',
+        read='PART',
+        quotes=(
+            ('the sample (abstract)', '"a convenience sample of 30 healthy male and female volunteers between 23 and '
+                                      '30 years of age"'),
+            ('Table 1, men, the forearm in pronation: the smaller of the two hands\' means, degrees',
+             'ulnar deviation 28 (the nondominant hand); radial deviation 23.9, extension 62.7 and flexion 70.3 (the '
+             'dominant hand)'),
         )),
 }
 

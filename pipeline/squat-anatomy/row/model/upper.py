@@ -8,14 +8,19 @@ parts the squat rebuilds from their BodyParts3D STLs: those rest where squat/sta
 configuration (called, not copied). lb rests where the base page has it, in the trunk's shared rest space.
 
 Frames. thorax, clavicle_r, scapula_r, humerus_r, ulna_r, radius_r, hand_r; an arm frame is the thorax frame times
-that group's arm transform. The fingers do not get frames: the grip does not change through the stroke, so a
-vertex's rest position is pre-posed by the grip of each finger group it is weighted to (that group's transform
-relative to the hand), and the weight moves to the hand. The finger bones are baked into hand_r the same way.
+that group's arm transform. The bones of the fingers and the thumb have frames of their own (judge.FINGER_GROUPS,
+#956): the thumb's first metacarpal and each of the 14 phalanges is a bone group at the squat's rest, on the thorax
+frame times the transform the arm solve gives that bone at that sample. So the hand that is drawn is the hand whose
+limits the solve held, at every sample, and its grip loosens as the solve's does. The muscles' sets do not name
+those frames: a muscle vertex weighted to a finger group has its rest position pre-posed by the catch grip of that
+group (its transform relative to the hand at the catch) and its weight moved to the hand. Every such vertex belongs
+to a muscle the row's data leaves out (row/withheld.py), so nothing drawn keeps the catch grip.
 
 Starting weights. The squat's own: st_W for the st vertices it keeps; for the six rebuilt parts the two-frame
 weight upper3 gives each vertex, read back from upper3 itself by posing it with a pure translation of the humerus
 (a dual-quaternion blend of two transforms that differ by a translation t moves a vertex by its weight times t);
-for lb, upper3's smoothed proximity weights, the thorax's share spread over the trunk's two-frame blend.
+for lb, upper3's smoothed proximity weights, the thorax's share spread over the trunk's two-frame blend. One share
+that no attachment backs is taken out of them (NO_SHARE, #956).
 
 Each set is stored as four slots per vertex (row/skinfixture.py:pack_slots) and posed from them: what is judged
 is what the web runtime will draw, to the quantisation step.
@@ -35,6 +40,7 @@ from core.dqs import dqs
 from core.geom import inv
 from core.skin import adjacency, group_of_pid, smooth
 from row.model import collide, judge, trunkblend
+from row.model.rowarm import MC1
 from row.thresholds import UPPER_MAX_DEPTH_MM, VOLUME_BAND_PTS
 from row.model.squatdata import TRUNK
 from row.skinfixture import dense, pack_slots
@@ -42,6 +48,8 @@ from squat.stages import upper3
 from squat.stages._io import quiet
 
 ST_FRAMES = ('thorax',) + judge.ARM_GROUPS
+# the bone groups the squat's thoraxR is split into: what remains of it, the six arm groups, the 15 finger groups
+BONE_GROUPS = ('thoraxR',) + judge.ARM_GROUPS + judge.FINGER_GROUPS
 # core.skin's group keys for those seven frames; the 14 after them are the finger and thumb groups
 FRAME_OF = dict(thx='thorax', cla='clavicle_r', sca='scapula_r', hum='humerus_r', uln='ulna_r', rad='radius_r',
                 hand='hand_r')
@@ -110,6 +118,12 @@ ATTACH = {
 }
 ANCHOR_W = 0.99                              # §2.9: a muscle's end is its vertices weighted at least this to a group
 
+# A share no attachment backs (#956): {muscle: the frames it takes no weight from}. The squat's weights are spread by
+# nearness to bone, and give some vertices of the trapezius's transverse part a few hundredths of the humerus, on
+# which the muscle has no fibre: Gray (1918) inserts its middle fibers into the acromion and the spine of the scapula
+# (row/references.py, gray1918). On the stroke's arm that share changed the side the blend takes the humerus on.
+NO_SHARE = {'Trapezius (transverse part)': ('humerus_r',)}
+
 
 @dataclass(frozen=True, eq=False)
 class Rig:
@@ -128,7 +142,7 @@ class Rig:
     lb_frames: tuple        # the seven trunk frames, then the arm frames lb touches
     lb_idx: np.ndarray
     lb_mid: np.ndarray
-    bones: dict             # group -> (V (n, 3) rest, F (m, 3), part id (n,)): thoraxR and the six arm groups
+    bones: dict             # group -> (V (n, 3) rest, F (m, 3), part id (n,)), in BONE_GROUPS' order
 
 
 def rebuilt_parts():
@@ -196,20 +210,28 @@ def fold_fingers(V, W, grip):
     return out, W7
 
 
-def bone_split(base, gk, grip):
-    """The squat's thoraxR bones at rest, split by part id into the six arm groups and what remains: group ->
-    (V, F, part id). The finger and thumb bones go into hand_r, posed by the grip."""
+def finger_group(pid):
+    """The bone group of judge.FINGER_GROUPS a part of the hand belongs to, or None: the thumb's first metacarpal
+    (which core.skin keeps in the hand's group) and the 14 phalanges."""
+    if pid == MC1:
+        return 'mc1_r'
+    key = group_of_pid(int(pid))
+    return f'{key}_r' if key.startswith('ph') else None
+
+
+def bone_split(base):
+    """The squat's thoraxR bones at rest, split by part id: group -> (V, F, part id), for what remains of thoraxR,
+    the six arm groups, and the 15 finger groups. Nothing is posed: hand_r holds the carpals and the second to fifth
+    metacarpals, and each bone of the fingers and the thumb is a group of its own, on its own frame."""
     V, pid = base.pr.copy(), base.pidr
-    key = np.array([group_of_pid(int(p)) for p in pid])
-    for j, g in enumerate(gk[NFIX:]):
-        m = key == g
-        V[m] = V[m] @ grip[j][:3, :3].T + grip[j][:3, 3]
-    group = np.array([FRAME_OF.get(k, 'hand_r') if k != 'thx' else 'thoraxR' for k in key])
+    key = [group_of_pid(int(p)) for p in pid]
+    group = np.array([finger_group(p) or ('thoraxR' if k == 'thx' else FRAME_OF.get(k, 'hand_r'))
+                      for p, k in zip(pid, key)])
     faces = np.asarray(base.ir, np.int64)
     if not (group[faces] == group[faces[:, :1]]).all():
         raise ValueError('a thoraxR triangle spans two bone groups')
     out = {}
-    for g in ('thoraxR',) + judge.ARM_GROUPS:
+    for g in BONE_GROUPS:
         m = group == g
         remap = -np.ones(len(V), np.int64)
         remap[m] = np.arange(m.sum())
@@ -221,7 +243,8 @@ def weights(ctx, grip):
     """Dense starting weights and rest positions before any slot is cut: (st rest, st weights (n, 7), lb rest,
     lb weights (n, 13) over the trunk's seven frames then the six arm frames), with upper3's rest output."""
     base, gk = ctx.base, ctx.skin.gk
-    if tuple(gk[:NFIX]) != tuple(FRAME_OF) or len(gk) != NFIX + len(grip):
+    if tuple(gk[:NFIX]) != tuple(FRAME_OF) or len(gk) != NFIX + len(grip) or tuple(
+            f'{k}_r' for k in gk[NFIX:]) != judge.FINGER_GROUPS[1:]:
         raise ValueError('core.skin\'s bone groups are not the seven frames and the finger groups this expects')
     rest = _posed_by(ctx, {})
     w = rebuilt_weights(ctx)
@@ -267,18 +290,42 @@ def lb_frames_weights(sh, WL):
     return TRUNK + tuple(judge.ARM_GROUPS[j - len(TRUNK)] for j in used), W[:, cols]
 
 
-def rig(sh, ctx, grip):
-    """The rig from the squat's own weights. ``grip`` (14, 4, 4): each finger group's transform relative to the
-    hand, from the arm solve."""
+def without_shares(bi, bw, frames, rows, drop):
+    """Slots with the frames ``drop`` taken out of the vertices ``rows``: a vertex that names one gives that share
+    up, and what it has left is renormalised and packed again (pack_slots); a vertex that names none keeps its
+    bytes. Returns the slots and the vertices changed."""
+    bi, bw = bi.copy(), bw.copy()
+    cols = [list(frames).index(f) for f in drop]
+    named = rows[(np.isin(bi[rows], cols) & (bw[rows] > 0)).any(1)]
+    if len(named):
+        W = dense(bi[named], bw[named], len(frames))
+        W[:, cols] = 0.0
+        bi[named], bw[named] = pack_slots(W)
+    return bi, bw, named
+
+
+def rig(sh, ctx, grip, no_share=None):
+    """The rig from the squat's own weights, less the shares of NO_SHARE. ``grip`` (14, 4, 4): each finger group's
+    transform relative to the hand at the catch, from the arm solve, which pre-poses the muscle vertices weighted to
+    a finger (fold_fingers); the bones are not posed by it (bone_split). ``no_share``: in place of NO_SHARE ({}: the
+    squat's weights as they are)."""
     S, W, L, WL, rest = weights(ctx, grip)
     st_bi, st_bw = pack_slots(W)
     lb_frames, WLf = lb_frames_weights(sh, WL)
     lb_bi, lb_bw = pack_slots(WLf)
+    st_mid, lb_mid = np.asarray(rest.SM, int), sh.arr['lb_mid'].astype(int)
+    names = [m['name'] for m in sh.meta['muscles']]
+    for name, drop in (NO_SHARE if no_share is None else no_share).items():
+        m = names.index(name)
+        if (st_mid == m).any():
+            st_bi, st_bw, _ = without_shares(st_bi, st_bw, ST_FRAMES, np.flatnonzero(st_mid == m), drop)
+        else:
+            lb_bi, lb_bw, _ = without_shares(lb_bi, lb_bw, lb_frames, np.flatnonzero(lb_mid == m), drop)
     return Rig(st=S, st_bi=st_bi, st_bw=st_bw, st_W=dense(st_bi, st_bw, len(ST_FRAMES)),
-               st_idx=np.asarray(rest.SI, np.int64), st_mid=np.asarray(rest.SM, int), st_tw=np.asarray(rest.STW),
+               st_idx=np.asarray(rest.SI, np.int64), st_mid=st_mid, st_tw=np.asarray(rest.STW),
                lb=L, lb_bi=lb_bi, lb_bw=lb_bw, lb_W=dense(lb_bi, lb_bw, len(lb_frames)), lb_frames=lb_frames,
-               lb_idx=ctx.base.arr['lb_idx'].reshape(-1, 3).astype(np.int64), lb_mid=sh.arr['lb_mid'].astype(int),
-               bones=bone_split(ctx.base, ctx.skin.gk, grip))
+               lb_idx=ctx.base.arr['lb_idx'].reshape(-1, 3).astype(np.int64), lb_mid=lb_mid,
+               bones=bone_split(ctx.base))
 
 
 def ends(rig, names):
@@ -311,12 +358,17 @@ def grip_of(C, gk):
     return np.array([inv(C[hand]) @ C[j] for j in range(hand + 1, len(gk))])
 
 
-def arm_frames(F, C):
-    """The frames of a pose (name -> 4x4) with the six arm frames added: the thorax frame times each group's
-    arm transform. C (21, 4, 4) in core.skin's group order."""
+def arm_frames(F, C, mc1):
+    """The frames of a pose (name -> 4x4) with the six arm frames and the 15 finger frames added: the thorax frame
+    times each group's arm transform. C (21, 4, 4) in core.skin's group order (the seven of FRAME_OF, then the 14
+    phalanges); ``mc1`` (4, 4): the thumb's first metacarpal's, which carries its base joint's turn (the arm
+    solve's ``mc1``)."""
     out = dict(F)
     for j, g in enumerate(list(FRAME_OF)[1:], start=1):
         out[FRAME_OF[g]] = F['thorax'] @ C[j]
+    out[judge.FINGER_GROUPS[0]] = F['thorax'] @ mc1
+    for j, g in enumerate(judge.FINGER_GROUPS[1:], start=NFIX):
+        out[g] = F['thorax'] @ C[j]
     return out
 
 
@@ -326,7 +378,7 @@ def pose(rig, F):
 
 
 def pose_bones(rig, F):
-    """The split bones (world) at the frames F: thoraxR on the thorax, each arm group on its own frame."""
+    """The split bones (world) at the frames F: thoraxR on the thorax, each arm and finger group on its own frame."""
     return {g: (judge.apply(F['thorax' if g == 'thoraxR' else g], V), faces, pid) for g, (V, faces, pid) in rig.bones.items()}
 
 
@@ -338,7 +390,7 @@ def bones_at(sh, rig, F):
 
 
 def body(sh, rig, F):
-    """The upper body at the frames F (the stroke's 13 and the six arm frames), with every bone group."""
+    """The upper body at the frames F (the stroke's 13 and arm_frames' 21), with every bone group."""
     st, lb = pose(rig, F)
     return judge.Body(bones=bones_at(sh, rig, F), curve_ends=None,
                       sets={'st': (st, rig.st_idx, rig.st_mid), 'lb': (lb, rig.lb_idx, rig.lb_mid)})

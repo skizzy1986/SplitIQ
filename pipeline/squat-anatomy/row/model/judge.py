@@ -21,6 +21,9 @@ Two records of #906 for the upper body. The thigh rows (row/thigh_contact.py): a
 left out of that muscle's depth (``skip``), and every other part is held to the limit. A muscle the row holds rigid
 (upper.rigid) is judged against its own rest volume (rest_reference): it keeps its rest shape through the stroke, so
 against the shipped squat's volume it would measure the squat, not the stroke.
+
+A muscle the row's data leaves out (row/withheld.py, #956) is not judged: ``only`` names the muscles that are, and
+the others' vertices are cut from the sets before anything is measured (cut).
 """
 from dataclasses import dataclass, replace
 
@@ -33,6 +36,10 @@ from row.thresholds import (ATTACH_M, BASELINE_MM, DEEP_MM, LEGS_DEEP_PCT, LEGS_
 
 ARM_GROUPS = ('clavicle_r', 'scapula_r', 'humerus_r', 'ulna_r', 'radius_r', 'hand_r')
 ARM_PIDS = frozenset(range(30)) | {37, 38}      # the arm's parts inside the squat's own thoraxR group
+# The bones of the hand that turn on their own joints (#956): the thumb's first metacarpal and the 14 phalanges (ph16
+# to ph29, core.skin's part ids). Each is a bone group and a frame of its own, so that the hand that is drawn is the
+# hand the arm solve posed, at every sample.
+FINGER_GROUPS = ('mc1_r',) + tuple(f'ph{p}_r' for p in range(16, 30))
 SETS = ('cm', 'lb', 'st', 'sa')
 
 
@@ -62,7 +69,7 @@ def apply(M, V):
 def is_arm(part):
     """Whether a bone part (named 'group:part id') belongs to the arm."""
     group, pid = part.split(':')
-    return group in ARM_GROUPS or (group == 'thoraxR' and int(pid) in ARM_PIDS)
+    return group in ARM_GROUPS or group in FINGER_GROUPS or (group == 'thoraxR' and int(pid) in ARM_PIDS)
 
 
 def over(value, limit):
@@ -205,10 +212,22 @@ def rest_reference(ref, sets, rigid):
     return replace(ref, volume=volume)
 
 
-def upper(body, ref, lengths, every_open=False, skip=None):
+def cut(mid, faces, only):
+    """A set cut to the muscles ``only`` (ids): which of its vertices are theirs, and their triangles re-indexed to
+    those vertices in order. ``mid``: each vertex's muscle; ``faces`` (m, 3). A triangle that joins one of them to
+    another muscle is refused."""
+    rows = np.isin(mid, sorted(only))
+    corners = rows[faces]
+    if (corners.any(1) & ~corners.all(1)).any():
+        raise ValueError('a triangle joins a muscle that is kept to one that is left out')
+    return rows, (np.cumsum(rows) - 1)[faces[corners.all(1)]]
+
+
+def upper(body, ref, lengths, every_open=False, skip=None, only=None):
     """The dual-quaternion sets of a posed body against D11. ``lengths``: {muscle: its length change against the
     reference, %}; a muscle with none is judged on its raw volume change. ``skip``: {muscle: bone part names} left
-    out of that muscle's depth (the thigh rows at this sample). Returns ``max_depth_mm`` (limit UPPER_MAX_DEPTH_MM),
+    out of that muscle's depth (the thigh rows at this sample). ``only``: the muscles judged (ids); another muscle's
+    vertices are tested against no bone, and it has no row. Returns ``max_depth_mm`` (limit UPPER_MAX_DEPTH_MM),
     ``volume_out`` (the watertight muscles whose volume change is more than VOLUME_BAND_PTS from their length
     change), ``ok``, ``part_names`` (the bone parts, in order), and one row per muscle under ``muscles``: its deepest
     judged vertex (mm), the bone part it is in, ``parts`` (per bone part a judged vertex of the muscle is inside, the
@@ -223,10 +242,16 @@ def upper(body, ref, lengths, every_open=False, skip=None):
         if k not in body.sets:
             continue
         V, F, mid = body.sets[k]
+        judged = ~ref.baseline[k]
+        if only is not None:
+            theirs, F = cut(mid, F, only)
+            V, mid, judged = V[theirs], mid[theirs], judged[theirs]
+            if not len(mid):
+                continue
         with collide.recasts() as rc:
             found = collide.inside(V, parts, strict=strict)
         recast += rc.points
-        P = part_depths(found, ~ref.baseline[k], mid, int(mid.max()) + 1)
+        P = part_depths(found, judged, mid, int(mid.max()) + 1)
         for m, v in collide.muscle_volumes(V, F, mid).items():
             col = np.where(np.isin(names, sorted(skip.get(m, ()))), 0.0, P[:, m])
             p = int(np.argmax(col)) if len(parts) else -1

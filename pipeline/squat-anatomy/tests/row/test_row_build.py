@@ -11,7 +11,8 @@ import sys
 import numpy as np
 import pytest
 
-from row import build, licence, targets
+from core.geom import qR
+from row import build, licence, targets, withheld
 from row import paths as rowpaths
 from row.cli import main
 from row.model import erg, judge, stroke
@@ -58,10 +59,44 @@ def test_what_the_stroke_shares_with_the_squat_is_the_squats_bytes(row_build, sh
         bm = shipped.meta['bones'][g]
         assert (bones[g]['c'], bones[g]['s'], bones[g]['nv']) == (bm['c'], bm['s'], bm['nv']), g
         assert bones[g]['frame'] == bm['frame'].lstrip('@') and bones[g]['mirror'] == bm['mirror'], g
-    assert list(bones) == [*build.LEG_GROUPS, 'thoraxR', *judge.ARM_GROUPS]
-    assert all(bones[g]['mirror'] is True for g in ('thoraxR', *judge.ARM_GROUPS))
+    assert list(bones) == [*build.LEG_GROUPS, 'thoraxR', *judge.ARM_GROUPS, *judge.FINGER_GROUPS]
+    assert all(bones[g]['mirror'] is True for g in ('thoraxR', *judge.ARM_GROUPS, *judge.FINGER_GROUPS))
+    # #956: the thorax's own bones ride the thorax; each arm bone and each bone of the fingers and the thumb its own frame
+    assert all(bones[g]['frame'] == g for g in (*judge.ARM_GROUPS, *judge.FINGER_GROUPS))
+    assert bones['thoraxR']['frame'] == 'thorax'
     assert {g for g, b in bones.items() if not b['mirror']} == {'pelvis', 'L1', 'L2', 'L3', 'L4', 'L5', 'thorax'}
     assert {b['frame'] for b in bones.values()} <= set(row_build[1]['meta']['frames'])
+
+
+HAND_PARTS = (3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15)      # hand_r: the carpals and the second to fifth metacarpals
+
+
+def test_each_bone_of_the_hand_is_built_where_the_arm_solve_has_it(row_build, ctx, stroke_cache, armik_cache):
+    """#956: the files draw the hand the arm solve posed. At each of the 49 samples every vertex of hand_r and of
+    the 15 finger groups, read back from the body pack and put on its group's frame from the motion pack as the
+    runtime does (turned by the frame's quaternion, moved by its position), is within 0.01 mm of the squat's rest
+    bone under the thorax's frame times the arm solve's transform for that bone. What is left is the packs'
+    rounding: rest positions in 16 bits a bone, frames in 32-bit floats."""
+    _, man, arrays = row_build
+    meta, gk = man['meta'], list(ctx.skin.gk)
+    frames = arrays['frames'].astype(float)
+    pr, pid = ctx.base.pr, np.asarray(ctx.base.pidr)
+    thorax = stroke_cache['frames'][:, stroke.FRAMES.index('thorax')]
+    worst, seen = 0.0, 0
+    for g in ('hand_r', *judge.FINGER_GROUPS):
+        bm = meta['bones'][g]
+        rest = arrays[f'bone_{g}_pos'].reshape(-1, 3).astype(float) * bm['s'] + np.array(bm['c'])
+        own = pr[np.isin(pid, HAND_PARTS if g == 'hand_r' else [11] if g == 'mc1_r' else [int(g[2:-2])])]
+        assert bm['frame'] == g and bm['nv'] == len(own) == len(rest), g
+        seen += len(own)
+        j = meta['frames'].index(g)
+        for k in range(stroke.NS):
+            s = k % (stroke.NS - 1)                 # the 49th sample is the first
+            T = armik_cache['mc1'][s] if g == 'mc1_r' else armik_cache['C'][s][gk.index('hand' if g == 'hand_r' else g[:-2])]
+            drawn = rest @ qR(frames[k, j, 3:]).T + frames[k, j, :3]
+            worst = max(worst, np.linalg.norm(drawn - judge.apply(thorax[s] @ T, own), axis=1).max())
+    assert seen == sum(len(ctx.arm.HV[q]) for q in ctx.arm.HP) == 1887
+    assert worst < 1e-5
 
 
 def test_the_contract_the_web_does_not_check(row_build, motion_cache):
@@ -120,11 +155,39 @@ def test_the_sets_are_the_upper_bodys_and_the_squats(row_build, upper_cache, shi
     assert sets['st']['frames'] == ['thorax', *judge.ARM_GROUPS]
 
 
+def test_the_arm_and_the_shoulders_muscles_have_no_vertex_and_every_other_has_all_of_its_own(row_build, shipped):
+    """#956 (row/withheld.py): the manifest lists all 118 muscles, since a vertex names its muscle by its place in
+    that list. The 46 left out keep their name, tendon flag and activation (test_the_meta_is_the_caches) and have no
+    vertex in any set; every other muscle has the vertices and the triangles the squat's four sets give it. So 4,680
+    of st's 20,275 vertices and 6,477 of lb's 7,759 are written, and 16,877 are not."""
+    meta, arrays = row_build[1]['meta'], row_build[2]
+    names = [m['name'] for m in meta['muscles']]
+    out = np.zeros(len(names), bool)
+    out[withheld.ids(names)] = True
+    assert len(names) == 118 and out.sum() == 46
+    assert all(len(meta['muscles'][i]['act'][0]) == stroke.NS for i in np.flatnonzero(out))
+    left = {}
+    for name in ('cm', 'lb', 'st', 'sa'):
+        mid, faces = arrays[f'{name}_mid'].reshape(-1), arrays[f'{name}_idx'].reshape(-1, 3)
+        was, tri = shipped.arr[f'{name}_mid'].reshape(-1), shipped.arr[f'{name}_idx'].reshape(-1, 3)
+        assert len(mid) == meta['sets'][name]['nv'] and faces.max() < len(mid) and not out[mid].any(), name
+        assert (mid[faces] == mid[faces][:, :1]).all(), name
+        for got, squats in ((np.bincount(mid, minlength=118), np.bincount(was, minlength=118)),
+                            (np.bincount(mid[faces[:, 0]], minlength=118), np.bincount(was[tri[:, 0]], minlength=118))):
+            assert np.array_equal(got[~out], squats[~out]) and not got[out].any(), name
+        left[name] = (len(mid), int(out[was].sum()))
+    assert left == dict(cm=(21394, 0), lb=(6477, 1282), st=(4680, 15595), sa=(691, 0))
+    for name in ('lb', 'st'):
+        assert np.array_equal(np.unique(arrays[f'{name}_idx']), np.arange(left[name][0])), name
+
+
 def test_the_meta_is_the_caches(paths, row_build, shipped, stroke_cache, motion_cache):
     meta = row_build[1]['meta']
     tables = _tables(paths)
     assert meta['timeline'] == 'cycle' and meta['S'] == [i / (stroke.NS - 1) for i in range(stroke.NS)]
-    assert meta['frames'] == list(motion_model.FRAMES) and len(meta['frames']) == 21
+    assert meta['frames'] == list(motion_model.FRAMES) and len(meta['frames']) == 36
+    assert meta['frames'][:21] == [*stroke.FRAMES, *judge.ARM_GROUPS, 'seat', 'handle']
+    assert meta['frames'][21:] == list(judge.FINGER_GROUPS)
     assert meta['readout'] == tables['readout'] and meta['LQ'] == shipped.meta['LQ']
     assert [m['name'] for m in meta['muscles']] == [m['name'] for m in shipped.meta['muscles']]
     for i, m in enumerate(meta['muscles']):

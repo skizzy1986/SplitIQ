@@ -65,11 +65,12 @@ def sample(k, q, Fr, setup, info, handle, seat_x, exit_xy, legs, handle_r, force
 
 def cycle(frames, names, q, setup, info, handle_x, handle_y, seat_x, exit_xy, legs, handle_r, force):
     """The 49 records, the last a copy of the first but for its cycle position (u = 1). ``info``: {column: (49,)}
-    of the arm solve's readouts; ``force`` (49,): the handle force over its peak."""
+    of the arm solve's readouts; ``handle_x``, ``handle_y`` (49,): the handle's centre; ``force`` (49,): the handle
+    force over its peak."""
     out = []
     for k in range(len(frames) - 1):
         Fr = dict(zip(names, frames[k]))
-        out.append(sample(k, q[k], Fr, setup, {c: v[k] for c, v in info.items()}, (handle_x[k], handle_y),
+        out.append(sample(k, q[k], Fr, setup, {c: v[k] for c, v in info.items()}, (handle_x[k], handle_y[k]),
                           seat_x[k], exit_xy, legs, handle_r, force[k]))
     out.append(dict(out[0], u=1.0))
     return out

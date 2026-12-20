@@ -12,7 +12,7 @@ KEY = r'[a-z][A-Za-z0-9]*'
 
 
 def test_every_reference_says_what_it_is_where_it_is_and_how_much_was_read():
-    assert references.READ == ('FULL TEXT', 'FULL PAGE', 'data', 'ABSTRACT')
+    assert references.READ == ('FULL TEXT', 'FULL PAGE', 'data', 'ABSTRACT', 'PART')
     for key, ref in references.REFS.items():
         assert re.fullmatch(KEY, key), key
         assert set(ref) == {'citation', 'locator', 'read', 'quotes'}, key

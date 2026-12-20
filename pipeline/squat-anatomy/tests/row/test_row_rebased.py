@@ -11,7 +11,7 @@ def test_the_constants_are_the_ones_gate_2_settled():
     assert (th.LEGS_DEEP_PCT, th.DEEP_MM) == (3.77, 5.0)
     assert (th.UPPER_MAX_DEPTH_MM, th.VOLUME_BAND_PTS) == (3.0, 10.0)
     assert (th.BASELINE_MM, th.ATTACH_M) == (3.0, 0.01)
-    assert (th.IK_PEN_OK, th.IK_ELBOW_SD) == (0.01, 1.0)
+    assert th.IK_PEN_OK == 0.01 and 'IK_ELBOW_SD' not in vars(th)     # #956: the elbow's band is the arm solve's own
     assert (th.PLACE_SCAN_MM, th.PLACE_EDGE_MM, th.PLACE_MIN_WINDOW_MM) == (3.0, 0.5, 0.2)
     assert (th.SWITCH_MARGIN_MM, th.SWITCH_JUMP_MM, th.JUMP_MM) == (0.10, 1.0, 15.0)
     assert th.SWITCH_MARGIN_MM == th.PLACE_MIN_WINDOW_MM / 2    # half the narrowest window the placement accepts

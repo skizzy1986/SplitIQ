@@ -8,6 +8,12 @@ file is written (exit 6, one line), and the writer writes the manifest last.
 
 What the files hold is labelled for what it is: the pose is a modelled pose, the coaching sequence shaped from
 measured curves with elite ends; the kinetics and the activation are modelled estimates, never EMG.
+
+The files hold no vertex of the arm's and the shoulder's 46 muscles (row/withheld.py, #956): upper.npz's two blended
+sets come without them, and a self-check holds the muscles with no vertex to exactly that list. Each keeps its entry
+in meta.muscles, because a vertex names its muscle by its place there. Another self-check is on the blend itself: no
+pair of frames that a written vertex blends may change the side the runtime takes it on at any step of the cycle, or
+stand more than 170 degrees from rest (skinfixture.blend_sides).
 """
 import hashlib
 import json
@@ -17,11 +23,12 @@ import numpy as np
 
 from core import datafile
 from core.repack import gz, pack_entries, quant
-from row import inputs, licence, references, targets
+from row import inputs, licence, references, targets, withheld
 from row.model import engstrom, erg, judge, stroke
 from row.model import motion as motion_model
 from row.model.squatdata import load_shipped
-from row.skinfixture import MIN_PIVOT_DOT, SkinFixtureError, dense, min_pivot_dot
+from row.skinfixture import (APART_MAX_DEG, MIN_PIVOT_DOT, NEAR_OPPOSITE_W, SkinFixtureError, apart_deg, blend_sides,
+                             dense, min_pivot_dot, where)
 from row.stages._io import cache
 from squat.cli import GOLDEN_RAW_SHA256
 from squat.model.kinetics import BW
@@ -198,9 +205,46 @@ def _closes(a, what):
         raise BuildRefused(f'{what} does not close: its last sample is not its first')
 
 
+def _left_out(manifest, arrays):
+    """#956: the muscles with no vertex in any set are row/withheld.py's, and no others."""
+    meta = manifest['meta']
+    names = [m['name'] for m in meta['muscles']]
+    count = {}
+    for name, spec in meta['sets'].items():
+        if spec['layer'] == 'muscles':
+            for m, n in zip(*np.unique(arrays[f'{name}_mid'], return_counts=True)):
+                count[int(m)] = count.get(int(m), 0) + int(n)
+    out = withheld.ids(names)
+    for m in out:
+        if m in count:
+            raise BuildRefused(f'{names[m]} is written ({count[m]} vertices), and row/withheld.py leaves it out')
+    for m in range(len(names)):
+        if m not in count and m not in out:
+            raise BuildRefused(f'{names[m]} has no vertex in any set, and row/withheld.py does not leave it out')
+
+
+def _blend(manifest, arrays, name):
+    """#956: no pair of frames that a vertex of the set blends changes the side the runtime takes it on, at any step
+    of the cycle, or stands more than APART_MAX_DEG from rest (skinfixture.blend_sides)."""
+    for b in blend_sides(manifest, arrays, name):
+        pair = f'set {name}: {b["influence"]} and its pivot {b["pivot"]}'
+        n = f'vertices that blend them: {len(b["vertices"])}'
+        if b['steps']:
+            k = b['steps'][0]
+            raise BuildRefused(f'{pair} pass half a turn apart between samples {k} and {k + 1}, where the blend '
+                               f'changes side ({n})')
+        if b['dot'] < NEAR_OPPOSITE_W:
+            raise BuildRefused(f'{pair} stand {apart_deg(b["dot"]):.1f} degrees apart {where(b["at"])}, over '
+                               f'{APART_MAX_DEG:g} ({n})')
+        if b['coarse']:
+            k = b['coarse'][0]
+            raise BuildRefused(f'{pair} turn too far between samples {k} and {k + 1} to show that the blend keeps '
+                               f'its side ({n})')
+
+
 def check(manifest, arrays):
-    """§2.12's self-checks on what would be written, the #757 contract's list the web does not check; the first miss
-    raises BuildRefused."""
+    """§2.12's self-checks on what would be written, the #757 contract's list the web does not check, and #956's two
+    (the muscles left out, the blend's side); the first miss raises BuildRefused."""
     meta = manifest['meta']
     ns = len(meta['S'])
     fr = arrays['frames']
@@ -221,12 +265,14 @@ def check(manifest, arrays):
     low = min_pivot_dot(manifest, arrays, positions)
     if not low > MIN_PIVOT_DOT:
         raise BuildRefused(f'a pivot and an influence are 180 degrees apart (|dot| {low:.3g})')
+    _left_out(manifest, arrays)
     for name, spec in meta['sets'].items():
         if spec['deform'] == 'dqs':
             try:
                 dense(arrays[f'{name}_bi'], arrays[f'{name}_bw'], len(spec['frames']))
             except SkinFixtureError as e:
                 raise BuildRefused(f'set {name}: {e}') from None
+            _blend(manifest, arrays, name)
     bad = [e for e in meta['stroke']['events'] if not EVENT_ID.fullmatch(e)]
     if bad:
         raise BuildRefused(f'event ids {bad} do not match {EVENT_ID.pattern}')

@@ -214,6 +214,69 @@ def min_pivot_dot(manifest, arrays, positions):
     return low
 
 
+# The furthest apart a pivot and an influence may stand in written data (#956): NEAR_OPPOSITE_W's 170 degrees, the
+# runtime's nearest tested case to the 180 at which the sign rule has nothing to go on. A design number, tied to
+# that case.
+APART_MAX_DEG = 170.0
+
+
+def apart_deg(dot):
+    """The angle between two frames from the |dot| of their quaternions, degrees: 0 when they stand as at rest."""
+    return float(np.degrees(2 * np.arccos(min(1.0, abs(dot)))))
+
+
+def where(at):
+    """blend_sides' ``at`` as text: a sample, or the half-way point of the step after it."""
+    k = int(at)
+    return f'at sample {k}' if at == k else f'half-way from sample {k} to {k + 1}'
+
+
+def blend_sides(manifest, arrays, name):
+    """How the runtime blends each pair of frames in the dual-quaternion set ``name`` (#956). A pair is a vertex's
+    pivot (slot 0) with another of its non-zero slots, and the runtime takes the influence on the pivot's side: it
+    negates the influence's quaternion where its dot with the pivot's is negative. Between two samples each frame's
+    quaternion is r128's slerp, which runs to the stored end or to its negative, whichever is nearer; so through a
+    step the dot is read at its start, half-way, and at its end as the slerps arrive there. A sign that differs
+    among the three is a change of side inside the step: the two frames pass half a turn apart there, and the
+    vertices that blend them jump. No instant of a step is more than a quarter of it from a reading, and the dot
+    changes no faster than the two slerps turn (the sum of their arcs, radians a step); so a step whose smallest
+    reading is not above a quarter of that sum is too coarse for the three to show that the side holds. Returns one
+    dict per pair, in frame order: ``pivot`` and ``influence`` (frame names), ``vertices`` (those that blend the
+    pair), ``steps`` (each k with a change of side between samples k and k + 1), ``coarse`` (each k whose readings
+    agree and cannot show it), ``dot`` (the smallest |dot| over every sample and half-way point) and ``at`` (where:
+    k, or k + 0.5)."""
+    meta = manifest['meta']
+    q = _frames(manifest, arrays)[:, :, 3:]
+    ns, nf = q.shape[:2]
+    half = np.array([[cs.slerp_r128(q[k, j], q[k + 1, j], 0.5) for j in range(nf)] for k in range(ns - 1)])
+    along = (q[:-1] * q[1:]).sum(-1)
+    arrives = np.where(along < 0, -1.0, 1.0)
+    arc = np.arccos(np.minimum(1.0, np.abs(along)))
+    frames = meta['sets'][name]['frames']
+    slots = [meta['frames'].index(f) for f in frames]
+    bi, bw = _slots(arrays, name)
+    blended = {}
+    for s in range(1, SLOTS):
+        for v in np.flatnonzero(bw[:, s] > 0):
+            blended.setdefault((int(bi[v, 0]), int(bi[v, s])), []).append(int(v))
+    out = []
+    for (p, m), vertices in sorted(blended.items()):
+        P, M = slots[p], slots[m]
+        d0 = (q[:, P] * q[:, M]).sum(-1)
+        dh = (half[:, P] * half[:, M]).sum(-1)
+        d1 = arrives[:, P] * arrives[:, M] * d0[1:]
+        readings = np.stack([d0[:-1], dh, d1])
+        changes = ((readings < 0) != (readings[0] < 0)).any(0)
+        unshown = ~changes & (np.abs(readings).min(0) <= (arc[:, P] + arc[:, M]) / 4)
+        size = np.abs(np.concatenate([d0, dh]))
+        j = int(np.argmin(size))
+        out.append(dict(pivot=frames[p], influence=frames[m], vertices=np.array(sorted(vertices)),
+                        steps=[int(k) for k in np.flatnonzero(changes)],
+                        coarse=[int(k) for k in np.flatnonzero(unshown)], dot=float(size[j]),
+                        at=float(j) if j < ns else j - ns + 0.5))
+    return out
+
+
 def pose_with_pivot(manifest, arrays, name, vertex, x, pivot_slot):
     """One dual-quaternion vertex posed with ``pivot_slot`` as the pivot instead of slot 0: what a wrong tie rule
     would draw. The slot's weight is nudged up so argmax picks it; the blend is otherwise the same."""

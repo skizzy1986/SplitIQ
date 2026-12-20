@@ -187,10 +187,9 @@ def test_the_segments_are_the_squats_on_a_squat_pose(shipped, ctx, need_stl):
 def test_the_seat_force_is_never_negative_over_the_committed_stroke(shipped, ctx, need_stl, stroke_cache,
                                                                     armik_cache, motion_cache):
     need_stl(STL_BUILD)
-    value = dict(zip(erg.ERG, stroke_cache['erg']))
     seat = motion_cache['frames'][:, motion_model.FRAMES.index('seat'), :2]
     m, _ = kinetics.cycle(stroke_cache['frames'], stroke.FRAMES, armik_cache['C'], ctx.skin.gk,
-                          armik_cache['handle_x'], value['handle_y'], seat, ctx, shipped.static)
+                          armik_cache['handle_x'], armik_cache['handle_y'], seat, ctx, shipped.static)
     assert m['N'].shape == (49,) and (m['N'] >= 0).all() and not m['clamped'].any()
     assert all(np.array_equal(m[k][48], m[k][0]) for k in m)
 

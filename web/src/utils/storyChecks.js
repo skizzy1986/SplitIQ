@@ -146,7 +146,7 @@ export function stepStoryChecks(
 
     const pastInterval =
       tracker.intervalNo > c.interval ||
-      (tracker.intervalNo === c.interval && tracker.phase !== 'work');
+      (tracker.intervalNo === c.interval && tracker.phase === 'done');
     if (pastInterval) {
       sealEntry(entry, true);
       results[c.id] = entry.result;
@@ -154,6 +154,7 @@ export function stepStoryChecks(
     }
 
     if (
+      tracker.awaitingBase ||
       tracker.phase !== 'work' ||
       tracker.intervalNo !== c.interval ||
       !tracker.base ||
@@ -194,6 +195,7 @@ export function isCheckReserved(
   if (
     !checks.length ||
     !tracker ||
+    tracker.awaitingBase ||
     tracker.phase !== 'work' ||
     !tracker.base ||
     !sample

@@ -278,6 +278,7 @@ export function stepBeats(prev, manifest, input = {}) {
         continue;
       }
       if (
+        tracker.awaitingBase ||
         tracker.phase !== 'work' ||
         tracker.intervalNo !== a.interval ||
         !sample ||

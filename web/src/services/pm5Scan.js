@@ -129,7 +129,11 @@ export async function startPM5Scan(onSighting, { signal } = {}) {
         BluetoothLowEnergy.stopScan(),
       ]).then(
         () => undefined,
-        (err) => captureError(err, { source: 'pm5Scan', step: 'stop' })
+        () =>
+          captureError(new Error('PM5 scan stop failed'), {
+            source: 'pm5Scan',
+            step: 'stop',
+          })
       );
     }
     return stopping;
@@ -155,8 +159,11 @@ export async function startPM5Scan(onSighting, { signal } = {}) {
   } catch (err) {
     stopped = true;
     // The start already failed; a failed removal is reported, not thrown.
-    Promise.resolve(handle?.remove()).catch((removeErr) =>
-      captureError(removeErr, { source: 'pm5Scan', step: 'listener' })
+    Promise.resolve(handle?.remove()).catch(() =>
+      captureError(new Error('PM5 listener removal failed'), {
+        source: 'pm5Scan',
+        step: 'listener',
+      })
     );
     // The plugin rejects "Required permissions not granted", or "Permission
     // denied: ..." from a SecurityException.
@@ -176,7 +183,7 @@ export async function startPM5Scan(onSighting, { signal } = {}) {
 // openPM5 returns; throws PM5_CONNECT_FAILED with the reason as `cause`.
 // Aborting `signal` ends the attempt at once, disconnects, and throws the
 // abort without reporting it.
-export async function connectToChosenPM5(deviceId, { signal } = {}) {
+export async function connectToChosenPM5(deviceId, { signal, onRelease } = {}) {
   let fail;
   const failure = new Promise((_, reject) => {
     fail = reject;
@@ -219,14 +226,31 @@ export async function connectToChosenPM5(deviceId, { signal } = {}) {
     if (!device) throw new Error('Chosen PM5 missing from getDevices');
     // device.gatt is the server: gatt.connect() would open a second GATT
     // client that replaces the first.
-    return await Promise.race([openPM5(device, device.gatt), failure]);
+    return await Promise.race([
+      openPM5(device, device.gatt, { releaseOnFailure: false }),
+      failure,
+    ]);
   } catch (cause) {
-    if (device) disconnectPM5(device);
-    BluetoothLowEnergy.disconnect({ deviceId }).catch((err) =>
-      captureError(err, { source: 'pm5Scan', step: 'disconnect' })
-    );
+    if (onRelease) onRelease(deviceId, device);
+    else if (device?.gatt?.setConnected) {
+      device.gatt.setConnected(false);
+      BluetoothLowEnergy.disconnect({ deviceId }).catch(() =>
+        captureError(new Error('PM5 release failed'), {
+          source: 'pm5Scan',
+          step: 'disconnect',
+        })
+      );
+    } else {
+      if (device) disconnectPM5(device);
+      BluetoothLowEnergy.disconnect({ deviceId }).catch(() =>
+        captureError(new Error('PM5 release failed'), {
+          source: 'pm5Scan',
+          step: 'disconnect',
+        })
+      );
+    }
     if (signal?.aborted) throw cause;
-    captureError(cause, { source: 'pm5Scan' });
+    captureError(new Error('PM5 connection failed'), { source: 'pm5Scan' });
     throw codedError(
       PM5_CONNECT_FAILED,
       'Could not connect to the PM5.',
@@ -239,8 +263,11 @@ export async function connectToChosenPM5(deviceId, { signal } = {}) {
     // still removed.
     listening
       .then((handle) => handle.remove())
-      .catch((err) =>
-        captureError(err, { source: 'pm5Scan', step: 'listener' })
+      .catch(() =>
+        captureError(new Error('PM5 listener removal failed'), {
+          source: 'pm5Scan',
+          step: 'listener',
+        })
       );
   }
 }

@@ -243,6 +243,41 @@ describe('startPM5Scan', () => {
 });
 
 describe('connectToChosenPM5', () => {
+  it('hands an aborted discovery to one owned release and never closes a reused device later', async () => {
+    const b = makeDevice('BB');
+    let rejectDiscovery;
+    b.gatt.setConnected = vi.fn();
+    b.gatt.getPrimaryService.mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          rejectDiscovery = reject;
+        })
+    );
+    installDevices([b]);
+    const abort = new window.AbortController();
+    const onRelease = vi.fn((id, owned) => {
+      expect(owned).toBe(b);
+      owned.gatt.setConnected(false);
+      return ble.plugin.disconnect({ deviceId: id });
+    });
+    const attempt = mod.connectToChosenPM5('BB', {
+      signal: abort.signal,
+      onRelease,
+    });
+    await vi.waitFor(() =>
+      expect(b.gatt.getPrimaryService).toHaveBeenCalledOnce()
+    );
+    abort.abort();
+    await expect(attempt).rejects.toMatchObject({ name: 'AbortError' });
+    expect(onRelease).toHaveBeenCalledOnce();
+    expect(ble.plugin.disconnect).toHaveBeenCalledTimes(1);
+    b.gatt.connected = true; // A later owner reuses the shim object.
+    rejectDiscovery(new Error('late discovery failure'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(b.gatt.disconnect).not.toHaveBeenCalled();
+    expect(ble.plugin.disconnect).toHaveBeenCalledTimes(1);
+  });
   let original;
 
   function makeDevice(id, { serviceFails = false } = {}) {

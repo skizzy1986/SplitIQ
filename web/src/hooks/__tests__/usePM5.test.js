@@ -325,6 +325,48 @@ describe('usePM5 end of piece', () => {
 });
 
 describe('usePM5 connect ordering', () => {
+  it.each([false, true])(
+    'retains work after primary startup rejection on browser (ended: %s)',
+    async (ended) => {
+      let rejectStart;
+      subscribeGates = {
+        '0031': new Promise((_, reject) => {
+          rejectStart = reject;
+        }),
+      };
+      const { result } = renderHook(() => usePM5());
+      connectToPM5Mock.mockResolvedValue({
+        device: fakeDevice,
+        chars: ALL_CHARS,
+      });
+      let pending;
+      await act(async () => {
+        pending = result.current.connect();
+        await vi.waitFor(() => expect(subscriptions['0031']).toBeDefined());
+      });
+      emit('0031', general({ t: 120, dist: 500 }));
+      if (ended)
+        emit('0031', general({ t: 120, dist: 500, state: 10, rowing: 0 }));
+      await act(async () => {
+        rejectStart(new Error('startup failed'));
+        await pending;
+      });
+      expect(disconnectPM5Mock).toHaveBeenCalledWith(fakeDevice);
+      if (!ended) {
+        expect(result.current.lifecycle).toBe('recovery');
+        act(() => result.current.finish());
+      }
+      expect(result.current.summary).toMatchObject({
+        elapsedTime: 120,
+        distance: 500,
+      });
+      emit('0031', general({ t: 121, dist: 504 }));
+      expect(result.current.summary).toMatchObject({
+        elapsedTime: 120,
+        distance: 500,
+      });
+    }
+  );
   it('a rowing packet that lands while optional subscriptions are pending is not overwritten', async () => {
     let release;
     subscribeGates = {
@@ -406,8 +448,8 @@ describe('usePM5 missing characteristics', () => {
     expect(result.current.summary.calories).toBe(0);
   });
 
-  it('reports the original fetch rejection for a missing optional characteristic', async () => {
-    const original = new Error('NotFoundError: 0033');
+  it('reports a missing optional characteristic without device details', async () => {
+    const original = new Error('NotFoundError: private device AA');
     await connectedHook(
       { ...ALL_CHARS, additionalStatus2: null },
       {
@@ -416,10 +458,13 @@ describe('usePM5 missing characteristics', () => {
         workoutSummary: null,
       }
     );
-    expect(captureError).toHaveBeenCalledWith(original, {
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), {
       source: 'pm5Bluetooth',
       char: '0033',
     });
+    expect(captureError.mock.calls[0][0].message).not.toContain(
+      'private device'
+    );
   });
 
   it('a failed optional subscription is reported and connect carries on', async () => {
@@ -454,7 +499,7 @@ describe('usePM5 missing characteristics', () => {
       source: 'pm5Bluetooth',
     });
     expect(captureError.mock.calls[0][0].message).toBe(
-      'startNotifications failed for 0031'
+      'PM5 connection setup failed'
     );
     expect(disconnectPM5Mock).toHaveBeenCalledWith(fakeDevice);
   });

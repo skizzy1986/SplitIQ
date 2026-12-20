@@ -13,6 +13,8 @@ export default function SessionExitBar({
   onExit,
   confirm = null,
   to = 'train',
+  exitDisabled = false,
+  exitDisabledReason = null,
 }) {
   const [asking, setAsking] = useState(false);
   // The risk can pass while the question is open (a save settles); then the
@@ -46,9 +48,14 @@ export default function SessionExitBar({
           <Button onClick={() => setAsking(false)}>
             <Trans comment="Cancel leaving a live session">Stay</Trans>
           </Button>
-          <Button variant="primary" onClick={onExit}>
-            <Trans comment="Confirm leaving a live session">Leave</Trans>
-          </Button>
+          <span
+            title={exitDisabledReason ?? undefined}
+            style={{ opacity: exitDisabled ? 0.5 : 1 }}
+          >
+            <Button variant="primary" onClick={onExit} disabled={exitDisabled}>
+              <Trans comment="Confirm leaving a live session">Leave</Trans>
+            </Button>
+          </span>
         </div>
       </div>
     );
@@ -58,6 +65,8 @@ export default function SessionExitBar({
     <div style={{ display: 'flex', alignItems: 'center' }}>
       <button
         type="button"
+        disabled={exitDisabled}
+        title={exitDisabledReason ?? undefined}
         onClick={() => (confirm ? setAsking(true) : onExit())}
         style={{
           minHeight: 44,
@@ -71,7 +80,8 @@ export default function SessionExitBar({
           fontFamily: FONT.sans,
           fontSize: TYPE.body.size,
           fontWeight: TYPE.label.weight,
-          cursor: 'pointer',
+          cursor: exitDisabled ? 'default' : 'pointer',
+          opacity: exitDisabled ? 0.5 : 1,
         }}
       >
         <svg

@@ -958,8 +958,11 @@ def test_the_order_answered_by_the_committed_poses_returns_the_committed_stroke(
     assert len(kept) == 7 and kept[-1] is out
     assert out['v'].shape == (49, 24) and np.array_equal(out['v'][:48], _poses(z))
     assert all(np.array_equal(a[48], a[0]) for q, a in out.items() if q not in ('grip_x', 'grip_turn', 'rounds'))
-    for q in ('room', 'info', 'terms', 'margin', 'opening', 'thumb_mc', 'elbow_past'):
+    for q in ('room', 'info', 'terms', 'margin', 'opening', 'thumb_mc'):
         assert np.abs(out[q] - z[q]).max() < 1e-9, q
+    # elbow_past is measured from where a minimiser left the elbow's straightest angle (armrow.straightest), which is
+    # good to that search's 1e-8 tolerance and no better: another processor reads it some 1e-7 deg apart
+    assert np.abs(out['elbow_past'] - z['elbow_past']).max() < 1e-5
     assert out['rounds'].shape == (3, 3) and np.abs(out['rounds'] - z['rounds'][-1]).max() < 1e-9
     assert np.abs(out['starts'][:, 0] - z['starts'][:, 0]).max() < 1e-9
     assert np.array_equal(out['starts'][:, 1], out['starts'][:, 0])

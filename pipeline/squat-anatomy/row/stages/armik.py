@@ -13,9 +13,12 @@ within 0.05 degrees and 0.1 mm of the cache's, and five on another pose of the s
 rule against the cache's neighbours). At sample 8 that pose is 0.32 degrees away, in the wrist's bend and the hand's
 slip round the handle. At samples 13, 14, 27 and 32, where the elbow is bent 13 to 35 degrees, it is 0.06, 0.14, 0.07
 and 0.05 degrees away, in the forearm's turn against the upper arm's turn about its own length
-(docs/SIMPLIFICATIONS.md, row 17). Both solves report 8 as a twin and one of them 13. Neither reports 14, 27 or 32: a
+(docs/SIMPLIFICATIONS.md, row 16). Both solves report 8 as a twin and one of them 13. Neither reports 14, 27 or 32: a
 twin is recorded only where a start carried from a neighbour ends on the other pose and the tie rule takes it.
-tests/row/test_row_stages.py holds a re-run to the bytes, or to this.
+tests/row/test_row_stages.py holds a re-run to the bytes, or to the committed stroke: at each sample the same pose
+(within 0.05 degrees and 0.1 mm), or one that stands at the same cost no further than 1 degree and 1 mm from it, or
+than 2.2 degrees and 1.2 mm where the committed stroke itself reports a twin. A twin that only the re-run reports
+earns it nothing.
 
 While it runs, the state so far is kept in out/row/armik-partial.npz after every step of the solve's order. A solve
 that is refused leaves that file, writes nothing else and is refused in one line; a solve that ends well removes it.

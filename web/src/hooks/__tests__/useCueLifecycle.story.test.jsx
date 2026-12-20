@@ -128,4 +128,36 @@ describe('useCueLifecycle — Story Sessions (#987)', () => {
 
     expect(rtMock.playStoryTail).not.toHaveBeenCalled();
   });
+
+  it('preserves armed Story Session across PM5 scan cancel / retry transitions to idle (#1000 AC 4)', async () => {
+    const storage = makeStorage('encouraging');
+    for (const preState of ['scanning', 'choosing', 'connecting', 'error']) {
+      clearBeatSession();
+      vi.clearAllMocks();
+      selectBeatSession(EP01_ID, 'sig', EP01_MANIFEST);
+
+      const { rerender, unmount } = render(
+        <Harness status={preState} storage={storage} />
+      );
+      rerender(<Harness status="idle" storage={storage} />);
+      await act(async () => {});
+
+      expect(getBeatSession().sessionId).toBe(EP01_ID);
+      expect(getVoiceOverride()).toBe('dry');
+      unmount();
+    }
+  });
+
+  it('suppresses generic onboard and session_start lifecycle cues when connecting during a Story Session (#1000 AC 6)', async () => {
+    const storage = makeStorage('encouraging');
+    selectBeatSession(EP01_ID, 'sig', EP01_MANIFEST);
+
+    const { rerender } = render(
+      <Harness status="connecting" storage={storage} />
+    );
+    rerender(<Harness status="connected" storage={storage} />);
+    await act(async () => {});
+
+    expect(rtMock.playLifecycle).not.toHaveBeenCalled();
+  });
 });

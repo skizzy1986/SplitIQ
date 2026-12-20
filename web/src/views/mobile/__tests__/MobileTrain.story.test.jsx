@@ -21,12 +21,15 @@ import {
 } from '../../../live-erg/liveErgFlag.js';
 import { CUES_ENABLED_KEY } from '../../../utils/cueSettings.js';
 
-function renderTrain() {
+function renderTrain(props = {}) {
   const qc = new QueryClient();
   return render(
     <QueryClientProvider client={qc}>
       <I18nProvider i18n={i18n}>
-        <MobileTrain mode={null} onMode={vi.fn()} />
+        <MobileTrain
+          mode={props.mode ?? null}
+          onMode={props.onMode ?? vi.fn()}
+        />
       </I18nProvider>
     </QueryClientProvider>
   );
@@ -68,5 +71,16 @@ describe('MobileTrain — Story Sessions gating (#987 AC 1)', () => {
     window.localStorage.setItem(CUES_ENABLED_KEY, '1');
     renderTrain();
     expect(screen.queryByTestId('story-sessions')).not.toBeInTheDocument();
+  });
+
+  it('launches Story Player directly via mode="story" instead of mode="erg" (#1000 AC 1)', async () => {
+    window.localStorage.setItem(LIVE_ERG_FLAG_KEY, LIVE_ERG_FLAG_ON);
+    window.localStorage.setItem(CUES_ENABLED_KEY, '1');
+    const onMode = vi.fn();
+    renderTrain({ onMode });
+    await screen.findByTestId('story-sessions');
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(onMode).toHaveBeenCalledWith('story');
+    expect(onMode).not.toHaveBeenCalledWith('erg');
   });
 });

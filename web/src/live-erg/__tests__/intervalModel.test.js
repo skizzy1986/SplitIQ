@@ -15,7 +15,10 @@ import {
   currentInterval,
   currentSplitFrom,
   formatDeltaW,
+  RAMP_BAND_W,
+  effortWattsForCp,
   formatDuration,
+  rampBandForSegment,
   formatMetres,
   intervalBand,
   intervalsOf,
@@ -622,5 +625,53 @@ describe('warm-up and cool-down role-tagged segments (#784 Slice 1)', () => {
     expect(splitRows[1].cells['ΔW']).toBe('—');
     expect(splitRows[2].cells['ΔW']).toBe('0');
     expect(splitRows[3].cells['ΔW']).toBe('—');
+  });
+});
+
+describe('effortWattsForCp & rampBandForSegment (#1000 AC 8, AC 9)', () => {
+  it('computes effort watts from CP with clamping to 50%–100% and 63% default', () => {
+    expect(effortWattsForCp(200)).toBe(126);
+    expect(effortWattsForCp(200, 75)).toBe(150);
+    expect(effortWattsForCp(200, 30)).toBe(100);
+    expect(effortWattsForCp(200, 120)).toBe(200);
+    expect(effortWattsForCp(null, 63)).toBe(126);
+  });
+
+  it('ramps warm-up 70% -> 95% and cool-down 85% -> 55% with ±10 W guide band and returns null for work', () => {
+    const wu0 = rampBandForSegment({ role: 'warmup' }, 0, 126, 200);
+    const wu1 = rampBandForSegment({ role: 'warmup' }, 1, 126, 200);
+    expect(wu0).toMatchObject({
+      target: 88,
+      lo: 88 - RAMP_BAND_W,
+      hi: 88 + RAMP_BAND_W,
+      isRamp: true,
+      phase: 'warmup',
+    });
+    expect(wu1).toMatchObject({
+      target: 120,
+      lo: 120 - RAMP_BAND_W,
+      hi: 120 + RAMP_BAND_W,
+      isRamp: true,
+      phase: 'warmup',
+    });
+
+    const cd0 = rampBandForSegment({ role: 'cooldown' }, 0, 126, 200);
+    const cd1 = rampBandForSegment({ role: 'cooldown' }, 1, 126, 200);
+    expect(cd0).toMatchObject({
+      target: 107,
+      lo: 107 - RAMP_BAND_W,
+      hi: 107 + RAMP_BAND_W,
+      isRamp: true,
+      phase: 'cooldown',
+    });
+    expect(cd1).toMatchObject({
+      target: 70,
+      lo: 70 - RAMP_BAND_W,
+      hi: 70 + RAMP_BAND_W,
+      isRamp: true,
+      phase: 'cooldown',
+    });
+
+    expect(rampBandForSegment({ role: 'work' }, 0.5, 126, 200)).toBeNull();
   });
 });

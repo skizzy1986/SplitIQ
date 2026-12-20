@@ -1,5 +1,10 @@
-// Pure, deterministic scripted-beat engine (#983, shared with #987).
+// Pure, deterministic scripted-beat engine (#983, shared with #987, #1000).
 // No audio, no DOM, no storage, no clock of its own, and no content.
+import {
+  intervalsOf,
+  isWorkSegment,
+  segmentMeta,
+} from '../live-erg/intervalModel.js';
 
 const DEF_EXP_MS = 20000;
 const DEF_MIN_REM_S = 10;
@@ -27,6 +32,36 @@ const ivAt = (w, no) =>
   w?.type === 'int' && Array.isArray(w.ints)
     ? (w.ints[(no || 1) - 1] ?? null)
     : null;
+
+// Resolve a 1-based tracker.intervalNo against workout.ints so warm-up and
+// cool-down segments sit cleanly outside 1..N work intervals (#1000 AC 7).
+function segmentInfo(workout, intervalNo) {
+  const no = intervalNo || 1;
+  if (
+    workout?.type === 'int' &&
+    Array.isArray(workout.ints) &&
+    workout.ints.length
+  ) {
+    const list = intervalsOf(workout);
+    const idx = no - 1;
+    if (idx >= 0 && idx < list.length) return segmentMeta(list, idx);
+    const workTotal = list.filter(isWorkSegment).length;
+    return {
+      role: 'work',
+      workNo: workTotal + (idx - list.length + 1),
+      workTotal,
+    };
+  }
+  return { role: 'work', workNo: no, workTotal: null };
+}
+
+function workIntervalOf(workout, workNo) {
+  if (workout?.type === 'int' && Array.isArray(workout.ints)) {
+    const works = workout.ints.filter(isWorkSegment);
+    if (works.length) return works[(workNo || 1) - 1] ?? null;
+  }
+  return ivAt(workout, workNo);
+}
 
 function workRemS(iv, doneS, doneM, sample) {
   if (!iv) return null;
@@ -160,8 +195,22 @@ export function stepBeats(prev, manifest, input = {}) {
     return { state: s, intents: [], preload: [], caption: null };
   }
   if (s.finished) return { state: s, intents: [], preload: [], caption: null };
-  if (ev.firstStroke || (tracker && tracker.phase !== 'ready'))
+
+  const curMeta = tracker ? segmentInfo(workout, tracker.intervalNo) : null;
+  const closedMeta =
+    tracker?.phase === 'rest' && (tracker.intervalNo || 1) > 1
+      ? segmentInfo(workout, tracker.intervalNo - 1)
+      : null;
+  const inWarmup = curMeta?.role === 'warmup';
+  const inWarmupRest =
+    tracker?.phase === 'rest' && closedMeta?.role === 'warmup';
+
+  if (
+    (ev.firstStroke && !inWarmup && !inWarmupRest) ||
+    (tracker && tracker.phase !== 'ready' && !inWarmup && !inWarmupRest)
+  ) {
     s.stroked = true;
+  }
   if (ev.connected && ev.ready && s.readyAt == null) {
     s.readyAt = wallMs;
   }
@@ -186,7 +235,9 @@ export function stepBeats(prev, manifest, input = {}) {
         : 0;
     if (
       (wc > 0 && wc !== manifest.intervalCount) ||
-      (tracker?.phase === 'work' && tracker.intervalNo > manifest.intervalCount)
+      (tracker?.phase === 'work' &&
+        curMeta?.role === 'work' &&
+        curMeta.workNo > manifest.intervalCount)
     ) {
       s.planMismatch = true;
     }
@@ -254,7 +305,7 @@ export function stepBeats(prev, manifest, input = {}) {
         miss(beat.id);
         continue;
       }
-      if (a.onFirstStroke && ev.firstStroke) {
+      if (a.onFirstStroke && ev.firstStroke && !inWarmup && !inWarmupRest) {
         preStrokeBlocked || s.unverified ? miss(beat.id) : emit(beat, a);
         continue;
       }
@@ -270,9 +321,21 @@ export function stepBeats(prev, manifest, input = {}) {
     if (!tracker) continue;
 
     if (a.phase === 'work' && a.interval != null) {
+      if (inWarmup || inWarmupRest) continue;
+      if (curMeta?.role === 'cooldown') {
+        miss(beat.id);
+        continue;
+      }
+      if (tracker.phase === 'rest') {
+        if (closedMeta?.role === 'work' && closedMeta.workNo >= a.interval) {
+          miss(beat.id);
+        }
+        continue;
+      }
+      const workNo = curMeta?.workNo ?? tracker.intervalNo;
       if (
-        tracker.intervalNo > a.interval ||
-        (tracker.intervalNo === a.interval && tracker.phase === 'done')
+        workNo > a.interval ||
+        (workNo === a.interval && tracker.phase === 'done')
       ) {
         miss(beat.id);
         continue;
@@ -280,7 +343,7 @@ export function stepBeats(prev, manifest, input = {}) {
       if (
         tracker.awaitingBase ||
         tracker.phase !== 'work' ||
-        tracker.intervalNo !== a.interval ||
+        workNo !== a.interval ||
         !sample ||
         !tracker.base
       )
@@ -291,7 +354,12 @@ export function stepBeats(prev, manifest, input = {}) {
       }
       const dS = Math.max(0, (sample.elapsedTime ?? 0) - tracker.base.t);
       const dM = Math.max(0, (sample.distance ?? 0) - tracker.base.d);
-      const remS = workRemS(ivAt(workout, a.interval), dS, dM, sample);
+      const remS = workRemS(
+        workIntervalOf(workout, a.interval),
+        dS,
+        dM,
+        sample
+      );
       let due = false;
       let exp = false;
       if (a.atS != null && dS >= a.atS) {
@@ -316,15 +384,24 @@ export function stepBeats(prev, manifest, input = {}) {
     }
 
     if (a.phase === 'rest' && a.interval != null) {
-      const nextNo = a.interval + 1;
-      if (
-        tracker.intervalNo > nextNo ||
-        (tracker.intervalNo === nextNo && tracker.phase !== 'rest')
-      ) {
-        miss(beat.id);
+      if (inWarmup || inWarmupRest) continue;
+      if (tracker.phase === 'rest') {
+        const closedWorkNo =
+          closedMeta?.role === 'work' ? closedMeta.workNo : null;
+        if (closedWorkNo != null && closedWorkNo > a.interval) {
+          miss(beat.id);
+          continue;
+        }
+        if (closedWorkNo !== a.interval) continue;
+      } else {
+        if (
+          curMeta?.role === 'cooldown' ||
+          (curMeta?.role === 'work' && curMeta.workNo > a.interval)
+        ) {
+          miss(beat.id);
+        }
         continue;
       }
-      if (tracker.phase !== 'rest' || tracker.intervalNo !== nextNo) continue;
       if (skipPos(beat, pos) || !restInfo?.reliable) {
         miss(beat.id);
         continue;

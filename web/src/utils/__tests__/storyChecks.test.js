@@ -485,3 +485,87 @@ describe('storyChecks — Ready, rest, awaitingBase and done transitions (#987)'
     expect(d.entry('c2').sealed).toBe(false);
   });
 });
+
+describe('storyChecks — warm-up & cool-down isolation (#1000 AC 7)', () => {
+  const workoutWithWarmup = {
+    type: 'int',
+    ints: [
+      { role: 'warmup', work: 300, unit: 's', rest: 60, watts: 120, rate: 18 },
+      { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+      { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+      { work: 720, unit: 's', rest: 0, watts: 126, rate: 19 },
+      { role: 'cooldown', work: 300, unit: 's', rest: 0, watts: 100, rate: 18 },
+    ],
+  };
+
+  it('never samples or seals checks during warm-up and samples Check 1 during Work Interval 1 (tracker.intervalNo=2)', () => {
+    let st = createCheckState(EP01_CHECKS);
+    // Warm-up sample at intervalNo 1
+    let stepped = stepStoryChecks(st, EP01_CHECKS, {
+      sample: {
+        elapsedTime: 365,
+        strokeRate: 25,
+        strokeRateElapsedTime: 365,
+        rowingState: 1,
+      },
+      tracker: {
+        phase: 'work',
+        intervalNo: 1,
+        base: { t: 0, d: 0 },
+        source: 'phone',
+      },
+      workout: workoutWithWarmup,
+    });
+    st = stepped.state;
+    expect(st.entries.c1.sealed).toBe(false);
+    expect(st.entries.c1.slots.filter((v) => v != null)).toHaveLength(0);
+    expect(
+      isCheckReserved(
+        EP01_CHECKS,
+        { phase: 'work', intervalNo: 1, base: { t: 0, d: 0 } },
+        { elapsedTime: 365 },
+        null,
+        false,
+        workoutWithWarmup
+      )
+    ).toBe(false);
+
+    // Work Interval 1 (tracker.intervalNo === 2): 20 distinct readings at 19 spm
+    const baseT = 360;
+    for (let i = 0; i < 20; i += 1) {
+      stepped = stepStoryChecks(st, EP01_CHECKS, {
+        sample: {
+          elapsedTime: baseT + 360 + i,
+          strokeRate: 19,
+          strokeRateElapsedTime: baseT + 360 + i,
+          rowingState: 1,
+        },
+        tracker: {
+          phase: 'work',
+          intervalNo: 2,
+          base: { t: baseT, d: 1000 },
+          source: 'phone',
+        },
+        workout: workoutWithWarmup,
+      });
+      st = stepped.state;
+    }
+    stepped = stepStoryChecks(st, EP01_CHECKS, {
+      sample: {
+        elapsedTime: baseT + 380,
+        strokeRate: 19,
+        strokeRateElapsedTime: baseT + 380,
+        rowingState: 1,
+      },
+      tracker: {
+        phase: 'work',
+        intervalNo: 2,
+        base: { t: baseT, d: 1000 },
+        source: 'phone',
+      },
+      workout: workoutWithWarmup,
+    });
+    expect(stepped.state.results.c1).toBe('ok');
+    expect(stepped.checks.reply1).toBe('ok');
+  });
+});

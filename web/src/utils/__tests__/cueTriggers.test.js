@@ -817,3 +817,60 @@ describe('cueTriggers: limits', () => {
     });
   });
 });
+
+describe('cueTriggers — warm-up & cool-down miss/zone/target suppression (#1000 AC 10)', () => {
+  const workoutWithWarmCool = {
+    type: 'int',
+    ints: [
+      { role: 'warmup', work: 300, unit: 's', rest: 60, watts: 150, rate: 18 },
+      { work: 720, unit: 's', rest: 0, watts: 180, rate: 20 },
+      { role: 'cooldown', work: 300, unit: 's', rest: 0, watts: 150, rate: 18 },
+    ],
+  };
+
+  it('never emits zone_low, zone_high, zone_enter, miss, hit, or target during warm-up or cool-down, while keeping structural go/rest cues', () => {
+    for (const [label, intervalNo] of [
+      ['warmup', 1],
+      ['cooldown', 3],
+    ]) {
+      let state = createCueState();
+      const events = [];
+      // Transition into work + row well below target (80 W vs 150 W) for 30 s
+      for (let t = 0; t <= 30; t += 1) {
+        const res = detectCues(state, {
+          sample: {
+            elapsedTime: t,
+            distance: t * 3,
+            watts: 80,
+            pace500: 15000,
+            strokeRate: 18,
+            rowingState: 1,
+          },
+          tracker: {
+            phase: 'work',
+            intervalNo,
+            base: { t: 0, d: 0 },
+            splits: t === 30 ? [{ n: intervalNo, time: 30, m: 90, w: 80 }] : [],
+          },
+          workout: workoutWithWarmCool,
+          nowMs: t * 1000,
+          chatter: 'chatty',
+        });
+        state = res.state;
+        events.push(...res.intents.map((i) => i.event));
+      }
+      expect(events, label).toContain('go');
+      for (const banned of [
+        'zone_low',
+        'zone_high',
+        'zone_enter',
+        'miss',
+        'hit',
+        'target',
+      ]) {
+        expect(events, `${label}:${banned}`).not.toContain(banned);
+      }
+      expect(state.missStreak, label).toBe(0);
+    }
+  });
+});

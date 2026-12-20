@@ -634,3 +634,95 @@ describe('beatEngine — edge rules & Gate 2 clarifications', () => {
     );
   });
 });
+
+describe('beatEngine — warm-up & cool-down isolation (#1000 AC 7)', () => {
+  const storyManifest = {
+    id: 'story_ep01_dry',
+    kind: 'story',
+    intervalCount: 3,
+    beats: [
+      {
+        id: 'ep01_c1_start',
+        kind: 'story',
+        anchor: { interval: 1, phase: 'work', atS: 0 },
+        clips: [{ pack: 'cues', stem: 'dry/start-1' }],
+        minRemainingS: 0,
+      },
+      {
+        id: 'ep01_c1_settle',
+        kind: 'story',
+        anchor: { interval: 1, phase: 'work', atS: 13 },
+        clips: [{ pack: 'story', stem: 'lines/settle' }],
+      },
+      {
+        id: 'ep01_c3_start',
+        kind: 'story',
+        anchor: { interval: 3, phase: 'work', atS: 0 },
+        clips: [{ pack: 'story', stem: 'tone/start' }],
+        minRemainingS: 0,
+      },
+    ],
+  };
+
+  const workoutWithWarmupCooldown = {
+    type: 'int',
+    ints: [
+      { role: 'warmup', work: 300, unit: 's', rest: 60, watts: 120, rate: 18 },
+      { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+      { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+      { work: 720, unit: 's', rest: 0, watts: 126, rate: 19 },
+      { role: 'cooldown', work: 300, unit: 's', rest: 0, watts: 100, rate: 18 },
+    ],
+  };
+
+  it('keeps story beats idle during warm-up, fires Work Interval 1 on tracker.intervalNo=2, and never sets planMismatch in warm-up or cool-down', () => {
+    // During warm-up (tracker.intervalNo === 1)
+    let res = stepBeats(createBeatState(), storyManifest, {
+      sample: { elapsedTime: 20, distance: 60, rowingState: 1 },
+      tracker: {
+        phase: 'work',
+        intervalNo: 1,
+        base: { t: 0, d: 0 },
+        source: 'phone',
+      },
+      workout: workoutWithWarmupCooldown,
+      nowMs: 20000,
+      events: { connected: true, ready: false },
+    });
+    expect(res.state.planMismatch).toBe(false);
+    expect(res.intents).toEqual([]);
+    expect(res.state.played).toEqual([]);
+    expect(res.state.missed).toEqual([]);
+
+    // During Work Interval 1 (tracker.intervalNo === 2)
+    res = stepBeats(res.state, storyManifest, {
+      sample: { elapsedTime: 360, distance: 1100, rowingState: 1 },
+      tracker: {
+        phase: 'work',
+        intervalNo: 2,
+        base: { t: 360, d: 1100 },
+        source: 'phone',
+      },
+      workout: workoutWithWarmupCooldown,
+      nowMs: 360000,
+      events: { connected: true, ready: false },
+    });
+    expect(res.state.planMismatch).toBe(false);
+    expect(res.intents.map((i) => i.id)).toEqual(['ep01_c1_start']);
+
+    // During Cool-down (tracker.intervalNo === 5)
+    res = stepBeats(res.state, storyManifest, {
+      sample: { elapsedTime: 2700, distance: 9000, rowingState: 1 },
+      tracker: {
+        phase: 'work',
+        intervalNo: 5,
+        base: { t: 2700, d: 9000 },
+        source: 'phone',
+      },
+      workout: workoutWithWarmupCooldown,
+      nowMs: 2700000,
+      events: { connected: true, ready: false },
+    });
+    expect(res.state.planMismatch).toBe(false);
+  });
+});

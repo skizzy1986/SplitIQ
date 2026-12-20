@@ -99,7 +99,7 @@ const DOWNLOAD_FAILED = msg({
 });
 const START_BTN = msg({
   message: 'Start',
-  comment: 'Button to load the story session into the live erg planner',
+  comment: 'Button to open the dedicated Story Player directly',
 });
 
 const AUDITION_RATES = [16, 19, 22];

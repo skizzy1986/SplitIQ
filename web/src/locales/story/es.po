@@ -22,54 +22,282 @@ msgstr "3 × 12:00 · 1:00 descanso"
 msgid "38 min"
 msgstr "38 min"
 
+#. How it works bullet 1
+#: src/story-player/StoryModals.jsx
+msgid "A 40-second dry-wit briefing plays once the PM5 connects and you press Start workout (or begin pulling)."
+msgstr "Suena una introducción irónica de 40 segundos cuando el PM5 se conecta y pulsas Iniciar sesión (o empiezas a remar)."
+
+#. How it works bullet 4
+#: src/story-player/StoryModals.jsx
+msgid "Adjust Effort (% CP) before or during the row without resetting the PM5, beats, or rate checks."
+msgstr "Ajusta el Esfuerzo (% CP) antes o durante la remada sin reiniciar el PM5, los avisos ni los controles de cadencia."
+
+#. How it works bullet 2
+#: src/story-player/StoryModals.jsx
+msgid "At 6:00 of each 12-minute interval, 20 distinct PM5 stroke-rate readings are sampled against 18–20 spm to branch the story."
+msgstr "En el minuto 6:00 de cada intervalo de 12 minutos se toman 20 lecturas distintas de cadencia del PM5 frente a 18–20 spm para ramificar la historia."
+
 #. Button to play the interactive condensed story preview
 #: src/components/train/StorySessions.jsx
 msgid "Audition"
 msgstr "Escuchar avance"
 
+#. Cue sheet phase label
+#. Dial phase label
+#: src/story-player/StoryModals.jsx
+#: src/story-player/StoryPlayerView.jsx
+msgid "Briefing"
+msgstr "Introducción"
+
+#. Close dialog button
+#: src/story-player/StoryModals.jsx
+msgid "Close"
+msgstr "Cerrar"
+
+#. Top bar PM5 connect pill
+#: src/story-player/StoryPlayerView.jsx
+msgid "Connect PM5"
+msgstr "Conectar PM5"
+
+#. Dial phase label
+#. Story Player pre-row toggle label
+#: src/story-player/StoryControls.jsx
+#: src/story-player/StoryPlayerView.jsx
+msgid "Cool-down"
+msgstr "Vuelta a la calma"
+
+#. Modal heading for episode script
+#. Top bar button
+#: src/story-player/StoryModals.jsx
+#: src/story-player/StoryPlayerView.jsx
+msgid "Cue sheet"
+msgstr "Guion de avisos"
+
+#. Discard finished session button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Discard"
+msgstr "Descartar"
+
+#. Dismiss completed story session button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Done"
+msgstr "Listo"
+
+#. Offline cache failed
 #. Shown if caching the story audio pack fails
 #: src/components/train/StorySessions.jsx
+#: src/story-player/StoryPlayerView.jsx
 msgid "Download failed — retry"
 msgstr "Error al descargar — reintentar"
 
 #. Button to pre-cache the story audio pack for offline rowing
+#. Offline cache button
 #: src/components/train/StorySessions.jsx
+#: src/story-player/StoryPlayerView.jsx
 msgid "Download for offline"
 msgstr "Descargar sin conexión"
 
+#. Offline cache loading
 #. Shown while the story audio pack is being cached for offline use
 #: src/components/train/StorySessions.jsx
+#: src/story-player/StoryPlayerView.jsx
 msgid "Downloading…"
 msgstr "Descargando…"
+
+#. Narration speaker label
+#: src/story-player/StoryPlayerView.jsx
+msgid "Dry coach"
+msgstr "Entrenador Dry"
+
+#. Footer voice/language note
+#: src/story-player/StoryPlayerView.jsx
+msgid "Dry coach · English"
+msgstr "Entrenador Dry · Inglés"
 
 #. Badge showing the episode plays in the Dry voice throughout
 #: src/components/train/StorySessions.jsx
 msgid "Dry voice"
 msgstr "Voz Dry"
 
+#. Slider label for percentage of critical power
+#: src/story-player/StoryControls.jsx
+msgid "Effort (% CP)"
+msgstr "Esfuerzo (% CP)"
+
+#. Live Story Player end button
+#: src/story-player/StoryPlayerView.jsx
+msgid "End session"
+msgstr "Terminar sesión"
+
 #. Story Session episode eyebrow
 #: src/components/train/StorySessions.jsx
 msgid "Episode 01"
 msgstr "Episodio 01"
 
+#. Leave Story Player button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Exit"
+msgstr "Salir"
+
+#. Dial phase label
+#: src/story-player/StoryPlayerView.jsx
+msgid "Finish"
+msgstr "Final"
+
+#. Session notes textarea placeholder
+#: src/story-player/StoryPlayerView.jsx
+msgid "How did it feel? Technique notes…"
+msgstr "¿Qué tal te sentiste? Notas técnicas…"
+
+#. Footer guide button
+#. Modal heading for Story Player guide
+#: src/story-player/StoryModals.jsx
+#: src/story-player/StoryPlayerView.jsx
+msgid "How it works"
+msgstr "Cómo funciona"
+
+#. Confirm exit button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Leave"
+msgstr "Salir"
+
+#. Exit confirmation prompt
+#: src/story-player/StoryPlayerView.jsx
+msgid "Leave Story Session?"
+msgstr "¿Salir de la sesión con historia?"
+
+#. Ready dial label
+#: src/story-player/StoryPlayerView.jsx
+msgid "Main set"
+msgstr "Bloque principal"
+
+#. Top bar audio mute button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Mute"
+msgstr "Silenciar"
+
+#. Toggle option for warm-up or cool-down
+#: src/story-player/StoryControls.jsx
+msgid "Off"
+msgstr "No"
+
+#. How it works bullet 3
+#: src/story-player/StoryModals.jsx
+msgid "Optional 5 or 10 min warm-up and cool-down segments use gentle progressive watt ramps with zero miss callouts, leaving Story intervals 1–3 untouched."
+msgstr "Los bloques opcionales de calentamiento y vuelta a la calma de 5 o 10 min usan rampas progresivas suaves de vatios sin avisos de fallo, sin alterar los intervalos 1–3."
+
+#. Audition a single story line
+#: src/story-player/StoryModals.jsx
+msgid "Play"
+msgstr "Reproducir"
+
+#. Top bar connected PM5 pill
+#: src/story-player/StoryPlayerView.jsx
+msgid "PM5 connected"
+msgstr "PM5 conectado"
+
+#. Condensed interactive preview button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Preview"
+msgstr "Avance"
+
+#. Cue sheet label for branching check reply
+#: src/story-player/StoryModals.jsx
+msgid "Rate check"
+msgstr "Control de cadencia"
+
+#. Offline cache ready
 #. Shown once the story pack and reused clips are cached offline
 #: src/components/train/StorySessions.jsx
+#: src/story-player/StoryPlayerView.jsx
 msgid "Ready offline"
 msgstr "Listo sin conexión"
 
+#. Dial phase label
+#: src/story-player/StoryPlayerView.jsx
+msgid "Recovery"
+msgstr "Recuperación"
+
+#. Cue sheet phase label
+#: src/story-player/StoryModals.jsx
+msgid "Rest"
+msgstr "Descanso"
+
+#. Micro advice below Start workout button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Row on the rising tones after the 40s briefing. Add a warm-up or adjust % CP anytime."
+msgstr "Rema tras los tonos ascendentes después de la introducción de 40 s. Añade calentamiento o ajusta el % CP cuando quieras."
+
+#. Micro advice below Start workout button when no rowing CP is set
+#: src/story-player/StoryPlayerView.jsx
+msgid "Row on the rising tones after the 40s briefing. Add a warm-up or cool-down if you like."
+msgstr "Rema tras los tonos ascendentes después de la introducción de 40 s. Añade un calentamiento o una vuelta a la calma si quieres."
+
+#. Episode hero badge
+#: src/story-player/StoryPlayerView.jsx
+msgid "Rowing stories"
+msgstr "Historias de remo"
+
+#. Failed save banner
+#: src/story-player/StoryPlayerView.jsx
+msgid "Save failed — not stored"
+msgstr "Error al guardar — no almacenado"
+
+#. Save completed story session button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Save session"
+msgstr "Guardar sesión"
+
+#. Queued offline save banner
+#: src/story-player/StoryPlayerView.jsx
+msgid "Saved locally — will sync"
+msgstr "Guardado en local — se sincronizará"
+
+#. Saved session banner
+#: src/story-player/StoryPlayerView.jsx
+msgid "Saved to Log"
+msgstr "Guardado en el registro"
+
+#. Saving in progress label
+#: src/story-player/StoryPlayerView.jsx
+msgid "Saving…"
+msgstr "Guardando…"
+
 #. Label above the stroke-rate buttons during the story audition
+#. Preview rate slider label
 #: src/components/train/StorySessions.jsx
+#: src/story-player/StoryPlayerView.jsx
 msgid "Simulated stroke rate"
 msgstr "Cadencia simulada"
 
-#. Button to load the story session into the live erg planner
+#. Button to open the dedicated Story Player directly
 #: src/components/train/StorySessions.jsx
 msgid "Start"
 msgstr "Iniciar"
 
+#. Primary CTA in Story Player ready state
+#: src/story-player/StoryPlayerView.jsx
+msgid "Start workout"
+msgstr "Iniciar sesión"
+
+#. Cancel exit button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Stay"
+msgstr "Quedarse"
+
+#. Ready dial foot label
+#: src/story-player/StoryPlayerView.jsx
+msgid "Steady row"
+msgstr "Remo continuo"
+
 #. Button to stop the interactive story preview
 #: src/components/train/StorySessions.jsx
 msgid "Stop audition"
+msgstr "Detener avance"
+
+#. Stop interactive preview button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Stop preview"
 msgstr "Detener avance"
 
 #. Screen reader label for the live spoken story line
@@ -86,3 +314,20 @@ msgstr "SESIONES CON HISTORIA"
 #: src/components/train/StorySessions.jsx
 msgid "The Flywheel Complaint"
 msgstr "La queja del volante"
+
+#. Top bar audio unmute button
+#: src/story-player/StoryPlayerView.jsx
+msgid "Unmute"
+msgstr "Activar sonido"
+
+#. Dial phase label
+#. Story Player pre-row toggle label
+#: src/story-player/StoryControls.jsx
+#: src/story-player/StoryPlayerView.jsx
+msgid "Warm-up"
+msgstr "Calentamiento"
+
+#. Episode 01 hero pitch
+#: src/story-player/StoryPlayerView.jsx
+msgid "Your flywheel has filed a complaint. The only witness is bolted to it. You’ve got three intervals to make your case."
+msgstr "Tu volante de inercia ha presentado una queja. El único testigo está atornillado a él. Tienes tres intervalos para defenderte."

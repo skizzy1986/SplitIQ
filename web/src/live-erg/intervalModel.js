@@ -811,3 +811,70 @@ export function zoneTimeFromSamples(samples, cp) {
   if (!Number.isFinite(cp) || cp <= 0) return null;
   return timeInZones(samplesToSeries(samples), derivePaceZones(cp));
 }
+
+export const RAMP_BAND_W = 10;
+export const EFFORT_CP_MIN = 50;
+export const EFFORT_CP_MAX = 100;
+export const EFFORT_CP_DEFAULT = 63;
+
+export function effortWattsForCp(cp, effortPct = EFFORT_CP_DEFAULT) {
+  const { cp: effCp } = resolvedCp(cp);
+  const raw = Number(effortPct);
+  const pct = clamp(
+    Number.isFinite(raw) ? Math.round(raw) : EFFORT_CP_DEFAULT,
+    EFFORT_CP_MIN,
+    EFFORT_CP_MAX
+  );
+  return Math.round(effCp * (pct / 100));
+}
+
+// Progressive linear watt guide ramp for warm-up (70% -> 95% of main target)
+// and cool-down (85% -> 55% of main target) with a forgiving ±10 W guide band
+// (#1000 Gate 2 decision 4). Returns null for main work segments.
+export function rampBandForSegment(
+  segment,
+  progressFraction,
+  mainTargetWatts,
+  cp = null
+) {
+  const role = segmentRole(segment);
+  if (role !== 'warmup' && role !== 'cooldown') return null;
+  const { cp: effCp } = resolvedCp(cp);
+  const mainW =
+    Number.isFinite(mainTargetWatts) && mainTargetWatts > 0
+      ? mainTargetWatts
+      : (segment?.watts ?? effortWattsForCp(effCp));
+  const p = clamp(
+    Number.isFinite(progressFraction) ? progressFraction : 0,
+    0,
+    1
+  );
+  if (role === 'warmup') {
+    const startW = Math.max(Math.round(effCp * 0.4), Math.round(mainW * 0.7));
+    const endW = Math.round(mainW * 0.95);
+    const target = Math.round(startW + (endW - startW) * p);
+    return {
+      lo: target - RAMP_BAND_W,
+      hi: target + RAMP_BAND_W,
+      target,
+      startW,
+      endW,
+      isRamp: true,
+      phase: 'warmup',
+      rate: segment?.rate ?? DEFAULT_WARMUP_RATE,
+    };
+  }
+  const startW = Math.round(mainW * 0.85);
+  const endW = Math.max(Math.round(effCp * 0.35), Math.round(mainW * 0.55));
+  const target = Math.round(startW + (endW - startW) * p);
+  return {
+    lo: target - RAMP_BAND_W,
+    hi: target + RAMP_BAND_W,
+    target,
+    startW,
+    endW,
+    isRamp: true,
+    phase: 'cooldown',
+    rate: segment?.rate ?? DEFAULT_WARMUP_RATE,
+  };
+}

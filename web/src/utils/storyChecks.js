@@ -1,9 +1,14 @@
-// Rate-check sampler and branch rules for Story Sessions (#987).
+// Rate-check sampler and branch rules for Story Sessions (#987, #1000).
 // Pure logic: no audio, no DOM, no storage.
 //
 // Each rate check samples 20 one-second slots over distinct PM5 0032 source
 // readings (strokeRateElapsedTime). Held readings are never reused; missing,
 // invalid, paused, skipped or unverified readings produce 'neutral'.
+import {
+  intervalsOf,
+  isWorkSegment,
+  segmentMeta,
+} from '../live-erg/intervalModel.js';
 
 export const MIN_VALID_RATE = 8;
 export const MAX_VALID_RATE = 60;
@@ -75,6 +80,41 @@ export function createCheckState(checks = []) {
   return { entries, results: {} };
 }
 
+// Resolve tracker.intervalNo into 1-based work-interval position so warm-up
+// and cool-down segments never shift or seal Story rate checks (#1000 AC 7).
+function resolveWorkInfo(workout, tracker) {
+  if (!tracker) return null;
+  if (
+    workout?.type === 'int' &&
+    Array.isArray(workout.ints) &&
+    workout.ints.length
+  ) {
+    const list = intervalsOf(workout);
+    const idx = (tracker.intervalNo || 1) - 1;
+    if (tracker.phase === 'rest') {
+      const closedIdx = idx - 1;
+      const closed =
+        closedIdx >= 0 && closedIdx < list.length
+          ? segmentMeta(list, closedIdx)
+          : { role: 'work', workNo: closedIdx + 1 };
+      return {
+        role: 'rest',
+        closedRole: closed.role,
+        closedWorkNo: closed.workNo,
+        workNo: null,
+      };
+    }
+    if (idx >= 0 && idx < list.length) return segmentMeta(list, idx);
+    const workTotal = list.filter(isWorkSegment).length;
+    return {
+      role: 'work',
+      workNo: workTotal + (idx - list.length + 1),
+      workTotal,
+    };
+  }
+  return { role: 'work', workNo: tracker.intervalNo };
+}
+
 function consumeReading(entry, check, sample, startElapsedS) {
   if (entry.invalid || !sample) return;
   const srcTime = sample.strokeRateElapsedTime;
@@ -118,6 +158,7 @@ export function stepStoryChecks(
   {
     sample = null,
     tracker = null,
+    workout = null,
     unverified = false,
     disconnected = false,
   } = {}
@@ -125,6 +166,7 @@ export function stepStoryChecks(
   const base = prev ?? createCheckState(checks);
   const entries = {};
   const results = { ...base.results };
+  const workInfo = resolveWorkInfo(workout, tracker);
 
   for (const c of checks) {
     const old = base.entries[c.id] ?? makeCheckEntry(c);
@@ -142,11 +184,29 @@ export function stepStoryChecks(
       entry.invalid = true;
     }
 
-    if (!tracker) continue;
+    if (!tracker || !workInfo) continue;
 
+    if (workInfo.role === 'warmup') continue;
+    if (workInfo.role === 'rest') {
+      if (
+        workInfo.closedRole === 'work' &&
+        workInfo.closedWorkNo >= c.interval
+      ) {
+        sealEntry(entry, true);
+        results[c.id] = entry.result;
+      }
+      continue;
+    }
+    if (workInfo.role === 'cooldown') {
+      sealEntry(entry, true);
+      results[c.id] = entry.result;
+      continue;
+    }
+
+    const workNo = workInfo.workNo;
     const pastInterval =
-      tracker.intervalNo > c.interval ||
-      (tracker.intervalNo === c.interval && tracker.phase === 'done');
+      workNo > c.interval ||
+      (workNo === c.interval && tracker.phase === 'done');
     if (pastInterval) {
       sealEntry(entry, true);
       results[c.id] = entry.result;
@@ -156,7 +216,7 @@ export function stepStoryChecks(
     if (
       tracker.awaitingBase ||
       tracker.phase !== 'work' ||
-      tracker.intervalNo !== c.interval ||
+      workNo !== c.interval ||
       !tracker.base ||
       !sample
     ) {
@@ -190,7 +250,8 @@ export function isCheckReserved(
   tracker,
   sample,
   engineState,
-  scriptActive
+  scriptActive,
+  workout = null
 ) {
   if (
     !checks.length ||
@@ -202,13 +263,15 @@ export function isCheckReserved(
   ) {
     return false;
   }
+  const workInfo = resolveWorkInfo(workout, tracker);
+  if (!workInfo || workInfo.role !== 'work') return false;
   const dS = Math.max(0, (sample.elapsedTime ?? 0) - tracker.base.t);
   const done = new Set([
     ...(engineState?.played ?? []),
     ...(engineState?.missed ?? []),
   ]);
   for (const c of checks) {
-    if (tracker.intervalNo !== c.interval) continue;
+    if (workInfo.workNo !== c.interval) continue;
     const introAt = c.introAtS ?? c.atS;
     if (dS < introAt) continue;
     const replyDone = c.replyBeatId ? done.has(c.replyBeatId) : false;

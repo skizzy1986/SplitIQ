@@ -585,3 +585,83 @@ describe('useScriptedSession — Story Session Episode 01 (#987)', () => {
     expect(runtimeMock.playStoryTail).not.toHaveBeenCalled();
   });
 });
+
+describe('useScriptedSession — Story plan-change resilience (#1000 AC 7, AC 8)', () => {
+  it('never disables Story Session when toggling warm-up/cool-down or changing mid-session % CP watts', async () => {
+    const base = {
+      type: 'int',
+      ints: [
+        { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+        { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+        { work: 720, unit: 's', rest: 0, watts: 126, rate: 19 },
+      ],
+    };
+    const manifest = {
+      id: 'story_ep01_dry',
+      kind: 'story',
+      intervalCount: 3,
+      beats: [],
+    };
+    selectBeatSession('story_ep01_dry', planSignatureOf(base), manifest);
+
+    const { rerender, getByTestId } = render(
+      <Harness
+        metrics={{ elapsedTime: 10, distance: 30, watts: 126, rowingState: 1 }}
+        tracker={{
+          phase: 'work',
+          source: 'phone',
+          intervalNo: 1,
+          base: { t: 0, d: 0 },
+          splits: [],
+        }}
+        workout={base}
+        status="rowing"
+      />
+    );
+    await act(async () => {});
+    expect(getByTestId('coached-active').textContent).toBe('true');
+
+    // Add warm-up, add cool-down, AND slide mid-session watts from 126 W -> 150 W
+    const adjusted = {
+      type: 'int',
+      ints: [
+        {
+          role: 'warmup',
+          work: 300,
+          unit: 's',
+          rest: 60,
+          watts: 120,
+          rate: 18,
+        },
+        { work: 720, unit: 's', rest: 60, watts: 150, rate: 19 },
+        { work: 720, unit: 's', rest: 60, watts: 150, rate: 19 },
+        { work: 720, unit: 's', rest: 0, watts: 150, rate: 19 },
+        {
+          role: 'cooldown',
+          work: 300,
+          unit: 's',
+          rest: 0,
+          watts: 100,
+          rate: 18,
+        },
+      ],
+    };
+    rerender(
+      <Harness
+        metrics={{ elapsedTime: 20, distance: 60, watts: 150, rowingState: 1 }}
+        tracker={{
+          phase: 'work',
+          source: 'phone',
+          intervalNo: 2,
+          base: { t: 0, d: 0 },
+          splits: [],
+        }}
+        workout={adjusted}
+        status="rowing"
+      />
+    );
+    await act(async () => {});
+    expect(getByTestId('coached-active').textContent).toBe('true');
+    expect(getBeatSession().sessionId).toBe('story_ep01_dry');
+  });
+});

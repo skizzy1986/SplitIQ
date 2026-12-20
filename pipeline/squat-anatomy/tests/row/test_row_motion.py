@@ -83,7 +83,7 @@ def _judged(model, G, p):
     points = pathmodel.departure(motion.local(p, G, motion.carrier(model, 0)), cyclic=True)[None]
     knots = motion.knot_departures(model, G)
     Q = [np.tile([0.0, 0.0, 0.0, 1.0], (49, p.shape[1], 1))]
-    frames = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (49, 21, 1))
+    frames = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (49, len(motion.FRAMES), 1))
     return points, knots, motion.self_checks(P, Q, frames, points, np.zeros((1, 48)), knots,
                                              motion.chord_excess(model, P, G))
 
@@ -173,7 +173,7 @@ def test_the_twist_table_and_the_closing_lengths(motion_cache):
 def test_the_self_checks_refuse_what_the_runtime_cannot_draw():
     P = [np.zeros((49, 3, 3)) + [0.0, 0.8, 0.0]]
     Q = [np.tile([0.0, 0.0, 0.0, 1.0], (49, 3, 1))]
-    frames = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (49, 21, 1))
+    frames = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (49, len(motion.FRAMES), 1))
     J = np.zeros((1, 48))
     assert motion.self_checks(P, Q, frames, J, J, J, J) == []
     far = [P[0] + [0.0, 0.0, 2.0]]
@@ -194,7 +194,7 @@ def test_the_self_checks_refuse_a_frame_whose_sign_flips_round_the_closing_pair(
     negative dot and the runtime's lerp would turn it the long way round."""
     P = [np.zeros((49, 3, 3)) + [0.0, 0.8, 0.0]]
     Q = [np.tile([0.0, 0.0, 0.0, 1.0], (49, 3, 1))]
-    frames = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (49, 21, 1))
+    frames = np.tile([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], (49, len(motion.FRAMES), 1))
     J = np.zeros((1, 48))
     half = np.pi * np.arange(48) / 48
     frames[:48, motion.FRAMES.index('thorax'), 5:] = np.c_[np.sin(half), np.cos(half)]

@@ -108,7 +108,8 @@ def curves_at(sh, zm, k):
 
 
 def split_bones(zu, F):
-    """upper.npz's bone groups (thoraxR, then the arm's) at the frames F: group -> (V, F)."""
+    """upper.npz's bone groups (thoraxR, the arm's, then the fingers' and the thumb's, each on the frame of its own
+    name) at the frames F: group -> (V, F)."""
     gid, out = zu['bone_gid'], {}
     for i, g in enumerate(str(n) for n in zu['bone_groups']):
         sel = gid == i

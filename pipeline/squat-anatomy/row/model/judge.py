@@ -36,6 +36,10 @@ from row.thresholds import (ATTACH_M, BASELINE_MM, DEEP_MM, LEGS_DEEP_PCT, LEGS_
 
 ARM_GROUPS = ('clavicle_r', 'scapula_r', 'humerus_r', 'ulna_r', 'radius_r', 'hand_r')
 ARM_PIDS = frozenset(range(30)) | {37, 38}      # the arm's parts inside the squat's own thoraxR group
+# The bones of the hand that turn on their own joints (#956): the thumb's first metacarpal and the 14 phalanges (ph16
+# to ph29, core.skin's part ids). Each is a bone group and a frame of its own, so that the hand that is drawn is the
+# hand the arm solve posed, at every sample.
+FINGER_GROUPS = ('mc1_r',) + tuple(f'ph{p}_r' for p in range(16, 30))
 SETS = ('cm', 'lb', 'st', 'sa')
 
 
@@ -65,7 +69,7 @@ def apply(M, V):
 def is_arm(part):
     """Whether a bone part (named 'group:part id') belongs to the arm."""
     group, pid = part.split(':')
-    return group in ARM_GROUPS or (group == 'thoraxR' and int(pid) in ARM_PIDS)
+    return group in ARM_GROUPS or group in FINGER_GROUPS or (group == 'thoraxR' and int(pid) in ARM_PIDS)
 
 
 def over(value, limit):

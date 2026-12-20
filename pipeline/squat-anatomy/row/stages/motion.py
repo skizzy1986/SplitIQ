@@ -26,7 +26,7 @@ REPORT = 'motion.json'
 @dataclass(frozen=True, eq=False)
 class Result:
     # field order is the np.savez keyword order, which is the zip member order
-    frames: np.ndarray              # (49, 21, 7) position then xyzw quaternion, in motion.FRAMES' order
+    frames: np.ndarray              # (49, 36, 7) position then xyzw quaternion, in motion.FRAMES' order
     cv_pos: np.ndarray              # (sum of n * 49, 3) curve points, [curve][sample][point]
     cv_quat: np.ndarray             # (sum of n * 49, 4) xyzw, sign-continuous along each curve and round the cycle
     sig: np.ndarray                 # (54, 49) cross-section scale
@@ -79,8 +79,8 @@ def compute(sh, ctx, model, zs, za, log=print):
     refs = orient.refs(model, sh)
     P, Q, sig, shapes, hold, G, read, turn = motion.bake(model, refs, poses, log)
     front, keep = motion.held(model)
-    frames = motion.frame_table(zs['frames'], za['C'], seat_x(sh, ctx, zs), value['seat_top_y'], za['handle_x'],
-                                za['handle_y'], ctx.skin.gk)
+    frames = motion.frame_table(zs['frames'], za['C'], za['mc1'], seat_x(sh, ctx, zs), value['seat_top_y'],
+                                za['handle_x'], za['handle_y'], ctx.skin.gk)
     cm, lq = cs.cm_arrays(sh), sh.meta['LQ']
     ref = judge.reference(sh, ('cm',))
     rows, V = [], []

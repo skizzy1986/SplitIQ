@@ -71,7 +71,8 @@ class Result:
     withheld_lb_bw: np.ndarray
     withheld_lb_idx: np.ndarray
     withheld_lb_mid: np.ndarray
-    bone_groups: np.ndarray     # thoraxR (what the arm leaves of it), then the six arm groups
+    bone_groups: np.ndarray     # upper.BONE_GROUPS: thoraxR (what the arm leaves of it), the six arm groups, the 15
+                                # finger groups
     bone_V: np.ndarray          # (n, 3) their rest vertices, group after group
     bone_F: np.ndarray          # (m, 3) their triangles, into bone_V
     bone_pid: np.ndarray        # (n,) part id
@@ -115,8 +116,8 @@ class Result:
 
 
 def poses(zs, za):
-    """The stroke's 48 poses (the 49th is the first) with the six arm frames."""
-    return [upper.arm_frames({n: zs['frames'][s, j] for j, n in enumerate(stroke.FRAMES)}, za['C'][s])
+    """The stroke's 48 poses (the 49th is the first) with the six arm frames and the 15 finger frames."""
+    return [upper.arm_frames({n: zs['frames'][s, j] for j, n in enumerate(stroke.FRAMES)}, za['C'][s], za['mc1'][s])
             for s in range(stroke.NS - 1)]
 
 
@@ -277,8 +278,7 @@ def held(rig, frames, ref, only):
 def compute(sh, ctx, zs, za, log=print):
     """The rig as built (the weights a muscle left out keeps), then what the stage makes of the muscles judged."""
     names = [m['name'] for m in sh.meta['muscles']]
-    rig = upper.rig(sh, ctx, upper.grip_of(za['C'][0], ctx.skin.gk),
-                    upper.thumb_of(za['C'][0], za['mc1'][0], ctx.skin.gk))
+    rig = upper.rig(sh, ctx, upper.grip_of(za['C'][0], ctx.skin.gk))
     only = judged(rig, names)
     log('the row leaves %d muscles out (row/withheld.py); %d are judged' % (len(withheld.MUSCLES), len(only)))
     frames = poses(zs, za)
@@ -321,7 +321,7 @@ def result(start, rig, before, after, chosen, kept, tb, rigid, names):
     only = [int(m) for m in before['mids']]
     out = sorted((set(start.st_mid.tolist()) | set(start.lb_mid.tolist())) - set(only))
     st, lb, wst, wlb = part(rig, 'st', only), part(rig, 'lb', only), part(start, 'st', out), part(start, 'lb', out)
-    groups = ('thoraxR',) + judge.ARM_GROUPS
+    groups = upper.BONE_GROUPS
     off = np.cumsum([0] + [len(rig.bones[g][0]) for g in groups])
     rep = sorted(chosen)
     ab = np.array([[np.nan if chosen[m][0] is None else chosen[m][0], np.nan if chosen[m][1] is None else chosen[m][1]]

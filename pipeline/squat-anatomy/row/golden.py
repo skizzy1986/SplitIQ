@@ -13,10 +13,10 @@ from core import datafile
 from core.paths import MissingInputError
 from row.build import BIN_NAMES, MANIFEST_NAME
 
-MANIFEST_BYTES = 91125
-MANIFEST_SHA256 = '4d25fd3ac8ffe9099f41452301abdf225a9d05285c1eed72a68914dd21603863'
-BINS = {'body': (2216411, 'efdc9c5eab9b28649e365903cb34d388e54b7daae0e0fbf9dd2135e2eee00df0'),
-        'motion': (1018032, '0ac435ed36b332a820d670ffbbf5a9406ab1d5ddbc8416748390ad7bfd7a97c1')}
+MANIFEST_BYTES = 95640
+MANIFEST_SHA256 = 'a8421faab885fa2afddc4628401afd56283d23ea5f6e16f98b97e7f8e65271be'
+BINS = {'body': (2216499, '985ea9b19a1b41e22d65ee8e5432e73bb9de5b2094fb7f13ac03398e9526fc32'),
+        'motion': (1038608, '862241134a79ca24a53f8b40b0d47bc706eb6eb727650e1733617e1d4cc48fed')}
 
 
 def verify(folder, log=print):

@@ -57,18 +57,21 @@ def test_pose_upper_at_the_squat_arm_is_upper3(q3a, ctx, paths):
 # ---------------------------------------------------------------- row/model/upper.py: the stroke's upper body (#759, §2.9)
 
 from core.dqs import dqs  # noqa: E402
+from core.geom import inv  # noqa: E402
 from row import references  # noqa: E402
+from row.model import armrow  # noqa: E402
 from row.model import curveskin as cs  # noqa: E402
+from row.model import judge  # noqa: E402
 from row.model import stroke as model_stroke  # noqa: E402
 from row.model import upper as model_upper  # noqa: E402
 from row.skinfixture import dense  # noqa: E402
+from row.thresholds import IK_PEN_OK  # noqa: E402
 
 
 @pytest.fixture(scope='module')
 def rig(shipped, ctx, armik_cache, need_stl):
     need_stl(STL_BUILD)
-    return model_upper.rig(shipped, ctx, model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk),
-                           model_upper.thumb_of(armik_cache['C'][0], armik_cache['mc1'][0], ctx.skin.gk))
+    return model_upper.rig(shipped, ctx, model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk))
 
 
 def test_at_the_base_configuration_st_and_lb_rest_where_they_are(rig):
@@ -79,9 +82,31 @@ def test_at_the_base_configuration_st_and_lb_rest_where_they_are(rig):
 
 def test_the_bone_split_keeps_every_thoraxR_vertex_and_the_slots_are_dense(rig, ctx):
     assert sum(len(V) for V, _, _ in rig.bones.values()) == len(ctx.base.pr)
-    assert set(rig.bones) == {'thoraxR'} | set(model_upper.ST_FRAMES[1:])
+    assert tuple(rig.bones) == model_upper.BONE_GROUPS == ('thoraxR', *model_upper.ST_FRAMES[1:], *judge.FINGER_GROUPS)
     assert np.array_equal(dense(rig.st_bi, rig.st_bw, len(model_upper.ST_FRAMES)), rig.st_W)
     assert np.array_equal(dense(rig.lb_bi, rig.lb_bw, len(rig.lb_frames)), rig.lb_W)
+
+
+def test_the_bone_split_is_the_squats_thoraxR_at_rest_and_each_finger_bone_is_a_group_of_its_own(rig, ctx):
+    """#956: nothing in the split is posed. Each group's vertices are the squat's thoraxR rest vertices of its
+    parts, in the squat's order, and its triangles the squat's own. The thumb's first metacarpal and each of the 14
+    phalanges is one part and one group; hand_r is left with the carpals and the second to fifth metacarpals."""
+    pr, pid, faces = ctx.base.pr, np.asarray(ctx.base.pidr), np.asarray(ctx.base.ir, np.int64)
+    parts = {g: sorted(set(p.tolist())) for g, (_, _, p) in rig.bones.items()}
+    assert len(rig.bones) == 22 and len(judge.FINGER_GROUPS) == 15
+    assert parts['mc1_r'] == [11] and [parts[f'ph{q}_r'] for q in range(16, 30)] == [[q] for q in range(16, 30)]
+    assert parts['hand_r'] == [3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15]
+    assert sorted(q for g in ('hand_r', *judge.FINGER_GROUPS) for q in parts[g]) == list(ctx.arm.HP)
+    seen = 0
+    for g, (V, F, p) in rig.bones.items():
+        m = np.isin(pid, parts[g])
+        assert np.array_equal(V, pr[m]) and np.array_equal(p, pid[m]), g
+        assert np.array_equal(np.flatnonzero(m)[F], faces[m[faces[:, 0]]]), g
+        seen += len(F)
+    assert seen == len(faces)
+    for q in ctx.arm.HP:                # the hand's parts are the arm solve's own vertices
+        g = model_upper.finger_group(q) or 'hand_r'
+        assert np.array_equal(rig.bones[g][0][rig.bones[g][2] == q], ctx.arm.HV[q]), q
 
 
 def test_the_lb_blend_is_the_chained_route_within_1_5_mm_at_the_catch(rig, shipped, ctx, stroke_cache, armik_cache):
@@ -90,7 +115,7 @@ def test_the_lb_blend_is_the_chained_route_within_1_5_mm_at_the_catch(rig, shipp
     grip = model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk)
     _, _, L, WL, _ = model_upper.weights(ctx, grip)
     F = model_upper.arm_frames({n: stroke_cache['frames'][0, j] for j, n in enumerate(model_stroke.FRAMES)},
-                               armik_cache['C'][0])
+                               armik_cache['C'][0], armik_cache['mc1'][0])
     C = armik_cache['C'][0][:model_upper.NFIX]
     lbm = shipped.meta['lbs']
     chained = cs.blend_trunk(dqs(L, WL, list(C)), shipped.arr['lb_i0'], shipped.arr['lb_w'],
@@ -136,10 +161,14 @@ def test_the_cached_growth_with_the_squats_weights_is_the_rigs(rig, upper_cache,
         assert np.array_equal(upper_cache[f'{key}_bw'][cached], bw[rows]), m
 
 
-def test_the_cache_is_the_rig_cut_in_two(rig, upper_cache):
+def test_the_cache_is_the_rig_cut_in_two(rig, upper_cache, ctx):
     """#956: upper.npz's st and lb are the rig's vertices of the muscles judged, in the rig's order, each with its
     rest position; the muscles left out are the rest of the rig under withheld_*, with the weights the rig is built
-    with (never repaired or blended), and their triangles numbered among their own vertices."""
+    with (never repaired or blended), and their triangles numbered among their own vertices. That rest is the row
+    rig's, which is the squat's but for the vertices weighted to a finger: 1,013 of st's, in seven muscles of the
+    forearm, all left out, stand where the recorded catch grip puts them, up to 50.1 mm from the squat's rest, and
+    their fingers' share of weight is on the hand. No vertex of lb is weighted to a finger. The bone split is the
+    rig's, group after group."""
     z = upper_cache
     out = np.isin(rig.st_mid, z['withheld']), np.isin(rig.lb_mid, z['withheld'])
     for key, rest, bi, bw, idx, mid, left in (('st', rig.st, rig.st_bi, rig.st_bw, rig.st_idx, rig.st_mid, out[0]),
@@ -153,15 +182,89 @@ def test_the_cache_is_the_rig_cut_in_two(rig, upper_cache):
         assert np.array_equal(z[f'withheld_{key}_bi'], bi[left]) and np.array_equal(z[f'withheld_{key}_bw'], bw[left])
     assert np.array_equal(z['st_tw'], rig.st_tw[~out[0]]) and np.array_equal(z['withheld_st_tw'], rig.st_tw[out[0]])
     assert tuple(str(f) for f in z['lb_frames']) == rig.lb_frames
-    # the bone split, group after group: the hand's bones rest at the recorded catch grip
+    assert (len(z['withheld']), len(z['withheld_st_rest']), len(z['withheld_lb_rest'])) == (46, 15595, 1282)
+    base = ctx.base
+    names = [m['name'] for m in base.meta['muscles']]
+    stm, lbm = base.man['st_meta'], base.meta['lbs']
+    own = ~np.isin(base.arr['st_mid'], [names.index(n) for n in model_upper.rebuilt_parts()])
+    squat_st = (base.arr['st_pos'].astype(float) * stm['s'] + np.array(stm['c']))[own]
+    squat_lb = base.arr['lb_pos'].astype(float) * lbm['s'] + np.array(lbm['c'])
+    off = np.linalg.norm(rig.st[:len(squat_st)] - squat_st, axis=1)
+    folded = np.flatnonzero(off > 1e-9)
+    assert len(squat_st) == 15305 and len(folded) == 1013 and round(off.max() * 1e3, 1) == 50.1
+    assert np.isin(rig.st_mid[folded], z['withheld']).all()
+    assert sorted(names[m] for m in set(rig.st_mid[folded].tolist())) == [
+        'Extensor digitorum', 'Extensor indicis', 'Extensor pollicis longus', 'Flexor digitorum profundus',
+        'Flexor digitorum superficialis (humeroulnar head)', 'Flexor pollicis longus', 'Palmaris longus']
+    fingered = np.load(ctx.paths.require('v3/st_W.npy', 'fixed'))[own][:, model_upper.NFIX:].sum(1) > 0
+    assert np.array_equal(np.flatnonzero(fingered), folded) and np.array_equal(rig.lb, squat_lb)
+    # the bone split, group after group
     groups = [str(g) for g in z['bone_groups']]
-    assert groups == ['thoraxR', *model_upper.ST_FRAMES[1:]]
+    assert groups == list(model_upper.BONE_GROUPS)
     for i, g in enumerate(groups):
         sel = z['bone_gid'] == i
         assert np.abs(z['bone_V'][sel] - rig.bones[g][0]).max() <= 1e-12, g
         assert np.array_equal(z['bone_pid'][sel], rig.bones[g][2]), g
         mine = (z['bone_gid'][z['bone_F']] == i).all(1)
         assert np.array_equal(z['bone_F'][mine] - np.flatnonzero(sel)[0], rig.bones[g][1]), g
+
+
+def _drawn_hand(bones, F, arm):
+    """Each of the hand's parts (the arm's HP) as the split bones are drawn at the frames F: {part id: (n, 3)}, each
+    on its own group's frame."""
+    out = {}
+    for q in arm.HP:
+        g = model_upper.finger_group(q) or 'hand_r'
+        V, _, pid = bones[g]
+        out[q] = judge.apply(F[g], V[pid == q])
+    return out
+
+
+def _in_the_handle(P, arm, T_thorax, c, u):
+    """The hand's parts P (world) against the handle: how far each stands past its flesh allowance (m; 0 where no
+    point of it does), and the rule's hand-in-handle term for them (armrow.terms' ``pen``). ``c``, ``u``: the grip's
+    line in the thorax's rest space (armrow.grip_line)."""
+    Ti = inv(T_thorax)
+    past = {q: np.maximum(0, arm.MARG[q] - (armrow.along(judge.apply(Ti, P[q]), c, u)[1] - arm.RB)) for q in P}
+    return {q: float(d.max()) for q, d in past.items()}, float(sum(armrow.PEN_W * np.sum(d ** 2) for d in past.values()))
+
+
+def test_the_hand_that_is_drawn_is_the_hand_the_arm_solve_posed(upper_cache, arm_stroke, catch_grip, stroke_cache,
+                                                                armik_cache):
+    """#956: at each of the 48 samples every vertex of the hand's 27 bones, drawn from upper.npz's bone split on its
+    group's frame, is where the arm's own transforms put it at the solved pose (within a nanometre). So the drawn
+    hand reads what the solved hand reads on the rule's hand-in-handle level: the same term at every sample, inside
+    its level, no bone more than 0.63 mm past its flesh allowance. The known answer is the hand these frames
+    replaced, every finger bone carried by the hand's frame in the catch grip: the same hand at the catch, and past
+    the level at samples 16 to 25, by up to 54 times at sample 20, where the index finger's middle bone stands
+    3.16 mm past its allowance."""
+    from row.stages import upper as upper_stage
+    st, z = arm_stroke, armik_cache
+    bones = _cache_rig(upper_cache).bones
+    v = np.c_[z['x'], z['thumb_base'], z['handle_x']]
+    hand0, pen_at = z['C'][0][model_upper.NFIX - 1], armrow.TERMS.index('pen')
+    off, worst, kept = 0.0, 0.0, {}
+    for k, F in enumerate(upper_stage.poses(stroke_cache, z)):
+        p = armrow.problem(st, k, catch_grip)
+        arm, C = p.arm, p.arm.transforms(v[k, :23])
+        c, u = armrow.grip_line(p.T_thorax, v[k, 23], z['handle_y'][k], p.bend)
+        drawn = _drawn_hand(bones, F, arm)
+        off = max(off, max(np.abs(drawn[q] - judge.apply(p.T_thorax @ arm.bone_T(C, q), arm.HV[q])).max()
+                           for q in arm.HP))
+        past, pen = _in_the_handle(drawn, arm, p.T_thorax, c, u)
+        assert pen == pytest.approx(z['terms'][k, pen_at], rel=1e-9) and pen <= IK_PEN_OK, k
+        worst = max(worst, max(past.values()))
+        carried = {g: F['hand_r'] @ inv(hand0) @ (z['mc1'][0] if g == 'mc1_r' else z['C'][0][model_upper.NFIX + j - 1])
+                   for j, g in enumerate(judge.FINGER_GROUPS)}
+        kept[k] = _in_the_handle(_drawn_hand(bones, {**F, **carried}, arm), arm, p.T_thorax, c, u)
+        if k == 0:
+            assert kept[k][1] == pytest.approx(pen, rel=1e-9)
+    assert off < 1e-9 and round(worst * 1e3, 2) == 0.63
+    assert [k for k, (_, pen) in kept.items() if pen > IK_PEN_OK] == list(range(16, 26))
+    k = max(kept, key=lambda k: kept[k][1])
+    q = max(kept[k][0], key=kept[k][0].get)
+    assert (k, q, round(kept[k][0][q] * 1e3, 2), round(kept[k][1] / IK_PEN_OK)) == (20, 17, 3.16, 54)
+    assert arm_stroke.arms[0].CH['index'][2] == 17
 
 
 def test_the_trapezius_transverse_part_takes_no_weight_from_the_humerus(rig, shipped, ctx, armik_cache, stroke_cache,
@@ -175,8 +278,7 @@ def test_the_trapezius_transverse_part_takes_no_weight_from_the_humerus(rig, shi
     from row.stages import upper as upper_stage
     names = [m['name'] for m in shipped.meta['muscles']]
     grip = model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk)
-    whole = model_upper.rig(shipped, ctx, grip, model_upper.thumb_of(armik_cache['C'][0], armik_cache['mc1'][0],
-                                                                    ctx.skin.gk), no_share={})
+    whole = model_upper.rig(shipped, ctx, grip, no_share={})
     m, hum = names.index('Trapezius (transverse part)'), model_upper.ST_FRAMES.index('humerus_r')
     rows = np.flatnonzero(rig.st_mid == m)
     share = whole.st_W[rows, hum]
@@ -260,15 +362,17 @@ def test_the_written_muscles_take_no_weight_from_the_arm_and_seven_borrow_from_t
 
 # ---------------------------------------------------------------- #906: the trunk blend, the thigh list, the rigid rule
 
-# sha256 over upper.npz as #759 committed it (its own sha256 6c1ac4f1...8db0), with st and lb cut to the muscles the
-# row judges (#956; judge.cut, as stage upper cuts them): each array of KEPT, its name then its bytes, leaving out
-# lb's slots of the trunk blend's three muscles (#906), st's slots of the trapezius's transverse part (#956,
-# NO_SHARE) and the hand's bone vertices (#956, the recorded catch grip). Uncut and with only the three left out, that
-# cache hashed df1c1354...2713c, this test's pin until #956. And each of the three's own slots (its lb_bi rows'
-# bytes, then its lb_bw rows')
+# sha256 over the muscles' arrays of upper.npz as #759 committed them (that cache's own sha256 6c1ac4f1...8db0), with
+# st and lb cut to the muscles the row judges (#956; judge.cut, as stage upper cuts them): each array of KEPT, its
+# name then its bytes, leaving out lb's slots of the trunk blend's three muscles (#906) and st's slots of the
+# trapezius's transverse part (#956, NO_SHARE). The same recipe over the cache on main before #956, cut the same way,
+# gives this hash. The bone split is not in it: #956 gave each finger bone a group of its own, and
+# test_the_bone_split_is_the_squats_thoraxR_at_rest_and_each_finger_bone_is_a_group_of_its_own holds every bone to
+# the squat's rest, vertex for vertex. And each of the three's own slots (its lb_bi rows' bytes, then its lb_bw
+# rows')
 KEPT = ('st_rest', 'st_bi', 'st_bw', 'st_idx', 'st_mid', 'st_tw', 'st_frames', 'lb_rest', 'lb_bi', 'lb_bw', 'lb_idx',
-        'lb_mid', 'lb_frames', 'bone_groups', 'bone_V', 'bone_F', 'bone_pid', 'bone_gid')
-KEPT_SHA256 = '87862faf7cb732f77ee61d68e25308d119e6a6ea38981eb9b51bf0ea2890ddd4'
+        'lb_mid', 'lb_frames')
+KEPT_SHA256 = '05647e83500c9dbc629f27db4203e7da507759031b65f533a8382f6a731458cb'
 OWN_SLOTS_SHA256 = {'External oblique': 'f1f97a547b5e67b7b5c4d7eaf822063c0974fe9d0c2490bda4c1a2a634237566',
                     'Internal oblique': '2d3db54bb8be4ca0828e2468d80dbac22cb364df52d029a004cc934e3b4c2147',
                     'Quadratus lumborum': '92d0060eca56d54481563b16fc957305d83a61e51269167f7b9bfaf7c4e49d75'}
@@ -292,11 +396,10 @@ def _cache_rig(z):
 
 def test_only_the_trunk_blends_three_muscles_have_weights_other_than_before_906(upper_cache, shipped):
     """#906: rectus abdominis, iliocostalis thoracis and every other muscle the row judges keep the weights #759
-    committed, byte for byte (the st and lb sets and the bone split, lb's slots cut to every muscle but the three).
-    One of the three that fell back keeps its own slots from then too. #956 changed two things in these arrays and
-    both are left out of the hash: the trapezius's transverse part gave up the humerus's share
-    (test_the_trapezius_transverse_part_takes_no_weight_from_the_humerus) and the hand's bones rest at the recorded
-    catch grip (test_the_cache_is_the_rig_cut_in_two holds them to the rig)."""
+    committed, byte for byte (the st and lb sets, lb's slots cut to every muscle but the three). One of the three
+    that fell back keeps its own slots from then too. #956 changed one thing in these arrays, and it is left out of
+    the hash: the trapezius's transverse part gave up the humerus's share
+    (test_the_trapezius_transverse_part_takes_no_weight_from_the_humerus)."""
     import hashlib
 
     from row.model import trunkblend
@@ -304,9 +407,8 @@ def test_only_the_trunk_blends_three_muscles_have_weights_other_than_before_906(
     ids = [names.index(n) for n in trunkblend.MUSCLES]
     three = np.isin(z['lb_mid'], ids)
     transverse = z['st_mid'] == names.index('Trapezius (transverse part)')
-    hand = z['bone_gid'] == [str(g) for g in z['bone_groups']].index('hand_r')
-    rows = {'lb_bi': ~three, 'lb_bw': ~three, 'st_bi': ~transverse, 'st_bw': ~transverse, 'bone_V': ~hand}
-    assert (three.sum(), transverse.sum(), hand.sum()) == (2419, 422, 1887)
+    rows = {'lb_bi': ~three, 'lb_bw': ~three, 'st_bi': ~transverse, 'st_bw': ~transverse}
+    assert (three.sum(), transverse.sum()) == (2419, 422)
     h = hashlib.sha256()
     for k in KEPT:
         h.update(k.encode())

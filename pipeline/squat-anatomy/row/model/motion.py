@@ -1,9 +1,10 @@
-"""The stroke's motion (#759): the 21 frames, the 54 muscle-path curves and their cross-section scale at each of
+"""The stroke's motion (#759): the 36 frames, the 54 muscle-path curves and their cross-section scale at each of
 the 49 samples, from the committed caches. Nothing here solves or fits.
 
 Frames. The leg and trunk frames are the stroke's; an arm frame is the thorax frame times that group's arm
-transform from the arm solve; seat and handle are identity rotations at the ischial contact and on the handle's
-axis.
+transform from the arm solve, and so is the frame of each bone of the fingers and the thumb (#956: the 15 of
+judge.FINGER_GROUPS, so that the hand drawn is the hand the solve posed); seat and handle are identity rotations at
+the ischial contact and on the handle's axis.
 
 Curves. The path model's points at each pose, with ten curves held: the four quadriceps wind the way they do in
 front of the knee, and the cylinders that OpenSim's routine drops in the squat (both calf heads, the upper gluteus
@@ -31,11 +32,11 @@ from scipy.spatial.transform import Rotation as Rot
 from core import wrap
 from row.model import curveskin as cs
 from row.model import orient, pathmodel
-from row.model.judge import ARM_GROUPS, apply
+from row.model.judge import ARM_GROUPS, FINGER_GROUPS, apply
 from row.thresholds import JUMP_MM
 
 FRAMES = ('pelvis_rest', 'L5', 'L4', 'L3', 'L2', 'L1', 'thorax', 'femur_r', 'patella_r', 'tibia_r', 'talus_r', 'calcn_r',
-          'toes_r') + ARM_GROUPS + ('seat', 'handle')
+          'toes_r') + ARM_GROUPS + ('seat', 'handle') + FINGER_GROUPS
 CENTRE = np.array([0.0, 0.8, 0.0])
 RANGE_M = 1.638                 # int16 at 5e-5 m about CENTRE: what the motion pack can hold
 UNIT_TOL = 1e-9
@@ -52,7 +53,7 @@ class MotionRefused(ValueError):
 
 @dataclass(frozen=True, eq=False)
 class Bake:
-    frames: np.ndarray      # (49, 21, 7) position then xyzw quaternion, in FRAMES' order
+    frames: np.ndarray      # (49, 36, 7) position then xyzw quaternion, in FRAMES' order
     P: list                 # per curve (49, n, 3)
     Q: list                 # per curve (49, n, 4), sign-continuous
     sig: np.ndarray         # (54, 49)
@@ -75,10 +76,12 @@ def pose7(M):
     return np.r_[M[:3, 3], Rot.from_matrix(M[:3, :3]).as_quat()]
 
 
-def frame_table(F, C, seat_x, seat_y, handle_x, handle_y, gk):
-    """(49, 21, 7). F (49, 13, 4, 4): the stroke's frames in FRAMES' first 13; C (49, 21, 4, 4): the arm's group
-    transforms in core.skin's order ``gk``; seat_x, handle_x, handle_y (49,). Each frame's quaternion keeps its sign
-    from sample to sample; the last sample is the first."""
+def frame_table(F, C, mc1, seat_x, seat_y, handle_x, handle_y, gk):
+    """(49, 36, 7). F (49, 13, 4, 4): the stroke's frames in FRAMES' first 13; C (49, 21, 4, 4): the arm's group
+    transforms in core.skin's order ``gk``; mc1 (49, 4, 4): the thumb's first metacarpal's, with its base joint's
+    turn; seat_x, handle_x, handle_y (49,). The six arm frames and the 15 finger frames (#956: each bone of the
+    fingers and the thumb where the arm solve has it at that sample) are the thorax frame times the group's
+    transform. Each frame's quaternion keeps its sign from sample to sample; the last sample is the first."""
     ns = len(F)
     keys = dict(clavicle_r='cla', scapula_r='sca', humerus_r='hum', ulna_r='uln', radius_r='rad', hand_r='hand')
     out = np.zeros((ns, len(FRAMES), 7))
@@ -88,6 +91,8 @@ def frame_table(F, C, seat_x, seat_y, handle_x, handle_y, gk):
             out[k, j] = pose7(F[k, j])
         for g in ARM_GROUPS:
             out[k, FRAMES.index(g)] = pose7(F[k, thorax] @ C[k, list(gk).index(keys[g])])
+        for g in FINGER_GROUPS:
+            out[k, FRAMES.index(g)] = pose7(F[k, thorax] @ (mc1[k] if g == 'mc1_r' else C[k, list(gk).index(g[:-2])]))
         out[k, FRAMES.index('seat')] = [seat_x[k], seat_y, 0, 0, 0, 0, 1]
         out[k, FRAMES.index('handle')] = [handle_x[k], handle_y[k], 0, 0, 0, 0, 1]
     for k in range(1, ns):

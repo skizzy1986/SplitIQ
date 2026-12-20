@@ -380,12 +380,11 @@ def test_a_stroke_from_another_arithmetic_path_is_the_same_stroke_where_its_pose
 @pytest.mark.slow
 @pytest.mark.stl
 def test_stage_armik_rewrites_its_cache(paths, need_stl, tmp_path, arm_stroke, catch_grip):
-    """About half an hour (#956's acceptance list, T-12): the recorded catch grip, the finish by stages from its built
-    start,
-    the chain outward, the rounds to the forearm's fixed point and the three starts, solved with BLAS on one thread
-    as the committed cache was. Byte for byte on the machine that wrote the cache, with that path's own rounds and
-    twins. On another arithmetic path the solver takes other steps to the stroke, which _same_stroke then holds to
-    the committed one."""
+    """About half an hour (#956's acceptance list, T-12): the recorded catch grip, the finish by stages from its
+    built start, the chain outward, the rounds to the forearm's fixed point and the three starts, solved with BLAS
+    on one thread as the committed cache was. Byte for byte on the machine that wrote the cache, with that path's
+    own rounds and twins. On another arithmetic path the solver takes other steps to the stroke, which _same_stroke
+    then holds to the committed one."""
     need_stl(STL_BUILD)
     lines = []
     exact = _rerun('armik', paths, tmp_path, lines,

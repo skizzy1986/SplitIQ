@@ -7,6 +7,7 @@
 // field. All multi-byte fields are little-endian.
 import { pace500ToWatts } from '../utils/pace.js';
 import { captureError } from '../utils/sentry.js';
+import { PM5_CONTROL_SERVICE } from '../constants/csafe.js';
 
 // The UUID a PM5 advertises. The rowing service below is found only after
 // connecting, so it cannot be what the scan filters on (ergometerjs
@@ -307,7 +308,7 @@ export async function connectToPM5() {
     // Either filter matches: the advertised UUID, or the "PM5 <serial>" name
     // for a scan result that carries no service list.
     filters: [{ services: [PM5_DEVICE] }, { namePrefix: 'PM5' }],
-    optionalServices: [PM5_ROW_SERVICE],
+    optionalServices: [PM5_ROW_SERVICE, PM5_CONTROL_SERVICE],
   });
 
   const server = await device.gatt.connect();

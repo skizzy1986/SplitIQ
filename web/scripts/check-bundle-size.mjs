@@ -18,10 +18,9 @@
 //   is entry + AuthGate + the MobileApp shell.
 //
 //   TOTAL — every emitted asset, whether or not it ships on first paint. A
-//   loose tripwire, 486 KB (raised 475 -> 486 for #987, Scott's Gate 2
-//   Amendment 1, 19 Dec 2026; previously 475 KB, Scott, 29 Nov 2026, #856).
+//   loose tripwire, 496 KB (Scott, 20 Dec 2026, #747a S2).
 //   A heavy dependency parked behind a lazy route is still noticed rather
-//   than free. Anything that would go past 486 KB returns to Scott; TOTAL
+//   than free. Anything that would go past 496 KB returns to Scott; TOTAL
 //   is not raised per PR under #504.
 //
 // Gating only on TOTAL — which this script did until #331 — makes the check
@@ -70,9 +69,9 @@
 // beside the naming rules the build and the Android strip share (#756).
 //
 // Every budget is a RATCHET against unnoticed creep, not a performance
-// threshold: lower it as the bundle shrinks, and raise it only by the
-// procedure in "Budgets rise deliberately,
-// never by drift" (#504).
+// threshold: lower it as the bundle shrinks, and raise it deliberately with
+// Scott's approval. TOTAL follows the tripwire rule above, not the per-PR
+// procedure in "Budgets rise deliberately, never by drift" (#504).
 //
 // Do not quote a size figure from memory or from a doc — it drifts. Run
 // `npm run build && npm run size`, or read dist/bundle-size.json, which this
@@ -206,8 +205,11 @@ import { parsePo } from './i18n-review-sheet.mjs';
 // to Scott. Raised 475 -> 486 KB for #987 (Scott's Gate 2 Amendment 1,
 // 19 Dec 2026). Phone and desktop first-load budgets, below, are the hard
 // ratchets for what a logged-in user actually downloads.
+// Raised 486 -> 496 KB on 20 Dec 2026 (Scott, #747a S2): 497,238 ->
+// 507,528 B against main aa7e24d6, mostly lazy CSAFE and live-session code.
+// The new limit is the smallest whole KB that fits the measured 495.633 KB.
 const MAX_ENTRY_GZIP_KB = 208;
-const MAX_TOTAL_GZIP_KB = 486;
+const MAX_TOTAL_GZIP_KB = 496;
 
 // The dashboard's Spanish catalog. Measured 2026-11-13 (i18n PR-1) at 2.8 KB;
 // +~2 KB, to the nearest whole KB. It grows with every translated view (Phase 2+), each
@@ -242,7 +244,10 @@ const MAX_TOTAL_GZIP_KB = 486;
 // Raised 14.1 -> 16.1 on 2026-11-29 (Scott, #856, given with the TOTAL
 // tripwire): about 2 KB of epic-level headroom, because the catalog was
 // down to 56 B spare and grows with every translated view.
-const MAX_DASH_ES_GZIP_KB = 16.1;
+// Raised 16.1 -> 16.5 KB on 20 Dec 2026 (Scott, #747a S2): the PM5 send
+// translations measured 16,345 -> 16,874 B. 16.5 KB is the smallest tenth
+// that fits the measured 16.479 KB.
+const MAX_DASH_ES_GZIP_KB = 16.5;
 const MAX_PRECACHE_FILE_BYTES = 2 * 1024 * 1024;
 
 // Phone and desktop first-load budgets added 2026-11-29 (Scott, #856).
@@ -267,8 +272,12 @@ const MAX_PRECACHE_FILE_BYTES = 2 * 1024 * 1024;
 // Measured by CI's size step at this branch's head 7d4c65c (on main
 // e186f675, CI run 46618677179): desktop 327,404 B (319.73 KB), phone
 // 217,612 B (212.51 KB).
+// Phone raised 214 -> 215 KB on 20 Dec 2026 (Scott, #747a S2): English
+// views text on first paint measured 219,030 -> 219,524 B (214.379 KB)
+// against main aa7e24d6.
+// 215 KB is the smallest whole KB that fits. Desktop is unchanged.
 const MAX_DESKTOP_FIRST_GZIP_KB = 322;
-const MAX_PHONE_FIRST_GZIP_KB = 214;
+const MAX_PHONE_FIRST_GZIP_KB = 215;
 
 // main.jsx renders RouteRoot, which lazy-loads the dashboard or one tool.
 const DASHBOARD_BOOT = 'src/AuthGate.jsx';
@@ -716,7 +725,7 @@ for (const [label, bytes, budgetKb, advice] of [
     'Total',
     totalBytes,
     MAX_TOTAL_GZIP_KB,
-    "TOTAL is a loose tripwire set at 486 KB (raised from 475 KB for #987, Scott's Gate 2 Amendment 1, 19 Dec 2026). A total past 486 KB returns to Scott; do not raise MAX_TOTAL_GZIP_KB in this PR under the old #504 procedure.",
+    'TOTAL is a loose tripwire set at 496 KB (raised from 486 KB for #747a S2, Scott, 20 Dec 2026). A total past 496 KB returns to Scott; do not raise MAX_TOTAL_GZIP_KB in this PR under the old #504 procedure.',
   ],
   ...movements.flatMap((m) => [
     [

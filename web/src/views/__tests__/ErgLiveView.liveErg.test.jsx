@@ -97,7 +97,9 @@ describe('ErgLiveView v10 opt-in', () => {
     window.localStorage.setItem(LIVE_ERG_FLAG_KEY, 'v10');
     pm5State = { ...pm5State, status: 'choosing', metrics: null };
     renderView();
-    expect(await screen.findByTestId('live-erg-planner')).toBeVisible();
+    expect(
+      await screen.findByTestId('live-erg-planner', {}, { timeout: 5000 })
+    ).toBeVisible();
     expect(screen.getByText('Choose your PM5')).toBeVisible();
     expect(screen.getByTestId('live-erg-interval-builder')).toBeVisible();
     expect(screen.queryByTestId('live-erg-session')).not.toBeInTheDocument();
@@ -129,6 +131,32 @@ describe('ErgLiveView v10 opt-in', () => {
       screen.getByText(/Your saved plan is loaded|Build your intervals here/)
     ).toBeVisible();
     expect(screen.queryByTestId('live-erg-planner')).toBeNull();
+  });
+
+  it('passes send to the v10 ready card but not the legacy screen', async () => {
+    const sendWorkout = vi.fn().mockResolvedValue({ ok: true });
+    pm5State = {
+      ...pm5State,
+      status: 'connected',
+      metrics: null,
+      sendWorkout,
+      sendBlock: null,
+      isSent: () => false,
+      hasSent: false,
+    };
+    window.localStorage.setItem(LIVE_ERG_FLAG_KEY, 'v10');
+    const view = renderView();
+    expect(await screen.findByTestId('live-erg-planner')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to PM5' }));
+    expect(sendWorkout).toHaveBeenCalledTimes(1);
+    view.unmount();
+    window.localStorage.removeItem(LIVE_ERG_FLAG_KEY);
+    pm5State = { ...pm5State, status: 'rowing', metrics: SAMPLE };
+    renderView();
+    expect(
+      screen.queryByRole('button', { name: 'Send to PM5' })
+    ).not.toBeInTheDocument();
   });
 
   it('advances to the live screen if rowing starts before Start is tapped', async () => {

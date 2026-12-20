@@ -701,6 +701,7 @@ describe('connectToPM5', () => {
     ]);
     expect(options.optionalServices).toEqual([
       'ce060030-43e5-11e4-916c-0800200c9a66',
+      'ce060020-43e5-11e4-916c-0800200c9a66',
     ]);
   });
 

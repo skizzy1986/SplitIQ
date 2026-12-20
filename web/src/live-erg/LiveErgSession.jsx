@@ -9,6 +9,7 @@ import Button from '../components/Button.jsx';
 import PM5Picker from '../components/PM5Picker.jsx';
 import { PM5_ERROR_MESSAGES } from '../constants/pm5ErrorMessages.js';
 import IntervalBuilder from './IntervalBuilder.jsx';
+import PM5SendPanel from './PM5SendPanel.jsx';
 import SplitTable from './SplitTable.jsx';
 import CueMuteButton from './CueMuteButton.jsx';
 import IntervalProgress from './IntervalProgress.jsx';
@@ -145,6 +146,7 @@ export function LiveErgSessionView({
   termsMode = 'rowing',
   storage,
   simulated = false,
+  pm5Send = null,
   splitTracker = null,
   setSplitTracker,
 }) {
@@ -368,9 +370,21 @@ export function LiveErgSessionView({
           <section style={card} aria-label="Before you row">
             <p style={bodyStyle}>
               {planLoaded
-                ? t`PM5 connected. Your saved plan is loaded; change it here if you need to. Set the same workout on the PM5 (Intervals, then Variable) and start rowing. SplitIQ follows each interval’s target here. Sending the workout from the phone comes next.`
-                : t`PM5 connected. Build your intervals here. Set the same workout on the PM5 (Intervals, then Variable) and start rowing. SplitIQ follows each interval’s target here. Sending the workout from the phone comes next.`}
+                ? t`PM5 connected. Your saved plan is loaded; change it here if you need to. SplitIQ follows each interval’s target here.`
+                : t`PM5 connected. Build your intervals here. SplitIQ follows each interval’s target here.`}
             </p>
+            {!pm5Send && (
+              <p
+                style={bodyStyle}
+              >{t`Set the same workout on the PM5 (Intervals, then Variable) and start rowing.`}</p>
+            )}
+            {pm5Send && (
+              <PM5SendPanel
+                workout={workout}
+                pm5Send={pm5Send}
+                termsMode={termsMode}
+              />
+            )}
             {placeholder && (
               <p
                 style={{

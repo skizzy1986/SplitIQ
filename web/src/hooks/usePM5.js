@@ -31,6 +31,7 @@ import { upsertMonitor, expireMonitors } from '../utils/pm5Monitors';
 import { readLastPm5Id, writeLastPm5Id } from '../utils/pm5LastUsed.js';
 import { captureError } from '../utils/sentry.js';
 import { PM5Context } from './PM5Provider.jsx';
+import { PM5_SEND_STATES } from '../constants/csafe.js';
 
 function freshPiece() {
   return {
@@ -138,8 +139,13 @@ function usePM5Connection(enabled) {
   // and tab switches do not wipe splits (#981). Null until LiveErgSession seeds
   // it, keeping pm5Splits out of PM5Provider's chunk.
   const [splitTracker, setSplitTracker] = useState(null);
+  const [sendReady, setSendReady] = useState(false);
+  const [lastSent, setLastSent] = useState(null);
+  const [keyForWorkout, setKeyForWorkout] = useState(null);
+  const [sending, setSending] = useState(false);
 
   const deviceRef = useRef(null);
+  const deviceAttemptRef = useRef(null);
   // Notification callbacks are created once per connect, so everything they
   // read lives in this ref; React state inside them would be a stale closure.
   const pieceRef = useRef(freshPiece());
@@ -165,6 +171,222 @@ function usePM5Connection(enabled) {
   // device object per id, so an earlier attempt's listener is still on it.
   // In the browser it changes only when connect() starts a new attempt.
   const attemptRef = useRef(0);
+  const streamStateRef = useRef(null);
+  const sendReadyRef = useRef(false);
+  const sendBusyRef = useRef(null);
+  const controlRef = useRef(null);
+  const openingByDeviceRef = useRef(new WeakMap());
+
+  // An opening or subscribing transport also belongs to the connection.
+  // Cancelling its promise makes teardown immediate even if the plugin hangs;
+  // the continuation still disposes any resource that opens afterwards.
+  const closeControl = useCallback(() => {
+    sendReadyRef.current = false;
+    sendBusyRef.current = null;
+    setSending(false);
+    setSendReady(false);
+    setLastSent(null);
+    streamStateRef.current = null;
+    const control = controlRef.current;
+    controlRef.current = null;
+    if (control) {
+      control.cancel();
+      control.queue?.close();
+      if (control.transport) void control.transport.stop();
+    }
+  }, []);
+
+  const sendWorkout = useCallback(async (workout, { onProgress } = {}) => {
+    const fail = (step, code, retryable = false) => ({
+      ok: false,
+      step,
+      code,
+      retryable,
+    });
+    const disconnected = () => fail('connect', 'disconnected');
+    if (
+      !deviceRef.current ||
+      deviceRef.current.gatt?.connected === false ||
+      pieceRef.current.summaryBuilt
+    )
+      return fail('connect', 'not-connected');
+    if (deviceRef.current.id === 'simulated')
+      return fail('connect', 'simulated');
+    if (!sendReadyRef.current) return fail('connect', 'connecting');
+    if (sendBusyRef.current) return fail('connect', 'busy');
+    const sendToken = {};
+    sendBusyRef.current = sendToken;
+    setSending(true);
+    const attempt = attemptRef.current;
+    const device = deviceRef.current;
+    const current = () =>
+      attemptRef.current === attempt &&
+      deviceRef.current === device &&
+      device.gatt?.connected !== false &&
+      sendReadyRef.current;
+    let control = controlRef.current;
+    let type = 'unknown';
+    try {
+      workout = workout && {
+        ...workout,
+        ints: Array.isArray(workout.ints)
+          ? workout.ints.map((interval) => ({ ...interval }))
+          : workout.ints,
+      };
+      if (['int', 'dist', 'time', 'justrow'].includes(workout?.type))
+        type = workout.type;
+      const [program, sender, ble, queueModule] = await Promise.all([
+        import('../services/csafe/workoutProgram.js'),
+        import('../services/csafe/sendWorkout.js'),
+        import('../services/csafe/bleTransport.js'),
+        import('../services/csafe/queue.js'),
+      ]);
+      if (!current()) return disconnected();
+      setKeyForWorkout(() => program.programKey);
+      const errors = program.validateForPM5(workout);
+      if (errors.length)
+        return {
+          ...fail('validate', 'invalid-workout'),
+          errors: errors.map((e) => e.code),
+        };
+      const state = streamStateRef.current;
+      if (state != null && PM5_SEND_STATES.running.includes(state))
+        return { ...fail('check-state', 'workout-running'), state };
+      if (!control) {
+        let cancel;
+        const cancelled = new Promise((resolve) => {
+          cancel = () => resolve(disconnected());
+        });
+        control = { attempt, cancel, cancelled, transport: null, queue: null };
+        controlRef.current = control;
+        // A late startNotifications on the same shim device must finish its
+        // cleanup before the replacement connection starts notifications.
+        const previous = openingByDeviceRef.current.get(device);
+        const opening = (async () => {
+          if (previous) await previous;
+          if (!current() || controlRef.current !== control)
+            return disconnected();
+          let chars;
+          try {
+            chars = await ble.openControl(device);
+          } catch {
+            return fail('open-control', 'no-control-service');
+          }
+          if (!current() || controlRef.current !== control)
+            return disconnected();
+          const transport = ble.createBleTransport(chars);
+          control.transport = transport;
+          try {
+            await transport.start();
+          } catch {
+            await transport.stop();
+            return fail('subscribe-replies', 'subscribe-failed', true);
+          }
+          if (!current() || controlRef.current !== control) {
+            await transport.stop();
+            return disconnected();
+          }
+          control.queue = queueModule.createCsafeQueue(transport);
+          return null;
+        })();
+        const barrier = opening.then(
+          () => {},
+          () => {}
+        );
+        openingByDeviceRef.current.set(device, barrier);
+        void barrier.then(() => {
+          if (openingByDeviceRef.current.get(device) === barrier)
+            openingByDeviceRef.current.delete(device);
+        });
+        const openingFailure = await Promise.race([opening, cancelled]);
+        if (!current()) return disconnected();
+        if (openingFailure) {
+          if (controlRef.current === control) controlRef.current = null;
+          if (openingFailure.code !== 'disconnected')
+            captureError(
+              new Error(
+                `PM5 send ${openingFailure.code} at ${openingFailure.step}`
+              ),
+              {
+                source: 'pm5Send',
+                step: openingFailure.step,
+                code: openingFailure.code,
+                platform: Capacitor.isNativePlatform() ? 'android' : 'web',
+                type,
+              }
+            );
+          return openingFailure;
+        }
+      }
+      if (!current() || controlRef.current !== control) return disconnected();
+      setLastSent(null);
+      const result = await Promise.race([
+        sender.sendWorkoutToPM5({
+          queue: control.queue,
+          workout,
+          getStreamState: () => streamStateRef.current,
+          onProgress: (p) => {
+            if (current()) onProgress?.(p);
+          },
+        }),
+        control.cancelled,
+      ]);
+      if (!current()) return disconnected();
+      if (result.ok) setLastSent(result.key);
+      else if (
+        ![
+          'invalid-workout',
+          'workout-running',
+          'pm5-finishing',
+          'state-changed',
+          'busy',
+          'disconnected',
+        ].includes(result.code)
+      ) {
+        const context = {
+          source: 'pm5Send',
+          step: result.step,
+          code: result.code,
+          platform: Capacitor.isNativePlatform() ? 'android' : 'web',
+          type,
+        };
+        for (const key of [
+          'frame',
+          'frames',
+          'interval',
+          'intervals',
+          'state',
+          'status',
+          'ids',
+          'replyLength',
+        ])
+          if (result[key] !== undefined) context[key] = result[key];
+        captureError(
+          new Error(`PM5 send ${result.code} at ${result.step}`),
+          context
+        );
+      }
+      // Do not pass underlying errors (which can contain device details) out.
+      const { cause: _cause, ...safeResult } = result;
+      return safeResult;
+    } catch {
+      if (!current()) return disconnected();
+      const result = fail('internal', 'internal-error');
+      captureError(new Error('PM5 send internal-error at internal'), {
+        source: 'pm5Send',
+        step: result.step,
+        code: result.code,
+        platform: Capacitor.isNativePlatform() ? 'android' : 'web',
+        type,
+      });
+      return result;
+    } finally {
+      if (sendBusyRef.current === sendToken) {
+        sendBusyRef.current = null;
+        setSending(false);
+      }
+    }
+  }, []);
 
   const publishRows = useCallback((list) => {
     rowsRef.current = list;
@@ -198,6 +420,7 @@ function usePM5Connection(enabled) {
   const leaveList = useCallback(() => {
     genRef.current += 1;
     attemptRef.current += 1;
+    closeControl();
     stopScanning();
     connectAbortRef.current?.abort();
     connectAbortRef.current = null;
@@ -209,7 +432,7 @@ function usePM5Connection(enabled) {
     setError(null);
     setErrorCode(null);
     setStatus('idle');
-  }, [stopScanning]);
+  }, [stopScanning, closeControl]);
 
   const failList = useCallback(
     (err) => {
@@ -326,6 +549,7 @@ function usePM5Connection(enabled) {
     const handle = App.addListener('pause', () => {
       if (deviceRef.current?.gatt?.connected) {
         attemptRef.current += 1;
+        closeControl();
         disconnectPM5(deviceRef.current);
         deviceRef.current = null;
         setPieceActive(false);
@@ -338,7 +562,7 @@ function usePM5Connection(enabled) {
     return () => {
       handle.then((h) => h.remove());
     };
-  }, [enabled, leaveList]);
+  }, [enabled, leaveList, closeControl]);
 
   // Unmounting closes the link (#882, AC2): left open, the PM5 stays
   // connected to nothing and the next Connect cannot reach it.
@@ -346,6 +570,7 @@ function usePM5Connection(enabled) {
     () => () => {
       genRef.current += 1;
       attemptRef.current += 1;
+      closeControl();
       stopScanning();
       connectAbortRef.current?.abort();
       const device = deviceRef.current;
@@ -355,17 +580,18 @@ function usePM5Connection(enabled) {
       if (device.id !== 'simulated' && Capacitor.isNativePlatform())
         closeNativeLink(device.id, 'unmount');
     },
-    [stopScanning]
+    [stopScanning, closeControl]
   );
 
   const finishPiece = useCallback(() => {
     const piece = pieceRef.current;
     if (piece.summaryBuilt) return;
     piece.summaryBuilt = true;
+    closeControl();
     setPieceActive(false);
     setSummary(buildPM5Summary(piece));
     setStatus('finished');
-  }, []);
+  }, [closeControl]);
 
   // Subscribe to a connected PM5 for a fresh piece. Throws when 0031 cannot
   // be subscribed; the caller closes the link. Every callback belongs to
@@ -379,6 +605,7 @@ function usePM5Connection(enabled) {
       };
 
       const onGeneralStatus = current((general) => {
+        streamStateRef.current = general.workoutState;
         const piece = pieceRef.current;
         const sample = mergeStatus(general, piece.add1, piece.add2);
         setMetrics(sample);
@@ -440,10 +667,14 @@ function usePM5Connection(enabled) {
       });
 
       deviceRef.current = device;
+      deviceAttemptRef.current = attempt;
 
       device.addEventListener(
         'gattserverdisconnected',
         current(() => {
+          attemptRef.current += 1;
+          closeControl();
+          deviceRef.current = null;
           setPieceActive(false);
           setSplitTracker(null);
           setStatus('idle');
@@ -452,6 +683,7 @@ function usePM5Connection(enabled) {
       );
 
       await subscribe(chars.generalStatus, parseGeneralStatus, onGeneralStatus);
+      if (attemptRef.current !== attempt) return;
       await subscribeOptional(
         chars.additionalStatus1,
         errors.additionalStatus1,
@@ -461,6 +693,7 @@ function usePM5Connection(enabled) {
         }),
         '0032'
       );
+      if (attemptRef.current !== attempt) return;
       await subscribeOptional(
         chars.additionalStatus2,
         errors.additionalStatus2,
@@ -470,6 +703,7 @@ function usePM5Connection(enabled) {
         }),
         '0033'
       );
+      if (attemptRef.current !== attempt) return;
       await subscribeOptional(
         chars.workoutSummary,
         errors.workoutSummary,
@@ -478,7 +712,7 @@ function usePM5Connection(enabled) {
         '0039'
       );
     },
-    [finishPiece]
+    [finishPiece, closeControl]
   );
 
   // On Android, Connect opens the list of PM5s in range; in the browser it
@@ -487,6 +721,9 @@ function usePM5Connection(enabled) {
   const connect = useCallback(
     async (options) => {
       const sim = options?.simulated;
+      closeControl();
+      attemptRef.current += 1;
+      const attempt = attemptRef.current;
       stopSim(deviceRef.current);
       setError(null);
       setErrorCode(null);
@@ -504,8 +741,6 @@ function usePM5Connection(enabled) {
         return beginScan();
       }
       setStatus('connecting');
-      attemptRef.current += 1;
-      const attempt = attemptRef.current;
 
       let device = null;
       try {
@@ -513,12 +748,23 @@ function usePM5Connection(enabled) {
           ? (await import('../live-erg/sim/simPM5.js')).connectSimulatedPM5(sim)
           : await connectToPM5();
         device = connected.device;
+        if (attempt !== attemptRef.current) {
+          if (deviceRef.current !== device) disconnectPM5(device);
+          return;
+        }
         await startPiece(connected, attempt);
+        if (attempt !== attemptRef.current || deviceRef.current !== device)
+          return;
+        if (!pieceRef.current.summaryBuilt) {
+          sendReadyRef.current = true;
+          setSendReady(true);
+        }
         if (!sim && device?.id) writeLastPm5Id(device.id);
 
         // 0031 packets can land during the awaits above; don't clobber them.
         setStatus((prev) => (prev === 'connecting' ? 'connected' : prev));
       } catch (err) {
+        if (attempt !== attemptRef.current) return;
         // Only failures after the link is up are reported: before that the
         // rejection is usually the user dismissing the device chooser.
         if (device) {
@@ -531,7 +777,7 @@ function usePM5Connection(enabled) {
         setStatus('error');
       }
     },
-    [beginScan, startPiece]
+    [beginScan, startPiece, closeControl]
   );
 
   // The user tapped a row. Only that id is ever connected, and further taps
@@ -545,6 +791,7 @@ function usePM5Connection(enabled) {
       genRef.current += 1;
       const gen = genRef.current;
       attemptRef.current += 1;
+      closeControl();
       const attempt = attemptRef.current;
       connectingRef.current = id;
       setConnectingId(id);
@@ -577,12 +824,14 @@ function usePM5Connection(enabled) {
         return;
       }
       if (gen !== genRef.current) {
-        disconnectPM5(connected.device);
+        if (deviceRef.current !== connected.device)
+          disconnectPM5(connected.device);
         return;
       }
       try {
         await startPiece(connected, attempt);
       } catch (err) {
+        if (gen !== genRef.current || attempt !== attemptRef.current) return;
         // Before the disconnect, whose event must not reset the list.
         attemptRef.current += 1;
         captureError(err, { source: 'pm5Bluetooth' });
@@ -595,9 +844,27 @@ function usePM5Connection(enabled) {
         return;
       }
       if (gen !== genRef.current) {
-        disconnectPM5(connected.device);
-        deviceRef.current = null;
+        // A newer attempt may already own this same shim device object.
+        if (
+          deviceRef.current !== connected.device ||
+          deviceAttemptRef.current === attempt
+        )
+          disconnectPM5(connected.device);
+        if (
+          deviceRef.current === connected.device &&
+          deviceAttemptRef.current === attempt
+        )
+          deviceRef.current = null;
         return;
+      }
+      if (
+        attempt !== attemptRef.current ||
+        deviceRef.current !== connected.device
+      )
+        return;
+      if (!pieceRef.current.summaryBuilt) {
+        sendReadyRef.current = true;
+        setSendReady(true);
       }
       stopScanning();
       connectAbortRef.current = null;
@@ -611,7 +878,7 @@ function usePM5Connection(enabled) {
       // 0031 packets can land during the awaits above; don't clobber them.
       setStatus((prev) => (prev === 'choosing' ? 'connected' : prev));
     },
-    [beginScan, startPiece, stopScanning]
+    [beginScan, startPiece, stopScanning, closeControl]
   );
 
   useEffect(() => {
@@ -637,17 +904,19 @@ function usePM5Connection(enabled) {
   // Connect starts clean. The last-used PM5 (#771) is kept.
   const disconnect = useCallback(() => {
     attemptRef.current += 1;
+    closeControl();
     disconnectPM5(deviceRef.current);
     deviceRef.current = null;
     setPieceActive(false);
     setSplitTracker(null);
     setStatus('idle');
     setMetrics(null);
+    setSimulated(false);
     setError(null);
     setErrorCode(null);
     rowsRef.current = [];
     setMonitors([]);
-  }, []);
+  }, [closeControl]);
 
   function reset() {
     disconnect();
@@ -671,6 +940,27 @@ function usePM5Connection(enabled) {
     reset,
     finish,
     simulated,
+    sendWorkout,
+    sendBlock: ['idle', 'error', 'finished'].includes(status)
+      ? 'not-connected'
+      : simulated
+        ? 'simulated'
+        : !sendReady
+          ? 'connecting'
+          : PM5_SEND_STATES.running.includes(metrics?.workoutState)
+            ? 'workout-running'
+            : sending
+              ? 'sending'
+              : null,
+    isSent: (workout) => {
+      if (!lastSent || !keyForWorkout) return false;
+      try {
+        return keyForWorkout(workout) === lastSent;
+      } catch {
+        return false;
+      }
+    },
+    hasSent: !!lastSent,
     saved,
     markSaved: setSaved,
     monitors,

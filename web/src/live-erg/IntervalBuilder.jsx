@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react/macro';
 import { THEME } from '../constants/theme.js';
 import { FONT } from '../constants/type.js';
 import { RADIUS, SPACE, TYPE } from '../constants/tokens.js';
@@ -160,6 +161,7 @@ export function IntervalBuilder({
 }) {
   const w = words ? { ...DEFAULT_WORDS, ...words } : DEFAULT_WORDS;
   const list = intervalsOf(workout);
+  const { t } = useLingui();
   const errors = validateWorkout(workout);
   const count = planCount(workout);
   const warmupS = warmupDurationOf(workout);
@@ -409,10 +411,7 @@ export function IntervalBuilder({
           lineHeight: TYPE.body.lineHeight,
         }}
       >
-        Each interval has one set watt target and a stroke-rate target. Rate is
-        shown and cued on the phone; the PM5 has no command for it. The PM5
-        takes each interval{'\u2019'}s length, rest and power goal once
-        {' \u2014 '}they don{'\u2019'}t repeat.
+        {t`Send to PM5 writes each interval's length, rest and watt target to the PM5, which shows the target as a pace. Rate stays on the phone: the PM5 has no command for it.`}
       </p>
       {errors.map((err) => (
         <div

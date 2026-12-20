@@ -711,6 +711,10 @@ export default function ErgLiveView({
   const {
     status,
     metrics,
+    sendWorkout,
+    sendBlock,
+    isSent,
+    hasSent,
     summary,
     error,
     errorCode,
@@ -977,6 +981,17 @@ export default function ErgLiveView({
           todaySession={todaySession}
           onEnd={finish}
           simulated={simulated}
+          pm5Send={
+            sendWorkout
+              ? {
+                  send: sendWorkout,
+                  blocked: sendBlock,
+                  isSent,
+                  hasSent,
+                  state: metrics?.workoutState,
+                }
+              : null
+          }
           splitTracker={splitTracker}
           setSplitTracker={setSplitTracker}
         />

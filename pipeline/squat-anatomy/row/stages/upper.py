@@ -18,8 +18,15 @@ out/row/upper-refused.npz. CI does not run it (it judges collisions); CI reads t
 
 The muscles of row/withheld.py (#956: the arm and the shoulder, whose skin cannot follow the stroke's arm) are none
 of this: they are not judged, repaired, blended, held or gated, and no list pins them. upper.npz's st and lb hold
-the other muscles only, their triangles re-indexed, which is what python -m row build writes; each muscle left out
-keeps its rest mesh and the rig's own starting weights under ``withheld_*``, for #906's rig to start from.
+the other muscles only, their triangles re-indexed, which is what python -m row build writes. Each muscle left out
+is kept under ``withheld_*`` as the row's rig first builds it (row/model/upper.py:rig), for #906's rig to read: its
+triangles, ids and tendon weights; the squat's own weights as the rig packs them (four slots out of 255 over the
+frame lists above, a finger's share counted to the hand); and the rig's rest positions. That rest is the squat's
+but for the vertices weighted to a finger. The muscles' sets have no finger frames, so those 1,013 vertices of st,
+in seven muscles of the forearm, stand where the recorded catch grip puts them, up to 50.1 mm from the squat's
+rest. No vertex of lb is weighted to a finger. Nothing draws these arrays, and a rig that gives the fingers' muscles
+frames starts from the squat's rest and its finger weights, not from those 1,013 (tests/row/test_row_upper.py
+holds the counts).
 """
 from dataclasses import dataclass, fields, replace
 
@@ -60,9 +67,9 @@ class Result:
     lb_mid: np.ndarray
     lb_frames: np.ndarray       # the seven trunk frames, then the arm frames lb touches
     withheld: np.ndarray        # the muscles of row/withheld.py, by id: not judged, repaired or written by the build
-    withheld_st_rest: np.ndarray    # their rest meshes with the rig's own starting weights (the squat's), cut as st
-    withheld_st_bi: np.ndarray      # and lb are above and indexing the same frame lists: what #906's rig starts from
-    withheld_st_bw: np.ndarray
+    withheld_st_rest: np.ndarray    # their meshes at the rig's rest (the squat's, but for 1,013 vertices folded by
+    withheld_st_bi: np.ndarray      # the catch grip: the module docstring) with the squat's weights as the rig packs
+    withheld_st_bw: np.ndarray      # them, cut as st and lb are above and indexing the same frame lists
     withheld_st_idx: np.ndarray
     withheld_st_mid: np.ndarray
     withheld_st_tw: np.ndarray

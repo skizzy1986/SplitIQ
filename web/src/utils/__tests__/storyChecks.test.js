@@ -569,3 +569,59 @@ describe('storyChecks — warm-up & cool-down isolation (#1000 AC 7)', () => {
     expect(stepped.checks.reply1).toBe('ok');
   });
 });
+
+describe('storyChecks — cool-down seals an unsealed Interval 3 check (#1000 AC 7)', () => {
+  const workoutWithWarmupCooldown = {
+    type: 'int',
+    ints: [
+      { role: 'warmup', work: 300, unit: 's', rest: 60, watts: 120, rate: 18 },
+      { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+      { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+      { work: 720, unit: 's', rest: 0, watts: 126, rate: 19 },
+      { role: 'cooldown', work: 300, unit: 's', rest: 0, watts: 100, rate: 18 },
+    ],
+  };
+
+  it('entering the cool-down (tracker.intervalNo=5) seals an unsealed Check 3 as neutral (B15)', () => {
+    let st = createCheckState(EP01_CHECKS);
+    // Work Interval 3 is tracker interval 4 with a warm-up. Only 5 samples,
+    // so Check 3 cannot seal on its own 20-slot window.
+    const baseT = 2200;
+    for (let i = 0; i < 5; i += 1) {
+      st = stepStoryChecks(st, EP01_CHECKS, {
+        sample: {
+          elapsedTime: baseT + 361 + i,
+          strokeRate: 19,
+          strokeRateElapsedTime: baseT + 361 + i,
+          rowingState: 1,
+        },
+        tracker: {
+          phase: 'work',
+          intervalNo: 4,
+          base: { t: baseT, d: 6000 },
+          source: 'phone',
+        },
+        workout: workoutWithWarmupCooldown,
+      }).state;
+    }
+    expect(st.entries.c3.sealed).toBe(false);
+
+    const cd = stepStoryChecks(st, EP01_CHECKS, {
+      sample: {
+        elapsedTime: 2500,
+        strokeRate: 18,
+        strokeRateElapsedTime: 2500,
+        rowingState: 1,
+      },
+      tracker: {
+        phase: 'work',
+        intervalNo: 5,
+        base: { t: 2500, d: 6500 },
+        source: 'phone',
+      },
+      workout: workoutWithWarmupCooldown,
+    });
+    expect(cd.state.entries.c3.sealed).toBe(true);
+    expect(cd.state.results.c3).toBe('neutral');
+  });
+});

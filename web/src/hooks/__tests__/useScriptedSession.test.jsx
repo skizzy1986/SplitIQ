@@ -665,3 +665,129 @@ describe('useScriptedSession — Story plan-change resilience (#1000 AC 7, AC 8)
     expect(getBeatSession().sessionId).toBe('story_ep01_dry');
   });
 });
+
+describe('useScriptedSession — Story warm-up briefing timing (#1000 AC 5, AC 7)', () => {
+  it('does not cancel the intro when the athlete starts rowing the warm-up, and arms the briefing wall-clock tick in warm-up rest (B6, B7)', async () => {
+    const { EP01_ID, EP01_MANIFEST, buildEp01Workout } =
+      await import('../../stories/ep01Dry.js');
+    const { markPlannerStarted } =
+      await import('../../services/beatSessionState.js');
+    const { setWarmup } = await import('../../live-erg/intervalModel.js');
+    const workout = setWarmup(buildEp01Workout(200), 300);
+    expect(workout.ints[0].role).toBe('warmup');
+    expect(workout.ints[0].rest).toBeGreaterThan(0);
+    // Story plan signature is saved from the core work intervals.
+    selectBeatSession(
+      EP01_ID,
+      planSignatureOf(buildEp01Workout(200)),
+      EP01_MANIFEST
+    );
+
+    function Harness({ tracker, metrics, status = 'connected' }) {
+      useScriptedSession({
+        metrics,
+        tracker,
+        workout,
+        status,
+        storage: window.localStorage,
+      });
+      return null;
+    }
+    const idle = {
+      elapsedTime: 0,
+      distance: 0,
+      workoutState: 0,
+      rowingState: 0,
+      strokeRate: 0,
+      strokeRateElapsedTime: 0,
+    };
+    const ready = { phase: 'ready', intervalNo: 0, base: null, source: 'pm5' };
+
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(0);
+      const { rerender } = render(<Harness tracker={ready} metrics={idle} />);
+      await act(async () => {});
+      act(() => {
+        markPlannerStarted();
+      });
+
+      // Briefing lines already played and the intro is still sounding.
+      const s = getBeatSession();
+      s.engineState = {
+        ...(s.engineState ?? {}),
+        played: ['ep01_b1_summons'],
+      };
+      runtimeMock.hasScriptActivity.mockReturnValue(true);
+      runtimeMock.cancelScript.mockClear();
+
+      // Athlete starts rowing the warm-up: ready -> work on the warm-up
+      // segment must NOT count as the Story's first stroke (B7).
+      vi.setSystemTime(2000);
+      rerender(
+        <Harness
+          tracker={{
+            phase: 'work',
+            intervalNo: 1,
+            base: { t: 0, d: 0 },
+            source: 'pm5',
+          }}
+          metrics={{
+            elapsedTime: 2,
+            distance: 6,
+            rowingState: 1,
+            strokeRate: 18,
+            strokeRateElapsedTime: 2,
+          }}
+          status="rowing"
+        />
+      );
+      await act(async () => {});
+      expect(runtimeMock.cancelScript).not.toHaveBeenCalled();
+
+      // Warm-up rest (tracker interval 2): the athlete sits idle, so only the
+      // 500 ms wall-clock tick can advance the briefing (B6).
+      runtimeMock.playScriptIntent.mockClear();
+      const restStart = Date.now();
+      rerender(
+        <Harness
+          tracker={{
+            phase: 'rest',
+            intervalNo: 2,
+            base: { t: 0, d: 0 },
+            source: 'phone',
+            restS: 60,
+            restStart,
+          }}
+          metrics={{
+            elapsedTime: 300,
+            distance: 900,
+            rowingState: 0,
+            strokeRate: 0,
+            strokeRateElapsedTime: 300,
+          }}
+        />
+      );
+      await act(async () => {});
+      // Advance in 500 ms steps so each wall-clock tick renders, as it
+      // would while the athlete sits idle in warm-up rest.
+      for (let t = 0; t < 42000; t += 500) {
+        await act(async () => {
+          vi.advanceTimersByTime(500);
+        });
+      }
+      const ids = runtimeMock.playScriptIntent.mock.calls.map(([i]) => i.id);
+      // ep01_b1_summons was already played before the warm-up.
+      expect(ids).toEqual([
+        'ep01_b2_witness',
+        'ep01_b3_plan',
+        'ep01_b4_marks',
+        'ep01_b5_ready',
+        'ep01_open_tone',
+      ]);
+      expect(getBeatSession().engineState.readyAt).toBe(restStart);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

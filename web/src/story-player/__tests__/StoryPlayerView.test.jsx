@@ -173,7 +173,7 @@ describe('StoryPlayerView (#1000)', () => {
     pm5Mock.status = 'connected';
     pm5Mock.metrics = {
       watts: 130,
-      pace500: 135,
+      pace500: 13500,
       strokeRate: 19,
       heartRate: 142,
       elapsedTime: 10,
@@ -188,6 +188,13 @@ describe('StoryPlayerView (#1000)', () => {
     expect(screen.getByTestId('story-metric-watts')).toHaveTextContent('130');
     expect(screen.getByTestId('story-metric-spm')).toHaveTextContent('19');
     expect(screen.getByTestId('story-metric-hr')).toHaveTextContent('142');
+    // pace500 is in 0.01 s units: 13500 -> 2:15.0 /500m (AC 3)
+    expect(screen.getByTestId('story-metric-pace')).toHaveTextContent('2:15.0');
+
+    // Rotor spin follows stroke rate: 95 / 19 spm = 5.00 s per turn (AC 3)
+    const rotor = () =>
+      screen.getByTestId('story-flywheel-dial').querySelector('.sp-rotor-spin');
+    expect(rotor().style.getPropertyValue('--sp-spin-dur')).toBe('5.00s');
 
     // Slide % CP live mid-session -> updates target watts immediately without wiping story
     fireEvent.change(screen.getByTestId('story-effort-slider'), {
@@ -197,6 +204,46 @@ describe('StoryPlayerView (#1000)', () => {
       '75% CP · 150 W'
     );
     expect(getBeatSession().sessionId).toBe('story_ep01_dry');
+  });
+
+  it('shows live /500m pace and speeds the flywheel rotor up as stroke rate rises (AC 3)', () => {
+    pm5Mock.status = 'rowing';
+    pm5Mock.metrics = {
+      watts: 126,
+      pace500: 13500,
+      strokeRate: 19,
+      heartRate: 140,
+      elapsedTime: 60,
+      distance: 220,
+      rowingState: 1,
+    };
+    const { rerender } = renderPlayer();
+    expect(screen.getByTestId('story-live-stage')).toBeVisible();
+    expect(screen.getByTestId('story-metric-pace')).toHaveTextContent('2:15.0');
+    const rotor = () =>
+      screen.getByTestId('story-flywheel-dial').querySelector('.sp-rotor-spin');
+    // 95 / 19 spm = 5.00 s
+    expect(rotor().style.getPropertyValue('--sp-spin-dur')).toBe('5.00s');
+    expect(rotor().getAttribute('data-paused')).toBe('false');
+
+    // Faster stroke rate: 95 / 30 spm = 3.17 s, and pace 2:05.0 /500m
+    pm5Mock.metrics = {
+      ...pm5Mock.metrics,
+      pace500: 12500,
+      strokeRate: 30,
+      elapsedTime: 90,
+    };
+    const qc = new QueryClient();
+    rerender(
+      <QueryClientProvider client={qc}>
+        <I18nProvider i18n={i18n}>
+          <StoryPlayerView onExit={vi.fn()} />
+        </I18nProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getByTestId('story-metric-spm')).toHaveTextContent('30');
+    expect(screen.getByTestId('story-metric-pace')).toHaveTextContent('2:05.0');
+    expect(rotor().style.getPropertyValue('--sp-spin-dur')).toBe('3.17s');
   });
 
   it('auto-arms briefing and enters live view when PM5 starts rowing directly from ready state (AC 5)', () => {

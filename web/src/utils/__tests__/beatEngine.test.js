@@ -726,3 +726,238 @@ describe('beatEngine — warm-up & cool-down isolation (#1000 AC 7)', () => {
     expect(res.state.planMismatch).toBe(false);
   });
 });
+
+describe('beatEngine — Story rest beats, cool-down miss and warm-up stroked guard (#1000 AC 7)', () => {
+  const workoutWUCD = {
+    type: 'int',
+    ints: [
+      { role: 'warmup', work: 300, unit: 's', rest: 60, watts: 120, rate: 18 },
+      { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+      { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+      { work: 720, unit: 's', rest: 0, watts: 126, rate: 19 },
+      { role: 'cooldown', work: 300, unit: 's', rest: 0, watts: 100, rate: 18 },
+    ],
+  };
+  const manifest = {
+    id: 'story_ep01_dry',
+    kind: 'story',
+    intervalCount: 3,
+    beats: [
+      {
+        id: 'ep01_b2_witness',
+        kind: 'story',
+        anchor: { wall: { from: 'readyConnected', atS: 9.4 } },
+        skipOnStroke: true,
+        clips: [{ pack: 'story', stem: 'lines/witness' }],
+      },
+      {
+        id: 'ep01_c1_start',
+        kind: 'story',
+        anchor: { interval: 1, phase: 'work', atS: 0 },
+        clips: [{ pack: 'cues', stem: 'dry/start-1' }],
+        minRemainingS: 0,
+      },
+      {
+        id: 'ep01_r1_start',
+        kind: 'story',
+        anchor: { interval: 1, phase: 'rest', atS: 0 },
+        clips: [{ pack: 'story', stem: 'lines/rest1' }],
+        minRemainingS: 0,
+      },
+      {
+        id: 'ep01_c3_start',
+        kind: 'story',
+        anchor: { interval: 3, phase: 'work', atS: 0 },
+        clips: [{ pack: 'story', stem: 'tone/start' }],
+        minRemainingS: 0,
+      },
+    ],
+  };
+  const idle = { elapsedTime: 0, distance: 0, rowingState: 0, workoutState: 0 };
+
+  it('does not mark the Story stroked while rowing the warm-up, so a pre-stroke briefing line still plays in warm-up rest (B12)', async () => {
+    const { EP01_MANIFEST, buildEp01Workout } =
+      await import('../../stories/ep01Dry.js');
+    const { setWarmup } = await import('../../live-erg/intervalModel.js');
+    const workout = setWarmup(buildEp01Workout(200), 300);
+    expect(workout.ints[0].role).toBe('warmup');
+
+    // Planner Start at 0 s, connected and idle in Ready.
+    let st = stepBeats(createBeatState(), EP01_MANIFEST, {
+      sample: idle,
+      tracker: { phase: 'ready', intervalNo: 0, base: null, source: 'pm5' },
+      workout,
+      wallMs: 0,
+      events: { connected: true, ready: true },
+    }).state;
+    expect(st.readyAt).toBe(0);
+
+    // Athlete rows the warm-up (tracker interval 1 is the warm-up segment).
+    let res = stepBeats(st, EP01_MANIFEST, {
+      sample: { elapsedTime: 5, distance: 15, rowingState: 1, strokeRate: 18 },
+      tracker: {
+        phase: 'work',
+        intervalNo: 1,
+        base: { t: 0, d: 0 },
+        source: 'pm5',
+      },
+      workout,
+      nowMs: 5000,
+      wallMs: 5000,
+      events: { connected: true, ready: false, firstStroke: true },
+    });
+    expect(res.state.stroked).toBe(false);
+
+    // Warm-up rest (interval 2 is next): the 9.4 s briefing line still plays.
+    res = stepBeats(res.state, EP01_MANIFEST, {
+      sample: {
+        elapsedTime: 300,
+        distance: 900,
+        rowingState: 0,
+        strokeRate: 0,
+      },
+      tracker: {
+        phase: 'rest',
+        intervalNo: 2,
+        base: { t: 0, d: 0 },
+        source: 'phone',
+        restS: 60,
+        restStart: 6000,
+      },
+      workout,
+      nowMs: 10000,
+      wallMs: 10000,
+      events: { connected: true, ready: true },
+    });
+    expect(res.state.stroked).toBe(false);
+    expect(res.intents.map((i) => i.id)).toContain('ep01_b2_witness');
+    expect(res.state.missed).not.toContain('ep01_b2_witness');
+  });
+
+  it('fires the Interval 1 rest beat during the rest after Work Interval 1 when a warm-up shifts tracker numbering (B11)', () => {
+    // Work Interval 1 is tracker interval 2; the rest after it is tracker
+    // interval 3 (warm-up rest is tracker interval 2).
+    let res = stepBeats(createBeatState(), manifest, {
+      sample: { elapsedTime: 361, distance: 1100, rowingState: 1 },
+      tracker: {
+        phase: 'work',
+        intervalNo: 2,
+        base: { t: 360, d: 1100 },
+        source: 'phone',
+      },
+      workout: workoutWUCD,
+      nowMs: 361000,
+      wallMs: 361000,
+      events: { connected: true, ready: false },
+    });
+    expect(res.intents.map((i) => i.id)).toEqual(['ep01_c1_start']);
+
+    res = stepBeats(res.state, manifest, {
+      sample: { elapsedTime: 1080, distance: 3500, rowingState: 1 },
+      tracker: {
+        phase: 'rest',
+        intervalNo: 3,
+        base: { t: 360, d: 1100 },
+        source: 'phone',
+        restS: 60,
+        restStart: 1080000,
+      },
+      workout: workoutWUCD,
+      nowMs: 1081000,
+      wallMs: 1081000,
+      events: { connected: true, ready: false },
+    });
+    expect(res.intents.map((i) => i.id)).toEqual(['ep01_r1_start']);
+    expect(res.state.missed).not.toContain('ep01_r1_start');
+  });
+
+  it('marks unplayed Story work beats missed on entering the cool-down (B10)', () => {
+    let res = stepBeats(createBeatState(), manifest, {
+      sample: { elapsedTime: 361, distance: 1100, rowingState: 1 },
+      tracker: {
+        phase: 'work',
+        intervalNo: 2,
+        base: { t: 360, d: 1100 },
+        source: 'phone',
+      },
+      workout: workoutWUCD,
+      nowMs: 361000,
+      wallMs: 361000,
+      events: { connected: true, ready: false },
+    });
+    expect(res.state.played).toContain('ep01_c1_start');
+
+    // Work Interval 3 never happened (athlete stopped early): entering the
+    // cool-down (tracker interval 5) marks ep01_c3_start missed.
+    res = stepBeats(res.state, manifest, {
+      sample: { elapsedTime: 1900, distance: 6000, rowingState: 1 },
+      tracker: {
+        phase: 'work',
+        intervalNo: 5,
+        base: { t: 1900, d: 6000 },
+        source: 'phone',
+      },
+      workout: workoutWUCD,
+      nowMs: 1900000,
+      wallMs: 1900000,
+      events: { connected: true, ready: false },
+    });
+    expect(res.state.missed).toContain('ep01_c3_start');
+    expect(res.intents.map((i) => i.id)).not.toContain('ep01_c3_start');
+    expect(res.state.planMismatch).toBe(false);
+  });
+
+  it('marks an unplayed Interval 3 work beat missed on entering a cool-down even when the later work-number check cannot (B10)', () => {
+    // The generic "past this interval" rule compares workNo, which falls back
+    // to tracker.intervalNo when the cool-down has no workNo. With three work
+    // intervals the cool-down is always tracker interval 4 or 5, so that rule
+    // also misses the beat. This plan reaches the cool-down at tracker
+    // interval 3 (two work intervals before it), where only the explicit
+    // cool-down rule can mark the unplayed Interval 3 beat missed. The beat is
+    // non-positional so the plan-mismatch guard does not decide the outcome.
+    const shortPlan = {
+      type: 'int',
+      ints: [
+        { work: 720, unit: 's', rest: 60, watts: 126, rate: 19 },
+        { work: 720, unit: 's', rest: 0, watts: 126, rate: 19 },
+        {
+          role: 'cooldown',
+          work: 300,
+          unit: 's',
+          rest: 0,
+          watts: 100,
+          rate: 18,
+        },
+      ],
+    };
+    const m = {
+      ...manifest,
+      beats: [
+        {
+          id: 'ep01_c3_start',
+          kind: 'story',
+          positional: false,
+          anchor: { interval: 3, phase: 'work', atS: 0 },
+          clips: [{ pack: 'story', stem: 'tone/start' }],
+          minRemainingS: 0,
+        },
+      ],
+    };
+    const res = stepBeats(createBeatState(), m, {
+      sample: { elapsedTime: 1501, distance: 4800, rowingState: 1 },
+      tracker: {
+        phase: 'work',
+        intervalNo: 3,
+        base: { t: 1500, d: 4800 },
+        source: 'phone',
+      },
+      workout: shortPlan,
+      nowMs: 1501000,
+      wallMs: 1501000,
+      events: { connected: true, ready: false },
+    });
+    expect(res.state.missed).toContain('ep01_c3_start');
+    expect(res.state.played).not.toContain('ep01_c3_start');
+    expect(res.intents).toEqual([]);
+  });
+});

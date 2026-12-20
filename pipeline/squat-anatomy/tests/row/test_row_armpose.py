@@ -2,7 +2,8 @@
 readers, which the solve does not use, against every limit; its grip, its handle line, its steps, its gate figures,
 its finish, its drive scored against measured rowers, the straight arm's anchor, the fixed point and the three
 starts. Each test has a posture with a known answer. The rule's and the order's own tests are in test_row_armrow.py,
-the recorded grip's in test_row_catchgrip.py. Tests that re-solve more than a few samples are slow."""
+the recorded grip's in test_row_catchgrip.py. Tests that re-solve more than a few samples are slow. T-1 to T-13 are
+the numbered tests of #956's acceptance list."""
 import dataclasses
 import math
 
@@ -244,7 +245,7 @@ def test_this_files_readers_read_what_the_solve_read(arm_stroke, armik_cache, po
 
 @pytest.mark.stl
 def test_every_limit_holds_at_all_48_samples_and_five_poses_past_one_are_caught(arm_stroke, catch_grip, pose, read):
-    """Spec-956 T-1. The known answers, each a committed pose moved past one limit: the forearm turned to 80 degrees;
+    """#956 T-1. The known answers, each a committed pose moved past one limit: the forearm turned to 80 degrees;
     the wrist tilted 21 degrees toward the little finger; the thumb's first bone 20 degrees to the far side of the
     index finger's (and 15: past its bound there and nothing else); a grip joint closed a degree past the catch grip;
     one opened 21 degrees."""
@@ -278,7 +279,7 @@ def test_every_limit_holds_at_all_48_samples_and_five_poses_past_one_are_caught(
 
 @pytest.mark.stl
 def test_the_thumb_stays_by_the_two_fingers_and_the_fingers_on_the_handle_at_every_sample(arm_stroke, pose):
-    """Spec-956 T-2 (the recorded grip's own figures are test_row_catchgrip.py's). The known answer: the grip the
+    """#956 T-2 (the recorded grip's own figures are test_row_catchgrip.py's). The known answer: the grip the
     solve committed before #956, whose thumb stood 30 and 52 mm from the two fingers' end bones."""
     st = arm_stroke
     D = [_grip_distances(st, k, pose[k]) for k in range(N)]
@@ -295,8 +296,8 @@ def test_the_thumb_stays_by_the_two_fingers_and_the_fingers_on_the_handle_at_eve
 # ---------------------------------------------------------------- the handle's line
 
 def test_the_handle_rides_one_line_from_the_catchs_height_to_the_finishs(armik_cache):
-    """Spec-956 T-3. The known answer: the profile the line replaced, the handle rising with the elbow's bend, is
-    42 mm under the line at sample 12, where the elbow has hardly begun to bend."""
+    """#956 T-3. The known answer: the profile the line replaced, the handle rising with the elbow's bend, is
+    42 mm under the line at sample 12, where the elbow has hardly begun to bend (13 degrees, 8 at the catch)."""
     z = armik_cache
     (xc, yc), (xf, yf) = z['line']
     assert (xc, yc, xf, yf) == pytest.approx((0.579305, 0.74857, -0.786957, 0.82855), abs=5e-6)
@@ -311,20 +312,22 @@ def test_the_handle_rides_one_line_from_the_catchs_height_to_the_finishs(armik_c
     rise = erg.v(erg.HANDLE_LINE, 'handle_rise')
     rising = (yf - rise) + rise * ertelgraphs.progress(elbow)
     assert (rising - y[:N])[12] == pytest.approx(-0.042, abs=0.002)
+    assert (elbow[0], elbow[12]) == pytest.approx((7.95, 13.38), abs=0.05)
 
 
 # ---------------------------------------------------------------- the steps between samples
 
 @pytest.mark.stl
 def test_no_step_of_the_forearm_the_slip_or_the_upper_arms_turn_passes_the_ceiling(arm_stroke, armik_cache, pose, read):
-    """Spec-956 T-4. The shoulder's axial reading is reported beside the three and not held: it moves 18.3 degrees
-    between samples 16 and 17, where the upper arm itself turns 9. The known answer: a stroke with the steps of an
+    """#956 T-4. The shoulder's axial reading is reported beside the three and not held: it moves 18.3 degrees
+    between samples 16 and 17, where the upper arm itself turns 7.2. The known answer: a stroke with the steps of an
     earlier pass of the design (30.0 degrees of forearm turn and 17.1 of slip from sample 15 to 16) is past it."""
     st, z = arm_stroke, armik_cache
     f = armik.figures(st, pose, float(z['grip_turn']))
     assert {q: (round(s, 2), k) for q, (s, k) in f['largest'].items()} == dict(
         forearm=(12.55, 24), slip=(11.72, 16), turn=(9.64, 15), axial=(18.30, 16))
     assert armik.ceiling(f) is None and f['largest']['axial'][0] > armik.STEP_CEILING
+    assert (abs(f['steps']['axial'][16]), abs(f['steps']['turn'][16])) == pytest.approx((18.30, 7.23), abs=0.02)
     # the forearm's and the slip's steps, from the unknowns and the cached slip
     assert f['steps']['forearm'] == pytest.approx(np.roll(read['forearm'], -1) - read['forearm'], abs=1e-9)
     assert f['steps']['slip'] == pytest.approx(np.roll(z['slip'][:N], -1) - z['slip'][:N], abs=1e-9)
@@ -361,7 +364,7 @@ def test_the_stage_refuses_a_solved_stroke_with_a_step_past_the_ceiling(arm_stro
 # ---------------------------------------------------------------- the gate's figures, the finish, the drive
 
 def test_the_stroke_length_and_the_elbows_ends_are_the_gates_figures(armik_cache, stroke_cache):
-    """Spec-956 T-6, from the cache alone."""
+    """#956 T-6, from the cache alone."""
     z = armik_cache
     x, elbow = z['handle_x'][:N], z['info'][:N, armrow.INFO.index('elbow')]
     assert 1.35 <= x.max() - x.min() <= 1.60 and x.max() - x.min() == pytest.approx(1.3664, abs=5e-4)
@@ -375,7 +378,7 @@ def test_the_stroke_length_and_the_elbows_ends_are_the_gates_figures(armik_cache
 
 @pytest.mark.stl
 def test_the_finish_is_the_approved_one_with_the_handle_on_the_trunks_stop(arm_stroke, armik_cache, pose, read):
-    """Spec-956 T-7: the elbow out to the side, the wrist tilted toward the little finger and not bent, the forearm
+    """#956 T-7: the elbow out to the side, the wrist tilted toward the little finger and not bent, the forearm
     palm-down, the hand slipped round the handle, the handle on the stop. Its known answer is the next test."""
     st, z, k = arm_stroke, armik_cache, arm_stroke.finish
     assert k == stroke.DRIVE == 19
@@ -390,23 +393,25 @@ def test_the_finish_is_the_approved_one_with_the_handle_on_the_trunks_stop(arm_s
 @pytest.mark.stl
 def test_the_device_read_at_the_papers_own_finish_scores_the_approved_finish_above_a_pose_without_its_flare(
         arm_stroke, catch_grip, pose):
-    """Spec-956 T-7's known answer, nothing solved: two poses that both stand at the finish, the approved one and
+    """#956 T-7's known answer, nothing solved: two poses that both stand at the finish, the approved one and
     FLARE_LOST (elbow-out -4.4 degrees, the wrist tilted toward the thumb, the forearm on its limit), scored by the
     rule under two readings of the steering device. Read at the elbow's phase, as built (elbow-out 71 +- 19), the
     approved finish is the lower: 15.22 against 19.62. Read at the paper's own finish (53 +- 28) it is the higher,
-    11.10 against 8.41: that reading gives the flare up to bring the elbow back toward the data's angle."""
+    11.10 against 8.41: that reading gives the flare up to bring the elbow back toward the data's angle (6.9 degrees
+    over it, where the approved finish is 12.1 over)."""
     st, grip, k = arm_stroke, catch_grip, arm_stroke.finish
     moved = _device_at_the_papers_finish(st)
     assert st.steer[k] == pytest.approx([71.0, 19.0, -13.0, 25.0, 26.0], abs=0.05)
     assert moved.steer[k] == pytest.approx([53.0, 28.0, 2.0, 35.0, 24.0], abs=0.05)
-    score = {}
+    score, over = {}, {}
     for device, s in (('built', st), ('moved', moved)):
         p, b = armrow.problem(s, k, grip), armrow.bounds(s, k, grip)
         for name, v in (('approved', pose[k]), ('lost', np.array(FLARE_LOST))):
             J, room, _, info = armrow.rule(v, p)
             assert room.min() >= 0.0 and rowarm.finger_margins(p.arm, v).min() >= 0.0
             assert armrow.outside_bounds(v, b).max() <= armrow.BOUND_TOL
-            score[name, device] = J
+            score[name, device], over[name] = J, info['elbow'] - p.elbow
+    assert (over['approved'], over['lost']) == pytest.approx((12.12, 6.87), abs=0.05)
     assert (score['approved', 'built'], score['lost', 'built']) == pytest.approx((15.218, 19.623), abs=2e-3)
     assert (score['approved', 'moved'], score['lost', 'moved']) == pytest.approx((11.105, 8.410), abs=2e-3)
     assert info['out'] == pytest.approx(-4.45, abs=0.01) and info['wrist_dev'] == pytest.approx(19.99, abs=0.01)
@@ -415,7 +420,7 @@ def test_the_device_read_at_the_papers_own_finish_scores_the_approved_finish_abo
 
 @pytest.mark.stl
 def test_the_drive_is_scored_against_measured_rowers_by_the_papers_own_events(pose, read):
-    """Spec-956 T-8. Over the drive, from the handle furthest forward to furthest back (samples 1 to 19), the wrist's
+    """#956 T-8. Over the drive, from the handle furthest forward to furthest back (samples 1 to 19), the wrist's
     bend and tilt and the elbow's flare are within 2 SD of Ertel et al. 2023's rowers at every sample. Antepulsion is
     reported beside them and is not: 2.17 SD at sample 6. The figures are the model's distance from the paper's mean
     in the paper's SDs, each curve's worst."""
@@ -436,7 +441,7 @@ def test_the_drive_is_scored_against_measured_rowers_by_the_papers_own_events(po
 def test_on_a_straight_arm_the_rule_alone_does_not_say_how_the_forearm_is_turned_and_the_anchor_does(arm_stroke,
                                                                                                       catch_grip, pose,
                                                                                                       read):
-    """Spec-956 T-9, at sample 2, the data's straightest elbow (7.2 degrees). With the anchor off and the forearm held
+    """#956 T-9, at sample 2, the data's straightest elbow (7.2 degrees). With the anchor off and the forearm held
     5 degrees either way, the rest of the arm re-solved, the rule's cost moves by less than 1e-3: nothing in the body
     decides it. With the anchor, a pose started 5 degrees off comes back to 12 degrees."""
     st, grip, k = arm_stroke, catch_grip, 2
@@ -465,7 +470,7 @@ def _resolved(st, grip, pose, fore, k):
 
 @pytest.mark.stl
 def test_every_sample_was_solved_against_the_forearm_its_neighbours_ask(arm_stroke, catch_grip, armik_cache, pose, read):
-    """Spec-956 T-10. The fixed point: the forearm turn each sample was last solved against is within 0.2 degrees of
+    """#956 T-10. The fixed point: the forearm turn each sample was last solved against is within 0.2 degrees of
     its neighbours' mean as they ended (0.06 at most), and three samples solved again against their neighbours stay
     where they are. All 48 are solved again in the slow test below."""
     fore = read['forearm']
@@ -477,7 +482,7 @@ def test_every_sample_was_solved_against_the_forearm_its_neighbours_ask(arm_stro
 
 
 def test_no_carried_start_stood_lower_than_the_pose_held_and_the_twins_are_declared(armik_cache):
-    """Spec-956 T-11, from the starts the solve recorded: at every sample the pose held and a start carried from each
+    """#956 T-11, from the starts the solve recorded: at every sample the pose held and a start carried from each
     neighbour, all standing. None is lower by more than 1e-4. Where a carried start cost the same and was another
     pose the tie rule chose, and the sample is a declared twin with how far apart the two were."""
     z = armik_cache
@@ -494,7 +499,7 @@ def test_the_design_number_table_names_every_number_of_ours_and_reads_the_consta
     """Every upper-case number in armrow.py is in the table (docs/row/REFERENCES.md prints it) or is one of the
     measured figures, part ids and solver statuses named here."""
     not_ours = {'AXIAL_SAGITTAL', 'AXIAL', 'FOREARM', 'WRIST_TILT', 'WRIST_BEND', 'PRO_ZERO_DEG', 'THUMB_TIP',
-                'LINESEARCH', 'CAP', 'OFF'}
+                'LINESEARCH', 'OFF'}
     not_ours |= {'IK_PEN_OK', 'IK_SNUG_OK'}         # row/thresholds.py's, named in the table as that module's
     numbers = {n for n, v in vars(armrow).items() if n.isupper() and not n.startswith('_') and isinstance(
         v, (int, float, tuple)) and all(isinstance(x, (int, float)) for x in (v if isinstance(v, tuple) else (v,)))}
@@ -519,7 +524,7 @@ def test_the_design_number_table_names_every_number_of_ours_and_reads_the_consta
 @pytest.mark.slow
 @pytest.mark.stl
 def test_all_48_samples_solved_again_against_their_neighbours_stay_where_they_are(arm_stroke, catch_grip, pose, read):
-    """Spec-956 T-10 in full: under a minute."""
+    """#956 T-10 in full: under a minute."""
     moved = [abs(_resolved(arm_stroke, catch_grip, pose, read['forearm'], k).info['forearm'] - read['forearm'][k])
              for k in range(N)]
     assert max(moved) < armrow.FIXED_POINT
@@ -528,7 +533,7 @@ def test_all_48_samples_solved_again_against_their_neighbours_stay_where_they_ar
 @pytest.mark.slow
 @pytest.mark.stl
 def test_the_staged_finish_carried_from_either_neighbour_ends_on_the_finish_held(arm_stroke, catch_grip, pose, read):
-    """Spec-956 T-13: the finish by its stages from sample 18's pose and from sample 20's, against its neighbours as
+    """#956 T-13: the finish by its stages from sample 18's pose and from sample 20's, against its neighbours as
     they stand, ends within a tenth of a degree of the committed finish. About two minutes."""
     st, grip, k = arm_stroke, catch_grip, arm_stroke.finish
     near = armrow.near_of(pose, read['forearm'], k)
@@ -542,14 +547,12 @@ def test_the_staged_finish_carried_from_either_neighbour_ends_on_the_finish_held
 @pytest.mark.stl
 def test_the_staged_finish_from_the_built_start_nudged_ends_on_the_same_finish_or_refuses_a_stage(arm_stroke,
                                                                                                     catch_grip):
-    """The finish does not hang on exactly where its route starts: a route begun beside the built start ends on the
-    same finish or is refused at a stage, and never ends on another finish. The built start's seven arm angles are
-    moved by up to 1 degree and by up to 3, three seeded draws each, which moves the hand's bones 4 to 5 mm and 11 to
-    15 mm (the handle's radius is 16 mm). Which draws complete follows SciPy's BLAS thread count, as SLSQP's path
-    does. On one thread all six do. On eight, four do: the first 1 degree draw stops at the 2 mm stage, on a line
-    search that gives up twice, and the second 3 degree draw at the first stage, with the hand in the handle (the
-    penetration term 6.9 times its level). A stage that does not stand is a refusal and is not retried. Five to
-    eight minutes."""
+    """A route begun beside the built start ends on the same finish (its cost within 1e-3, its pose within 0.1
+    degrees and 0.1 mm) or is refused at one of the stages: none ends on another finish, and at least one of the six
+    ends. The built start's seven arm angles are moved by up to 1 degree and by up to 3, three seeded draws each. How
+    many of the six end is not asserted: it follows SciPy's BLAS thread count, as SLSQP's steps do, and the counts
+    measured on one thread and on eight are in docs/SIMPLIFICATIONS.md (the row on the finish's route). A stage that
+    does not stand is a refusal and is not retried. Five to eight minutes."""
     st, grip = arm_stroke, catch_grip
     start = armrow.finish_start(st, grip, armrow.FINISH_STAGES[0])
     plain, off = armrow.finish_route(st, start, grip)
@@ -574,15 +577,21 @@ def test_the_staged_finish_from_the_built_start_nudged_ends_on_the_same_finish_o
 @pytest.mark.stl
 def test_the_finish_solved_with_the_device_read_at_the_papers_own_finish_is_not_the_approved_one(arm_stroke,
                                                                                                   catch_grip):
-    """Spec-956 T-7's known answer, solved: with the device read at the paper's own finish the route does not end in
-    the finish's window. What it does instead follows SciPy's BLAS thread count, which SLSQP's path follows. On one
-    thread every stage stands: the wrist's tilt comes up from the little finger's side to neutral by the 8 mm stage
-    and goes over to the thumb's side at the 4 mm stage (elbow-out 10.8 to -4.6 degrees), and the route ends on
-    FLARE_LOST. On eight the 25 mm stage stalls with the hand in the handle (the penetration term 5.7 times its
-    level, elbow-out 18.3 degrees, the tilt still -19.1) and the route refuses there. About a minute."""
+    """#956 T-7's known answer, solved: with the device read at the paper's own finish the route does not end on the
+    approved finish. It ends one of two ways, and each is held to what it is. Either every stage stands and the route
+    ends on FLARE_LOST, the elbow 4.4 degrees inside the fore-aft plane. Or the stage 25 mm off the stop runs to its
+    iteration cap with the hand inside the handle's flesh allowance (the hand-in-handle term 5.7 times its level),
+    the elbow still 18.3 degrees out and the wrist still tilted 19.1 toward the little finger, and the route is
+    refused there. Which of the two a run takes follows SciPy's BLAS thread count, as SLSQP's steps do: what one
+    thread and eight gave is in docs/SIMPLIFICATIONS.md (the steering term's row). About a minute."""
     st, grip = _device_at_the_papers_finish(arm_stroke), catch_grip
     h, off = armrow.finish_route(st, armrow.finish_start(st, grip, armrow.FINISH_STAGES[0]), grip)
     if off is None:
-        assert h.stands and h.info['out'] < 0.0
+        assert h.stands and h.info['out'] == pytest.approx(-4.45, abs=0.05)
+        assert np.abs(h.v[:23] - np.array(FLARE_LOST[:23])).max() / DEG < 0.1 and abs(h.v[23] - FLARE_LOST[23]) < 1e-4
     else:
-        assert off in armrow.FINISH_STAGES and not h.stands
+        assert off == armrow.FINISH_STAGES[2] == 0.025 and not h.stands
+        assert not h.ok and h.nit == armrow.FINISH_IT
+        assert h.terms['pen'] / armrow.IK_PEN_OK == pytest.approx(5.74, abs=0.3)
+        assert h.room[armrow.HOLD.index('pen')] < 0.0
+        assert h.info['out'] == pytest.approx(18.26, abs=0.5) and h.info['wrist_dev'] == pytest.approx(-19.07, abs=0.5)

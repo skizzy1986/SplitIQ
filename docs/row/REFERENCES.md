@@ -136,7 +136,7 @@ The numbers that are this project's own: no source gives them, and each is a des
 | Design number | Value | Unit | Held in |
 |---|---|---|---|
 | The wrist's tilt, either way: what the rule allows, inside the measured range | 20 | deg | `armrow.TILT_RULE` |
-| The wrist's bend toward the back of the hand: what the rule allows; and both wrist angles' band in the closed grip's own solve | 0.1 | deg | `armrow.WRIST_PIN` |
+| The wrist's bend toward the back of the hand: what the rule allows (the stroke uses 0.09° of it, at samples 14 to 27); and both wrist angles' band in the closed grip's own solve | 0.1 | deg | `armrow.WRIST_PIN` |
 | The wrist's bend toward the palm: no more than measured rowers' mean bend at the sample's elbow phase (row/model/ertelgraphs.py) | — | — | — |
 | The elbow: no further than this from the data's angle | 24 | deg | `armrow.ELBOW_BAND` |
 | The plane of elevation's range: no published source | −100 / 110 | deg | `armrow.PLANE` |
@@ -152,7 +152,7 @@ The numbers that are this project's own: no source gives them, and each is a des
 | A grip joint may open this far from the catch grip, and never close past it; what opening costs | 20, 0.001 | deg, per deg² | `armrow.OPEN_MAX`, `armrow.OPEN_W` |
 | The thumb's end joint: its extension held at this (the source measures 12) | 0 | deg | `rowarm.THUMB_END_EXT` |
 | The thumb's base: its bound on the far side of the index; the box each base turn is searched in; each finger hinge's box stops this far inside its limit | 10.2, 60, 0.01 | deg | `rowarm.THUMB_FAR`, `rowarm.BASE_BOX`, `rowarm.BOX_INSIDE` |
-| The steering device: elbow-out weighs 1 and antepulsion the elbow's progress through its range, each in the paper's own SDs, the targets read at the sample's elbow phase | — | — | — |
+| The steering device: elbow-out weighs 1 and antepulsion the elbow's progress through its range, each in the paper's own SDs, the targets read at the sample's elbow phase. At the finish that aims the flare at the paper's largest elbow-out (71 ± 19°), which its rowers reach after their own finish | — | — | — |
 | The cost's weights taken from the squat's bar grip: the hand in the handle; the fingers' snug fit; the palm's, and the palm's gap | 10000, 3000, 2000, 0.009 | per m², per m², per m², m | `armrow.PEN_W`, `armrow.SNUG_W`, `armrow.PALM_W`, `armrow.PALM_GAP` |
 | The cost's weights: a limit passed; the elbow from the data | 3000, 200 | per rad² | `armrow.WALL`, `armrow.ELBOW_W` |
 | The hand's ulnar edge along the grip: its pull to its place; past it; the smoothing of the edge the cost sees | 500, 10000, 0.0001 | per m², per m², m | `armrow.EDGE_W`, `armrow.EDGE_OVER_W`, `armrow.EDGE_TAU` |

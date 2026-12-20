@@ -1,6 +1,7 @@
 """The recorded catch grip (row/model/catchgrip.py, #956): it is the grip the stroke was approved on, it stands on the
 level handle with every limit and clearance of the closed grip's rule met, the rule's own solve started from it stays
-on it, and (slow) a solve of the rule from nothing costs the same."""
+on it, and (slow) a solve of the rule from nothing costs the same. T-2 is a numbered test of #956's acceptance
+list."""
 import numpy as np
 import pytest
 
@@ -9,7 +10,11 @@ from row.model import armrow, catchgrip, rowarm
 pytestmark = pytest.mark.stl
 
 # the grip's joints as flexion (deg), knuckle / middle / end, then the thumb's knuckle and end joint; and the thumb
-# base joint's two turns (deg), palmar and radial
+# base joint's two turns (deg), palmar and radial. These are the recorded pose's own angles, rounded. #956's
+# acceptance list quotes the approved grip to the same places and T-2 allows 0.1 degrees between the two. Three of
+# its figures were cut short where these are rounded: the middle finger's knuckle is 46.356 (46.4 here, 46.3 there)
+# and the base joint's turns are 26.5797 and -45.0680 (26.57 and -45.06 there). 0.056 degrees is the most the
+# recorded grip is from the list
 FLEXION = (46.8, 74.7, 45.0, 46.4, 94.7, 25.5, 45.0, 88.3, 50.0, 29.3, 77.5, 32.2, -7.2, 16.3)
 BASE = (26.58, -45.07)
 OBJECTIVE = 0.488964

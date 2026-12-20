@@ -23,16 +23,20 @@ turn a little round the handle as the arm bends (the slip), as a rower's does.
 
 The rule at a sample (``rule``). Every limit is a constraint, held HOLD_MARGIN inside itself (HOLD): the shoulder's,
 the elbow's and the forearm's sourced ranges, the wrist's, the fingers' and the thumb's (the hinges' boxes), the
-thumb base's; the wrist's tilt within TILT_RULE and its bend never toward the back of the hand and no more than
-measured rowers' mean bend there; the elbow within ELBOW_BAND of the data; the hand not inside the handle nor past
-its end. Within those the cost: the steering device (below); the hand's penetration, snug fit and ulnar edge; the
-elbow's pull to the data; the thumb's place; the grip's opening. Nothing pulls the wrist.
+thumb base's; the wrist's tilt within TILT_RULE, and its bend no further toward the back of the hand than WRIST_PIN
+(0.1 degrees, a band the solver is given so that a wrist held straight has room: the stroke rests on it, 0.09
+degrees toward the back of the hand, at samples 14 to 27, where the elbow is bent 30 degrees or more) and no more
+toward the palm than measured rowers' mean bend there; the elbow within ELBOW_BAND of the data; the hand not inside
+the handle nor past its end. Within those the cost: the steering device (below); the hand's penetration, snug fit
+and ulnar edge; the elbow's pull to the data; the thumb's place; the grip's opening. Nothing pulls the wrist.
 
 The steering device (ours, not a claim about timing): the upper arm is pulled toward measured rowers' elbow-out and
 antepulsion, read from the paper's curves at the sample's elbow phase (ertelgraphs.elbow_phase), the antepulsion
-weighed by how far the elbow is through its range. Without it the rule gives the elbow's flare up to bring the
-elbow's angle back to the data. What the pose is tested against is the paper by its own events over the drive
-(ertelgraphs.drive_scores), which the device's targets are not.
+weighed by how far the elbow is through its range. At the finish that aims the flare at the paper's largest
+elbow-out, 71 +- 19 degrees, which its rowers reach after their own finish (there they read 53 +- 28). Without the
+device the rule gives the elbow's flare up to bring the elbow's angle back to the data. What the pose is tested
+against is the paper by its own events over the drive (ertelgraphs.drive_scores), which the device's targets are
+not.
 
 Between samples. Neighbouring samples pay CONTINUITY / 2 per square degree of forearm turn between them and NEAR_W /
 2 per joint of grip between them (in the joints' own spreads), and where the arm is nearly straight, so that nothing
@@ -103,8 +107,9 @@ LIMITS = dict(axial=AXIAL, elev=(0.0, 168.8), plane=PLANE, elbow=(0.0, 144.6), f
 WRIST_TILT = (-28.0, 23.9)
 WRIST_BEND = (-62.7, 70.3)
 TILT_RULE = 20.0                    # deg: the tilt the rule allows either way, a design number inside WRIST_TILT
-WRIST_PIN = 0.1                     # deg: the bend may be this far toward the back of the hand, no further; and the
-#                                     catch grip is solved with both wrist angles within this of 0
+WRIST_PIN = 0.1                     # deg: the bend may be this far toward the back of the hand, no further (the
+#                                     stroke uses 0.09 of it, samples 14 to 27); and the catch grip is solved with
+#                                     both wrist angles within this of 0
 ELBOW_BAND = 24.0                   # deg: the elbow no further than this from the data's angle
 # x[4] (deg) at which the forearm is neutral. Measured two ways (tests/row/test_row_armrow.py and
 # test_row_elbowaxis.py): there the arm model's own forearm coordinate (Holzbaur's pro_sup, read through
@@ -157,7 +162,7 @@ HOLD_MARGIN = 0.01
 HOLD_STEP = 1e-7                    # rad and m: the forward differences' step
 FTOL = 1e-6                         # SLSQP's tolerance on the objective
 GRIP_IT, GRIP_AGAIN_IT, CHAIN_IT, FINISH_IT, ROUND_IT = 300, 400, 120, 100, 80      # iteration caps
-LINESEARCH, CAP = 8, 9              # SLSQP's statuses: its line search gave up; the iteration cap
+LINESEARCH = 8                      # SLSQP's status when its line search gives up
 SAME_POINT = 1e-6                   # rad and m: a second run ending this close to where it began reproduces the first
 # a start's fit: a degree off the elbow's target weighs as 5 mm of the hand off its place
 START_DEG_M = 0.005
@@ -190,8 +195,8 @@ FRONT_MUSCLES = dict(lb=('rectus abdominis', 'external oblique'), st=('pectorali
 # is a choice and not a number). tests/row/test_row_armpose.py holds the table to the constants.
 DESIGN = (
     ('The wrist\'s tilt, either way: what the rule allows, inside the measured range', 'deg', 'armrow.TILT_RULE'),
-    ('The wrist\'s bend toward the back of the hand: what the rule allows; and both wrist angles\' band in the closed '
-     'grip\'s own solve', 'deg', 'armrow.WRIST_PIN'),
+    ('The wrist\'s bend toward the back of the hand: what the rule allows (the stroke uses 0.09° of it, at samples 14 '
+     'to 27); and both wrist angles\' band in the closed grip\'s own solve', 'deg', 'armrow.WRIST_PIN'),
     ('The wrist\'s bend toward the palm: no more than measured rowers\' mean bend at the sample\'s elbow phase '
      '(row/model/ertelgraphs.py)', '', ''),
     ('The elbow: no further than this from the data\'s angle', 'deg', 'armrow.ELBOW_BAND'),
@@ -216,7 +221,8 @@ DESIGN = (
     ('The thumb\'s base: its bound on the far side of the index; the box each base turn is searched in; each finger '
      'hinge\'s box stops this far inside its limit', 'deg', 'rowarm.THUMB_FAR, rowarm.BASE_BOX, rowarm.BOX_INSIDE'),
     ('The steering device: elbow-out weighs 1 and antepulsion the elbow\'s progress through its range, each in the '
-     'paper\'s own SDs, the targets read at the sample\'s elbow phase', '', ''),
+     'paper\'s own SDs, the targets read at the sample\'s elbow phase. At the finish that aims the flare at the '
+     'paper\'s largest elbow-out (71 ± 19°), which its rowers reach after their own finish', '', ''),
     ('The cost\'s weights taken from the squat\'s bar grip: the hand in the handle; the fingers\' snug fit; the '
      'palm\'s, and the palm\'s gap', 'per m², per m², per m², m',
      'armrow.PEN_W, armrow.SNUG_W, armrow.PALM_W, armrow.PALM_GAP'),

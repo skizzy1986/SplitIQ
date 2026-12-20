@@ -3,10 +3,11 @@
 The closed grip's rule (armrow.grip_solve) does not fix one grip. It leaves the thumb's two joints, the thumb base's
 palmar turn and the end joints of the ring and little fingers free inside a flat cost: four solves of it from
 different starts ended with objectives between 0.48896 and 0.48911, up to 13 degrees apart in those joints and
-within 2.2 degrees in every other. So the build does not solve the grip. This is one solution of that rule, chosen
-from rendered poses, and every sample's grip is held against it (tests/row/test_row_catchgrip.py solves the rule
-once more, in the slow path, and compares). A real grip is fixed by force; this one by a recorded pose
-(docs/SIMPLIFICATIONS.md).
+within 2.2 degrees in every other. So the build does not solve the grip. This is one solution of that rule: the
+catch grip of the stroke that was reviewed in pictures and approved for #956, whose listed angles it matches within
+0.06 degrees. Every sample's grip is held against it (tests/row/test_row_catchgrip.py holds it to those angles and,
+in the slow path, solves the rule once more and compares). A real grip is fixed by force; this one by a recorded
+pose (docs/SIMPLIFICATIONS.md).
 
 It was solved, and is read back (armrow.catch_grip), on the handle level at the erg's own height: there it stands,
 every level and limit met, and the rule's solve started from it ends on it.

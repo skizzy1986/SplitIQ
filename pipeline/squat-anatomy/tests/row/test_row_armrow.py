@@ -2,7 +2,8 @@
 rotation in Z-X-Y with its measured range, the upper arm's flare and its turn about its own length, the forearm's own
 turn, the rule's names and levels, the bounds a grip may loosen in, when a solve stands, the fixed point's equations,
 the starts (carried, built, tidied) and the order's refusals. The committed stroke's own tests are in
-test_row_armpose.py, the recorded grip's in test_row_catchgrip.py."""
+test_row_armpose.py, the recorded grip's in test_row_catchgrip.py. T-1, T-5 and T-9 are numbered tests of #956's
+acceptance list."""
 import dataclasses
 import math
 import re
@@ -21,6 +22,7 @@ from row.model import armrow, elbowaxis, erg, ertelgraphs, rowarm, stroke
 from squat.inputs import STL_BUILD
 
 DEG = math.pi / 180
+CAP = 9                 # SLSQP's status when it stops on its iteration cap: what a solve that did not end reports here
 
 
 def _quiet(*a):
@@ -721,7 +723,7 @@ def test_a_solve_stands_on_a_tolerance_or_on_a_line_search_a_second_run_reproduc
     assert x0[23] == b[23][1] and np.array_equal(x0[:23], start[:23])           # clipped into its bounds
     assert h.nfev == 25 * runs                                                   # one value and 24 forward differences
     assert h.room.shape == (39,) and h.margin.shape == (14,) and h.J == armrow.rule(h.v, p)[0]
-    assert (armrow.LINESEARCH, armrow.CAP, armrow.SAME_POINT, armrow.HOLD_STEP, armrow.FTOL) == (8, 9, 1e-6, 1e-7, 1e-6)
+    assert (armrow.LINESEARCH, armrow.SAME_POINT, armrow.HOLD_STEP, armrow.FTOL) == (8, 1e-6, 1e-7, 1e-6)
 
 
 def _wrist_at(arm, x, tilt, bend):
@@ -908,7 +910,7 @@ def _fake_order(st, z, monkeypatch, stand=lambda k: True):
     def hold(start, p, bounds, maxiter, again=True):
         k = arms[id(p.arm)]
         seen.append((k, maxiter, p.near))
-        return _held(v[k], p, ok=stand(k), status=0 if stand(k) else armrow.CAP)
+        return _held(v[k], p, ok=stand(k), status=0 if stand(k) else CAP)
     monkeypatch.setattr(armrow, 'hold', hold)
     monkeypatch.setattr(armrow, 'carry', lambda st, a, b, va, off=armrow.STOP_ON: va)
     monkeypatch.setattr(armrow, 'finish_start', lambda st, grip, off, log=None: v[st.finish])
@@ -1069,7 +1071,7 @@ def test_a_stage_of_the_finish_that_fails_refuses_the_stroke_there(arm_stroke, a
     p = armrow.problem(st, st.finish, catch_grip)
     monkeypatch.setattr(armrow, 'finish_start', lambda st, grip, off, log=None: v[st.finish])
     monkeypatch.setattr(armrow, 'finish_route', lambda st, v0, grip, near=None, log=None: (
-        _held(v0, p, ok=False, status=armrow.CAP), 0.025))
+        _held(v0, p, ok=False, status=CAP), 0.025))
     with pytest.raises(armrow.IkNotConverged, match='the finish did not stand with the handle within 25.0 mm of the '
                        'trunk\'s stop: SLSQP status 9 after 3 iterations; least room ') as e:
         armrow.solve(st, _quiet)

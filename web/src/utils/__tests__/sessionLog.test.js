@@ -14,6 +14,7 @@ const erg = {
   distance_m: 10000,
   avg_watts: 150,
   avg_hr: 135,
+  source: 'bluetooth',
 };
 
 describe('session log selectors', () => {
@@ -37,6 +38,7 @@ describe('session log selectors', () => {
       distance_m: 10000,
       avg_watts: 150,
       avg_hr: 135,
+      source: 'bluetooth',
       _isErg: true,
       _isCycling: false,
       _fromDb: true,
@@ -48,6 +50,13 @@ describe('session log selectors', () => {
       _isErg: false,
     });
     expect(erg).not.toHaveProperty('coachNote');
+  });
+
+  it('carries source through, which the Concept2 push needs (#1002 AC2)', () => {
+    const [entry] = selectSessionLog([
+      { ...erg, source: 'portal' },
+    ]).allSessions;
+    expect(entry.source).toBe('portal');
   });
 
   it('keeps planned/cancelled out of completed counts and reconciliation', () => {

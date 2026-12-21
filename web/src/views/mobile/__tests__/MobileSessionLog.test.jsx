@@ -1,8 +1,20 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const sessions = vi.fn();
 vi.mock('../../../hooks/useSessions.js', () => ({
   useSessions: (...args) => sessions(...args),
+}));
+const connection = vi.fn();
+const pushes = vi.fn();
+vi.mock('../../../hooks/useConcept2Connection.js', () => ({
+  useConcept2Connection: (...args) => connection(...args),
+}));
+vi.mock('../../../hooks/useConcept2Pushes.js', () => ({
+  useConcept2Pushes: (...args) => pushes(...args),
+}));
+vi.mock('../../../hooks/useConcept2Push.js', () => ({
+  useConcept2Push: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 import MobileSessionLog from '../MobileSessionLog.jsx';
 
@@ -13,7 +25,11 @@ const row = (id, label, type, status) => ({
   status,
   date: '8/7/26',
 });
-beforeEach(() => sessions.mockReset());
+beforeEach(() => {
+  sessions.mockReset();
+  connection.mockReset();
+  pushes.mockReset();
+});
 
 it('requests complete history and renders rows beyond the old 50-session window', () => {
   sessions.mockReturnValue({
@@ -113,4 +129,59 @@ it('shows an empty history when only planned sessions exist', () => {
   expect(screen.getByText('0 logged')).toBeInTheDocument();
   expect(screen.getByText('No sessions found')).toBeInTheDocument();
   expect(screen.queryByText('Next week')).toBeNull();
+});
+
+// The Concept2 Logbook push (#1002 AC2): with the flag on and a connection,
+// an eligible row gets the control as a sibling below its link, never inside.
+describe('Concept2 push on the phone session log', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const live = {
+    ...row(31, 'Live 5k', 'erg', 'logged'),
+    source: 'bluetooth',
+    distance_m: 5000,
+    duration: '20:31',
+  };
+
+  it('renders Send to Concept2 below an eligible row, outside its link', async () => {
+    vi.stubEnv('VITE_CONCEPT2_ENABLED', 'true');
+    connection.mockReturnValue({ isConnected: true, needsReconnect: false });
+    pushes.mockReturnValue({ pushes: new Map() });
+    sessions.mockReturnValue({
+      data: [live, row(32, 'Imported row', 'erg', 'completed')],
+      isLoading: false,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MobileSessionLog />
+      </QueryClientProvider>
+    );
+    const send = await screen.findByRole('button', {
+      name: 'Send to Concept2',
+    });
+    expect(send.closest('a')).toBeNull();
+    // Imported history gets no control.
+    expect(
+      screen.getAllByRole('button', { name: 'Send to Concept2' })
+    ).toHaveLength(1);
+  });
+
+  it('renders nothing while not connected', async () => {
+    vi.stubEnv('VITE_CONCEPT2_ENABLED', 'true');
+    connection.mockReturnValue({ isConnected: false, needsReconnect: false });
+    pushes.mockReturnValue({ pushes: new Map() });
+    sessions.mockReturnValue({ data: [live], isLoading: false });
+    render(<MobileSessionLog />);
+    await act(async () => {});
+    expect(
+      screen.queryByRole('button', { name: 'Send to Concept2' })
+    ).toBeNull();
+  });
+
+  it('does not read Concept2 at all with the flag off', () => {
+    sessions.mockReturnValue({ data: [live], isLoading: false });
+    render(<MobileSessionLog />);
+    expect(connection).not.toHaveBeenCalled();
+    expect(pushes).not.toHaveBeenCalled();
+  });
 });

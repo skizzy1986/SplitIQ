@@ -298,6 +298,8 @@ const DASH_ES_ROOTS = [
   'src/locales/views/es.po',
   'src/locales/coached/es.po',
   'src/locales/story/es.po',
+  // Concept2 Logbook push's lazy catalog (#1002), on the same terms.
+  'src/locales/concept2/es.po',
 ];
 // The views catalog's English rides in the lazy shells' chunk (App.jsx and
 // MobileApp.jsx import src/i18n/views.js). It has no manifest key, so it is

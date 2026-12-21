@@ -52,6 +52,8 @@ const ES = {
   'src/locales/coached/es.po': at('i18n-es-coached'),
   // The lazy Story Sessions catalog's Spanish (#987).
   'src/locales/story/es.po': at('i18n-es-story'),
+  // The lazy Concept2 Logbook catalog's Spanish (#1002).
+  'src/locales/concept2/es.po': at('i18n-es-concept2'),
 };
 const TOOL = Object.fromEntries(
   MOVEMENTS.map(({ id, root }) => [id, at(`anatomy-${stem(root)}`)])
@@ -88,7 +90,12 @@ function fixture() {
       file: APP,
       isDynamicEntry: true,
       imports: ['index.html'],
-      dynamicImports: ['src/views/OverviewView.jsx', 'src/locales/views/es.po'],
+      // The desktop shell's lazy Settings reaches the Concept2 catalog.
+      dynamicImports: [
+        'src/views/OverviewView.jsx',
+        'src/locales/views/es.po',
+        'src/locales/concept2/es.po',
+      ],
     },
     'src/views/OverviewView.jsx': {
       file: OVERVIEW,
@@ -542,6 +549,28 @@ describe('the lazy Story Sessions Spanish catalog (#987)', () => {
   it('counts story/es against the 16.5 KB Spanish budget', () => {
     const fx = fixture();
     fx.files[STORY_ES] = incompressible(17 * 1024);
+    const { status, stderr } = size(fx);
+    expect(status).toBe(1);
+    expect(stderr).toMatch(/dash es|Spanish/i);
+  });
+});
+
+describe('the lazy Concept2 Logbook Spanish catalog (#1002)', () => {
+  const CONCEPT2_ES = ES['src/locales/concept2/es.po'];
+
+  it('counts concept2/es once, in the Spanish catalogs and not in the dashboard total', () => {
+    const { status, json } = size(fixture());
+    expect(status).toBe(0);
+    expect(files(json.dashEsAssets)).toContain(base(CONCEPT2_ES));
+    expect(
+      json.dashEsAssets.filter((a) => a.file === base(CONCEPT2_ES))
+    ).toHaveLength(1);
+    expect(files(json.assets)).not.toContain(base(CONCEPT2_ES));
+  });
+
+  it('counts concept2/es against the 16.5 KB Spanish budget', () => {
+    const fx = fixture();
+    fx.files[CONCEPT2_ES] = incompressible(17 * 1024);
     const { status, stderr } = size(fx);
     expect(status).toBe(1);
     expect(stderr).toMatch(/dash es|Spanish/i);

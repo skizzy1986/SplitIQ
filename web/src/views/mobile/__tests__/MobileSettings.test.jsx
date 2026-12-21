@@ -33,6 +33,12 @@ vi.mock('../../../supabaseClient.js', () => ({
 vi.mock('../../../components/StravaConnectPanel.jsx', () => ({
   default: () => <div data-testid="strava-panel" />,
 }));
+// Records the query string it finds on mount: the panel reads its own return.
+vi.mock('../../../components/Concept2ConnectPanel.jsx', () => ({
+  default: () => (
+    <div data-testid="concept2-panel" data-search={window.location.search} />
+  ),
+}));
 
 import { i18n } from '@lingui/core';
 import { messages as en } from '../../../locales/en.po';
@@ -203,6 +209,32 @@ describe('the Strava OAuth return on mobile', () => {
     const user = userEvent.setup();
     await openSettings(user);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+// The Concept2 Logbook return (#1002 AC1) lands on Settings the same way, and
+// the panel still finds its params when it mounts.
+describe('the Concept2 OAuth return on mobile', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('lands on Settings with the flag on, the params kept for the panel', async () => {
+    vi.stubEnv('VITE_CONCEPT2_ENABLED', 'true');
+    setUrl('/?concept2=connected#/today');
+    render(<MobileApp />);
+    expect(
+      await screen.findByRole('heading', { name: 'Settings' })
+    ).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/settings');
+    expect(await screen.findByTestId('concept2-panel')).toHaveAttribute(
+      'data-search',
+      '?concept2=connected'
+    );
+  });
+
+  it('is ignored with the flag off', () => {
+    setUrl('/?concept2=connected');
+    render(<MobileApp />);
+    expect(screen.getByText('TODAY')).toBeInTheDocument();
   });
 });
 

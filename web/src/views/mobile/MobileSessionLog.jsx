@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Fragment, lazy, Suspense, useState } from 'react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { msg } from '@lingui/core/macro';
 import { useSessions } from '../../hooks/useSessions.js';
@@ -12,6 +12,14 @@ import {
 } from '../../utils/sessionStatus.js';
 import { canOpenSessionPage, sessionHref } from '../../utils/sessionPage.js';
 import { durationLabel } from '../../utils/durationLabel.js';
+import Concept2SessionState from '../../components/Concept2SessionState.jsx';
+import { isConcept2Enabled } from '../../utils/concept2Flag.js';
+import { concept2Eligibility } from '../../utils/concept2.js';
+
+// Concept2 Logbook push (#1002), loaded only when a row shows it.
+const Concept2PushControl = lazy(
+  () => import('../../components/Concept2PushControl.jsx')
+);
 
 function typeColor(type) {
   const t = (type ?? '').toLowerCase();
@@ -190,16 +198,44 @@ export default function MobileSessionLog() {
         </div>
       )}
 
-      {filtered.map((s) => {
-        const dot = typeColor(s.type);
-        const isStrength = (s.type ?? '').toLowerCase().includes('strength');
-        // A completed rowing or cycling row is a real link to its page.
-        const opens = canOpenSessionPage(s);
-        const Row = opens ? 'a' : 'div';
-        const duration = durationLabel(s.duration, i18n);
-        return (
+      {isConcept2Enabled() ? (
+        <Concept2SessionState>{(c2) => renderRows(c2)}</Concept2SessionState>
+      ) : (
+        renderRows(null)
+      )}
+    </div>
+  );
+
+  // c2: null, or { pushes, needsReconnect } once Concept2 is connected (#1002).
+  function renderRows(c2) {
+    return filtered.map((s) => {
+      const dot = typeColor(s.type);
+      const isStrength = (s.type ?? '').toLowerCase().includes('strength');
+      // A completed rowing or cycling row is a real link to its page.
+      const opens = canOpenSessionPage(s);
+      const Row = opens ? 'a' : 'div';
+      const duration = durationLabel(s.duration, i18n);
+      // The control sits below the row, never inside its link: a button
+      // inside an <a> would also open the session page.
+      const c2Session = {
+        id: s.id,
+        isErg: s.type === 'erg',
+        source: s.source,
+        status: s.status,
+        distance_m: s.distance_m,
+        duration: s.duration,
+      };
+      const c2Push = c2?.pushes.get(s.id) ?? null;
+      const showConcept2 =
+        !!c2 &&
+        Number.isSafeInteger(s.id) &&
+        (c2Push?.status === 'sent' ||
+          concept2Eligibility(c2Session).reason !== 'not_eligible');
+      const separator =
+        '1px solid color-mix(in srgb, var(--color-border) 20%, transparent)';
+      return (
+        <Fragment key={s.id}>
           <Row
-            key={s.id}
             {...(opens
               ? {
                   href: sessionHref(s.id),
@@ -214,8 +250,7 @@ export default function MobileSessionLog() {
               minHeight: opens ? 44 : undefined,
               color: 'inherit',
               textDecoration: 'none',
-              borderBottom:
-                '1px solid color-mix(in srgb, var(--color-border) 20%, transparent)',
+              borderBottom: showConcept2 ? 'none' : separator,
             }}
           >
             <div>
@@ -309,8 +344,19 @@ export default function MobileSessionLog() {
               ) : null}
             </div>
           </Row>
-        );
-      })}
-    </div>
-  );
+          {showConcept2 && (
+            <div style={{ paddingBottom: 12, borderBottom: separator }}>
+              <Suspense fallback={null}>
+                <Concept2PushControl
+                  session={c2Session}
+                  push={c2Push}
+                  needsReconnect={c2.needsReconnect}
+                />
+              </Suspense>
+            </div>
+          )}
+        </Fragment>
+      );
+    });
+  }
 }

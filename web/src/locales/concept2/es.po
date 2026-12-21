@@ -1,0 +1,255 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-21 00:19+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: es\n"
+
+#: src/components/Concept2PushControl.jsx
+msgid "Already sending. Check back in a moment."
+msgstr "Ya se está enviando. Vuelve a mirar en un momento."
+
+#. Button
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: src/components/Concept2PushControl.jsx
+msgid "Cannot send: the session was not found."
+msgstr "No se puede enviar: no se encontró la sesión."
+
+#: src/components/Concept2PushControl.jsx
+msgid "Cannot send: this session has no distance."
+msgstr "No se puede enviar: esta sesión no tiene distancia."
+
+#: src/components/Concept2PushControl.jsx
+msgid "Cannot send: this session's date or time of day could not be read, and SplitIQ will not guess it."
+msgstr "No se puede enviar: no se pudo leer la fecha ni la hora de esta sesión, y SplitIQ no la va a adivinar."
+
+#: src/components/Concept2PushControl.jsx
+msgid "Cannot send: this session's time could not be read."
+msgstr "No se puede enviar: no se pudo leer el tiempo de esta sesión."
+
+#. Loading state
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Checking Concept2 connection…"
+msgstr "Verificando la conexión con Concept2…"
+
+#: src/utils/concept2Callback.js
+msgid "Concept2 connection cancelled. Nothing was changed — connect whenever you are ready."
+msgstr "Se canceló la conexión con Concept2. No se cambió nada: conéctalo cuando quieras."
+
+#: src/utils/concept2Callback.js
+msgid "Concept2 could not be connected. {why}"
+msgstr "No se pudo conectar Concept2. {why}"
+
+#: src/components/Concept2PushControl.jsx
+msgid "Concept2 did not answer in time. It may not have the result. Try again."
+msgstr "Concept2 no respondió a tiempo. Puede que no tenga el resultado. Inténtalo de nuevo."
+
+#: src/utils/concept2Callback.js
+msgid "Concept2 did not send back an authorisation code. Start the connection again."
+msgstr "Concept2 no devolvió un código de autorización. Vuelve a iniciar la conexión."
+
+#: src/components/Concept2PushControl.jsx
+msgid "Concept2 had a problem. Try again later."
+msgstr "Concept2 tuvo un problema. Inténtalo más tarde."
+
+#: src/components/Concept2PushControl.jsx
+msgid "Concept2 is busy. Try again in a few minutes."
+msgstr "Concept2 está ocupado. Inténtalo de nuevo en unos minutos."
+
+#. Concept2 and Logbook are names: keep them
+#: src/utils/concept2Callback.js
+msgid "Concept2 Logbook connected."
+msgstr "Concept2 Logbook conectado."
+
+#. Screen reader only: name of the Concept2 settings panel. Concept2 and Logbook are names: keep them
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Concept2 Logbook connection"
+msgstr "Conexión con Concept2 Logbook"
+
+#. Concept2 panel detail when the sign-in stopped working
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Concept2 no longer accepts the saved sign-in. Reconnect to send sessions again."
+msgstr "Concept2 ya no acepta el inicio de sesión guardado. Vuelve a conectar para enviar sesiones de nuevo."
+
+#: src/utils/concept2Callback.js
+msgid "Concept2 rejected the connection attempt. Try connecting again."
+msgstr "Concept2 rechazó el intento de conexión. Intenta conectar de nuevo."
+
+#: src/components/Concept2PushControl.jsx
+msgid "Concept2 rejected this result."
+msgstr "Concept2 rechazó este resultado."
+
+#. Concept2 push status line; the status follows. Concept2 is a name: keep it
+#: src/components/Concept2PushControl.jsx
+msgid "Concept2: <0>{statusLabel}</0>"
+msgstr "Concept2: <0>{statusLabel}</0>"
+
+#. Button
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Connect"
+msgstr "Conectar"
+
+#. Shown in the Android app instead of the Concept2 Connect button
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Connect from SplitIQ on the web."
+msgstr "Conecta desde SplitIQ en la web."
+
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Connected"
+msgstr "Conectado"
+
+#: src/components/Concept2PushControl.jsx
+msgid "Could not reach Concept2. Check the connection and try again."
+msgstr "No se pudo contactar con Concept2. Revisa la conexión e inténtalo de nuevo."
+
+#: src/components/Concept2PushControl.jsx
+msgid "Could not reach SplitIQ's server. Try again."
+msgstr "No se pudo contactar con el servidor de SplitIQ. Inténtalo de nuevo."
+
+#. Error state heading
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Could not read the Concept2 connection"
+msgstr "No se pudo leer la conexión con Concept2"
+
+#. Error after changing the Concept2 weight class
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Could not save the weight class. Try again."
+msgstr "No se pudo guardar la categoría de peso. Inténtalo de nuevo."
+
+#. Error after pressing Connect for Concept2
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Could not start the Concept2 connection. Try again."
+msgstr "No pudimos iniciar la conexión con Concept2. Inténtalo de nuevo."
+
+#. Button
+#. Button
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Disconnect"
+msgstr "Desconectar"
+
+#. Heading of the Concept2 disconnect confirmation
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Disconnect Concept2?"
+msgstr "¿Desconectar Concept2?"
+
+#. Error after confirming a Concept2 disconnect
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Disconnect failed. Try again."
+msgstr "No se pudo desconectar. Inténtalo de nuevo."
+
+#. Button, busy
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Disconnecting…"
+msgstr "Desconectando…"
+
+#. Concept2 push status
+#: src/components/Concept2PushControl.jsx
+msgid "Failed"
+msgstr "Falló"
+
+#. Concept2 weight class option
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Heavyweight (H)"
+msgstr "Peso pesado (H)"
+
+#. Concept2 weight class option
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Lightweight (L)"
+msgstr "Peso ligero (L)"
+
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Not connected"
+msgstr "No conectado"
+
+#. Concept2 push status
+#: src/components/Concept2PushControl.jsx
+msgid "Not sent"
+msgstr "No enviado"
+
+#: src/components/Concept2PushControl.jsx
+msgid "Only sessions rowed live in SplitIQ can be sent."
+msgstr "Solo se pueden enviar las sesiones remadas en directo en SplitIQ."
+
+#. Button, busy
+#. Button, busy
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Opening Concept2…"
+msgstr "Abriendo Concept2…"
+
+#. Button
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Reconnect Concept2"
+msgstr "Reconectar Concept2"
+
+#: src/components/Concept2PushControl.jsx
+msgid "Reconnect Concept2 in Settings."
+msgstr "Reconecta Concept2 en Configuración."
+
+#. Button in the error state
+#. Button: send to Concept2 again
+#: src/components/Concept2ConnectPanel.jsx
+#: src/components/Concept2PushControl.jsx
+msgid "Retry"
+msgstr "Reintentar"
+
+#. Concept2 panel detail. Concept2 and Logbook are names: keep them
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Send sessions you row live in SplitIQ to your own Concept2 Logbook, one tap per session."
+msgstr "Envía a tu propio Concept2 Logbook las sesiones que remas en directo en SplitIQ, con un toque por sesión."
+
+#. Button
+#: src/components/Concept2PushControl.jsx
+msgid "Send to Concept2"
+msgstr "Enviar a Concept2"
+
+#. Concept2 push status
+#: src/components/Concept2PushControl.jsx
+msgid "Sending…"
+msgstr "Enviando…"
+
+#. Concept2 push status
+#: src/components/Concept2PushControl.jsx
+msgid "Sent"
+msgstr "Enviado"
+
+#: src/utils/concept2Callback.js
+msgid "Something went wrong finishing the connection. Try again."
+msgstr "Algo salió mal al terminar la conexión. Inténtalo de nuevo."
+
+#: src/components/Concept2PushControl.jsx
+msgid "Something went wrong sending. Try again."
+msgstr "Algo salió mal al enviar. Inténtalo de nuevo."
+
+#: src/utils/concept2Callback.js
+msgid "The connection did not complete. Try again."
+msgstr "La conexión no se completó. Inténtalo de nuevo."
+
+#: src/utils/concept2Callback.js
+msgid "The connection link had expired or been used already. Start the connection again."
+msgstr "El enlace de conexión había caducado o ya se había usado. Vuelve a iniciar la conexión."
+
+#: src/utils/concept2Callback.js
+msgid "The connection link was opened incorrectly. Start the connection again."
+msgstr "El enlace de conexión se abrió de forma incorrecta. Vuelve a iniciar la conexión."
+
+#. Label above the Concept2 weight class choice
+#. Label above the Concept2 weight class choice
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Weight class"
+msgstr "Categoría de peso"
+
+#. Concept2 disconnect confirmation. Logbook is a name: keep it
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Your Logbook results stay. SplitIQ forgets the sign-in and sends nothing more until you connect again."
+msgstr "Tus resultados del Logbook se conservan. SplitIQ olvida el inicio de sesión y no envía nada más hasta que vuelvas a conectar."
+
+#. Helper under the Concept2 weight class choice. Concept2 is a name: keep it
+#. Helper under the Concept2 weight class choice. Concept2 is a name: keep it
+#: src/components/Concept2ConnectPanel.jsx
+msgid "Your weight class as Concept2 defines it. It goes with every result you send."
+msgstr "Tu categoría de peso según la define Concept2. Va con cada resultado que envías."

@@ -80,6 +80,16 @@ export const VIEWS_SOURCES = [
 
 const rooted = (f) => `<rootDir>/${f}`;
 
+// Concept2 Logbook push's words (#1002): the Settings panel, its callback
+// notice and the per-session control. A lazy catalog of their own, registered
+// by src/i18n/concept2.js when one of them loads, so none of them sit on first
+// paint (the Coached and Story Sessions pattern, #983, #987).
+export const CONCEPT2_SOURCES = [
+  'src/components/Concept2ConnectPanel.jsx',
+  'src/components/Concept2PushControl.jsx',
+  'src/utils/concept2Callback.js',
+];
+
 // One catalog per product (and the dashboard split in two, above), so a
 // dashboard visitor never downloads /squat's words and the reverse.
 export default defineConfig({
@@ -124,6 +134,12 @@ export default defineConfig({
       ],
     },
     {
+      // Concept2 Logbook push's words (#1002), loaded lazily with its panel
+      // and push control, so they stay out of first paint.
+      path: '<rootDir>/src/locales/concept2/{locale}',
+      include: CONCEPT2_SOURCES.map(rooted),
+    },
+    {
       path: '<rootDir>/src/locales/{locale}',
       include: ['<rootDir>/src'],
       exclude: [
@@ -137,6 +153,7 @@ export default defineConfig({
         '<rootDir>/src/components/train/CoachedSessions.jsx',
         '<rootDir>/src/components/train/StorySessions.jsx',
         '<rootDir>/src/live-erg/StoryCaptions.jsx',
+        ...CONCEPT2_SOURCES.map(rooted),
         ...VIEWS_SOURCES.map(rooted),
       ],
     },

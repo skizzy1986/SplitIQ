@@ -150,7 +150,7 @@ console.log("\nC2-06 client: token exchange and refresh");
     f2.get("grant_type") === "refresh_token" && f2.get("refresh_token") === "old-r");
   check("C2-06 no expiry in the response -> already stale, never assumed valid", t2.expires_at === iso(NOW));
 
-  for (const [status, err] of [[400, "invalid_grant"], [401, "invalid_grant"], [400, "invalid_request"]] as const) {
+  for (const [status, err] of [[400, "invalid_grant"], [401, "invalid_grant"]] as const) {
     const n = makeFetch({ token: [{ status, body: { error: err, error_description: "c2-SECRET-detail" } }] });
     let thrown: unknown;
     try {
@@ -160,7 +160,15 @@ console.log("\nC2-06 client: token exchange and refresh");
     }
     check(`C2-06 ${status} ${err} -> C2AuthError`, thrown instanceof C2AuthError && thrown.code === err);
   }
-  for (const reply of [{ status: 400, body: { error: "unsupported_grant_type" } }, { status: 500, raw: "<html>" }, { status: 503 }]) {
+  for (
+    const reply of [
+      { status: 400, body: { error: "invalid_request" } },
+      { status: 401, body: { error: "invalid_request" } },
+      { status: 400, body: { error: "unsupported_grant_type" } },
+      { status: 500, raw: "<html>" },
+      { status: 503 },
+    ]
+  ) {
     const n = makeFetch({ token: [reply] });
     let thrown: unknown;
     try {
@@ -168,7 +176,9 @@ console.log("\nC2-06 client: token exchange and refresh");
     } catch (e) {
       thrown = e;
     }
-    check(`C2-06 ${reply.status} other -> C2HttpError(${reply.status})`, thrown instanceof C2HttpError && thrown.status === reply.status);
+    const what = "body" in reply ? (reply.body as { error: string }).error : "other";
+    check(`C2-06 ${reply.status} ${what} -> C2HttpError(${reply.status}), not C2AuthError`,
+      thrown instanceof C2HttpError && !(thrown instanceof C2AuthError) && thrown.status === reply.status);
   }
   {
     const n = makeFetch({ token: [{ status: 200, body: { access_token: "c2-SECRET-only" } }] });
@@ -210,9 +220,10 @@ console.log("\nC2-07 client: postResult");
   check("C2-07 401 -> unauthorized", (await post([{ status: 401 }])).out.kind === "unauthorized");
   const rej = (await post([{ status: 422, body: { errors: { distance: ["c2-VALUE-too-short"], time: ["bad"] } } }])).out;
   check("C2-07 422 -> rejected with field NAMES only",
-    JSON.stringify(rej) === JSON.stringify({ kind: "rejected", fields: ["distance", "time"] }), rej);
-  check("C2-07 400 without errors -> rejected, no fields",
-    JSON.stringify((await post([{ status: 400, raw: "nope" }])).out) === '{"kind":"rejected","fields":[]}');
+    JSON.stringify(rej) === JSON.stringify({ kind: "rejected", status: 422, fields: ["distance", "time"] }), rej);
+  check("C2-07 400 without errors -> rejected with status 400, no fields",
+    JSON.stringify((await post([{ status: 400, raw: "nope" }])).out) === '{"kind":"rejected","status":400,"fields":[]}');
+  check("C2-07 403 -> forbidden", JSON.stringify((await post([{ status: 403 }])).out) === '{"kind":"forbidden"}');
   check("C2-07 429 -> rate_limited", (await post([{ status: 429 }])).out.kind === "rate_limited");
   check("C2-07 503 -> upstream 503", JSON.stringify((await post([{ status: 503 }])).out) === '{"kind":"upstream","status":503}');
   check("C2-07 404 -> upstream 404", JSON.stringify((await post([{ status: 404 }])).out) === '{"kind":"upstream","status":404}');
@@ -301,7 +312,21 @@ const toks = (n: number) => ({ access_token: `a${n}`, refresh_token: `r${n}`, ex
   check("C2-08 two invalid_grants: the row is removed and auth_failed", r5.status === "auth_failed" && m5.get() === null &&
     ev5.includes("remove"), ev5);
 
-  for (const err of [new C2HttpError(503, "token refresh"), new DOMException("t", "TimeoutError"), new TypeError("net")]) {
+  // Two invalid_request answers (through the real client) are not a revocation:
+  // the credential stays and the result is refresh_failed.
+  {
+    const ev8: string[] = [];
+    const m8 = memStore(stored({ expires_at: iso(NOW - 1) }), ev8);
+    const net8 = makeFetch({
+      token: [{ status: 400, body: { error: "invalid_request" } }, { status: 400, body: { error: "invalid_request" } }],
+    });
+    const r8 = await getFreshAccessToken(m8.store, (rt) => refresh(BASE, "cid", "cs", rt, { fetch: net8.fetch }), "u", NOW);
+    check("C2-08 invalid_request: refresh_failed, the token row is left in place (never removed)",
+      r8.status === "refresh_failed" && m8.get()?.refresh_token === "c2-SECRET-r0" && !ev8.includes("remove") &&
+        !ev8.includes("rotate"), { r8, ev8 });
+  }
+
+  for (const err of [new C2HttpError(503, "token refresh"), new C2HttpError(400, "token refresh"), new DOMException("t", "TimeoutError"), new TypeError("net")]) {
     const ev6: string[] = [];
     const m6 = memStore(stored({ expires_at: iso(NOW - 1) }), ev6);
     const r6 = await getFreshAccessToken(m6.store, () => Promise.reject(err), "u", NOW);

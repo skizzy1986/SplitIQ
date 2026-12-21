@@ -7,10 +7,11 @@
 //     that was presented (`where user_id = $1 and refresh_token = $presented`).
 //     A worker that loses the swap uses the winner's stored token instead.
 //   * One invalid_grant is what a lost race looks like, so the row is re-read
-//     and the refresh tried once more. Only a second consecutive refusal is a
-//     revocation: the row is removed and the result is auth_failed.
-//   * Anything else (a 5xx, a timeout, a network failure) leaves the row as it
-//     is and returns refresh_failed.
+//     and the refresh tried once more. Only a second consecutive invalid_grant
+//     is a revocation: the row is removed and the result is auth_failed.
+//   * Anything else (invalid_request or any other error code, a 5xx, a
+//     timeout, a network failure) leaves the row as it is and returns
+//     refresh_failed. Deleting a credential is reserved for invalid_grant.
 // Added here: `force`, so concept2-push can refresh once after a 401 on a
 // token that looked fresh.
 import { C2AuthError, type C2Tokens } from "./client.ts";
@@ -70,7 +71,7 @@ export async function getFreshAccessToken(
     try {
       fresh = await refresh(presented);
     } catch (e) {
-      if (!(e instanceof C2AuthError)) return { status: "refresh_failed" };
+      if (!(e instanceof C2AuthError) || e.code !== "invalid_grant") return { status: "refresh_failed" };
       if (attempt === 2) {
         await store.remove(userId);
         return { status: "auth_failed" };

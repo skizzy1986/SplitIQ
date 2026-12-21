@@ -161,6 +161,7 @@ console.log("\nCB-04 the code exchange");
 {
   const quiet: [string, Reply][] = [
     ["invalid_grant", { status: 400, body: { error: "invalid_grant" } }],
+    ["invalid_request", { status: 400, body: { error: "invalid_request" } }],
     ["a 401 without a grant code", { status: 401, body: {} }],
     ["a 200 without tokens", { status: 200, body: { token_type: "Bearer" } }],
   ];

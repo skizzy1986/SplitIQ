@@ -82,132 +82,8 @@ export default function MobileSessionLog() {
     fontFamily: 'inherit',
   };
 
-  return (
-    <div
-      style={{
-        padding: '16px 16px 24px',
-        background: THEME.bg,
-        minHeight: '100vh',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <span
-          style={{
-            fontSize: 13,
-            fontWeight: 700,
-            letterSpacing: 2,
-            color: THEME.positive,
-          }}
-        >
-          <Trans comment="Screen heading, all capitals">SESSIONS</Trans>
-        </span>
-        <span style={{ fontSize: 11, color: THEME.muted }}>
-          <Plural
-            value={count}
-            one={`${count} logged`}
-            other={`${count} logged`}
-          />
-        </span>
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'row',
-          gap: 8,
-          marginBottom: 16,
-          marginTop: 12,
-        }}
-      >
-        {FILTERS.map(({ id: f, label }) => {
-          const isActive = activeFilter === f;
-          return (
-            <button
-              key={f}
-              onClick={() => setActiveFilter(f)}
-              style={{
-                ...pillBase,
-                background: isActive ? THEME.positive : THEME.raised,
-                color: isActive ? THEME.bg : THEME.muted,
-                fontWeight: isActive ? 700 : 400,
-              }}
-            >
-              {i18n._(label)}
-            </button>
-          );
-        })}
-      </div>
-
-      {isLoading && (
-        <div
-          style={{
-            textAlign: 'center',
-            color: THEME.muted,
-            marginTop: 40,
-            fontSize: 12,
-          }}
-        >
-          <Trans>Loading…</Trans>
-        </div>
-      )}
-
-      {error && (
-        <div
-          style={{
-            textAlign: 'center',
-            color: THEME.critical,
-            marginTop: 40,
-            fontSize: 12,
-          }}
-        >
-          <Trans>Failed to load sessions</Trans>
-        </div>
-      )}
-
-      {!isLoading && !error && filtered.length === 0 && (
-        <div
-          style={{
-            textAlign: 'center',
-            color: THEME.muted,
-            marginTop: 40,
-            fontSize: 12,
-          }}
-        >
-          <Trans>No sessions found</Trans>
-          <div style={{ marginTop: 16 }}>
-            {LogForm ? (
-              <LogForm />
-            ) : (
-              <Button
-                onClick={() =>
-                  import('../../components/LogSessionForm.jsx').then((mod) =>
-                    setLogForm(() => mod.default)
-                  )
-                }
-              >
-                <Trans>Log a session</Trans>
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {isConcept2Enabled() ? (
-        <Concept2SessionState>{(c2) => renderRows(c2)}</Concept2SessionState>
-      ) : (
-        renderRows(null)
-      )}
-    </div>
-  );
-
   // c2: null, or { pushes, needsReconnect } once Concept2 is connected (#1002).
-  function renderRows(c2) {
+  const renderRows = (c2) => {
     return filtered.map((s) => {
       const dot = typeColor(s.type);
       const isStrength = (s.type ?? '').toLowerCase().includes('strength');
@@ -358,5 +234,129 @@ export default function MobileSessionLog() {
         </Fragment>
       );
     });
-  }
+  };
+
+  return (
+    <div
+      style={{
+        padding: '16px 16px 24px',
+        background: THEME.bg,
+        minHeight: '100vh',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
+        <span
+          style={{
+            fontSize: 13,
+            fontWeight: 700,
+            letterSpacing: 2,
+            color: THEME.positive,
+          }}
+        >
+          <Trans comment="Screen heading, all capitals">SESSIONS</Trans>
+        </span>
+        <span style={{ fontSize: 11, color: THEME.muted }}>
+          <Plural
+            value={count}
+            one={`${count} logged`}
+            other={`${count} logged`}
+          />
+        </span>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'row',
+          gap: 8,
+          marginBottom: 16,
+          marginTop: 12,
+        }}
+      >
+        {FILTERS.map(({ id: f, label }) => {
+          const isActive = activeFilter === f;
+          return (
+            <button
+              key={f}
+              onClick={() => setActiveFilter(f)}
+              style={{
+                ...pillBase,
+                background: isActive ? THEME.positive : THEME.raised,
+                color: isActive ? THEME.bg : THEME.muted,
+                fontWeight: isActive ? 700 : 400,
+              }}
+            >
+              {i18n._(label)}
+            </button>
+          );
+        })}
+      </div>
+
+      {isLoading && (
+        <div
+          style={{
+            textAlign: 'center',
+            color: THEME.muted,
+            marginTop: 40,
+            fontSize: 12,
+          }}
+        >
+          <Trans>Loading…</Trans>
+        </div>
+      )}
+
+      {error && (
+        <div
+          style={{
+            textAlign: 'center',
+            color: THEME.critical,
+            marginTop: 40,
+            fontSize: 12,
+          }}
+        >
+          <Trans>Failed to load sessions</Trans>
+        </div>
+      )}
+
+      {!isLoading && !error && filtered.length === 0 && (
+        <div
+          style={{
+            textAlign: 'center',
+            color: THEME.muted,
+            marginTop: 40,
+            fontSize: 12,
+          }}
+        >
+          <Trans>No sessions found</Trans>
+          <div style={{ marginTop: 16 }}>
+            {LogForm ? (
+              <LogForm />
+            ) : (
+              <Button
+                onClick={() =>
+                  import('../../components/LogSessionForm.jsx').then((mod) =>
+                    setLogForm(() => mod.default)
+                  )
+                }
+              >
+                <Trans>Log a session</Trans>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {isConcept2Enabled() ? (
+        <Concept2SessionState>{(c2) => renderRows(c2)}</Concept2SessionState>
+      ) : (
+        renderRows(null)
+      )}
+    </div>
+  );
 }

@@ -23,10 +23,16 @@ export type C2Tokens = {
   scope: string | null;
 };
 
-/** Concept2 refused the grant itself (invalid_grant / invalid_request). */
+/**
+ * Concept2 refused the grant itself: invalid_grant only, the OAuth 2.0 code
+ * for a revoked, expired or already-used grant. invalid_request (and every
+ * other error code) says the request was malformed, not that the user's
+ * credential is dead, so it is a C2HttpError: tokens.ts would otherwise
+ * delete a working credential over it.
+ */
 export class C2AuthError extends Error {
-  code: "invalid_grant" | "invalid_request";
-  constructor(code: "invalid_grant" | "invalid_request") {
+  code: "invalid_grant";
+  constructor(code: "invalid_grant") {
     super(`concept2 auth rejected: ${code}`);
     this.name = "C2AuthError";
     this.code = code;
@@ -46,7 +52,8 @@ export type PostOutcome =
   | { kind: "created"; id: number | null }
   | { kind: "duplicate" }
   | { kind: "unauthorized" }
-  | { kind: "rejected"; fields: string[] }
+  | { kind: "forbidden" }
+  | { kind: "rejected"; status: 400 | 422; fields: string[] }
   | { kind: "rate_limited" }
   | { kind: "upstream"; status: number }
   | { kind: "timeout" }
@@ -88,7 +95,7 @@ async function postToken(
 
   if (!res.ok) {
     const code = isObject(body) ? body.error : undefined;
-    if ((res.status === 400 || res.status === 401) && (code === "invalid_grant" || code === "invalid_request")) {
+    if ((res.status === 400 || res.status === 401) && code === "invalid_grant") {
       throw new C2AuthError(code);
     }
     throw new C2HttpError(res.status, what);
@@ -188,9 +195,12 @@ export async function postResult(
   }
   if (status === 409) return { kind: "duplicate" };
   if (status === 401) return { kind: "unauthorized" };
+  // 403: the token is accepted but not allowed to write results (scope
+  // withdrawn, account changed). Only a fresh consent fixes it.
+  if (status === 403) return { kind: "forbidden" };
   if (status === 400 || status === 422) {
     const errors = isObject(body) ? body.errors : undefined;
-    return { kind: "rejected", fields: isObject(errors) ? Object.keys(errors) : [] };
+    return { kind: "rejected", status, fields: isObject(errors) ? Object.keys(errors) : [] };
   }
   if (status === 429) return { kind: "rate_limited" };
   return { kind: "upstream", status };

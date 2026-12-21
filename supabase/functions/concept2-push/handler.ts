@@ -214,8 +214,13 @@ export async function handlePush(
       case "duplicate":
         await markSent(null, true);
         return ok200({ status: "sent", result_id: null, duplicate: true, already_sent: false });
+      case "forbidden":
+        // The token is not allowed to write results: only a reconnect fixes
+        // it. Reported, because it should not happen with results:write.
+        await capture(new Error("concept2 result post forbidden: HTTP 403"), "post", 403);
+        return await reconnect();
       case "rejected":
-        await capture(new Error("concept2 result rejected"), "post", 422);
+        await capture(new Error(`concept2 result rejected: HTTP ${posted.status}`), "post", posted.status);
         return await failed("rejected", false, posted.fields);
       case "rate_limited":
         return await failed("rate_limited", true);

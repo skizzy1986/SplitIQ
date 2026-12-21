@@ -121,6 +121,76 @@ describe('Concept2PushControl', () => {
     expect(mutate).toHaveBeenCalledWith(7);
   });
 
+  it('a rejected answer is permanent: no Retry, no "try again"', () => {
+    mutation = {
+      ...idle(),
+      isSuccess: true,
+      data: {
+        status: 'failed',
+        reason: 'rejected',
+        retryable: false,
+        fields: ['distance'],
+      },
+    };
+    render(<Concept2PushControl session={live()} push={null} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Concept2: Failed');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(
+      screen.getByText(/Concept2 refused this result/)
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/try again|distance/i);
+  });
+
+  it('a non-retryable upstream answer is permanent too', () => {
+    mutation = {
+      ...idle(),
+      isSuccess: true,
+      data: { status: 'failed', reason: 'upstream', retryable: false },
+    };
+    render(
+      <Concept2PushControl
+        session={live()}
+        push={{ status: 'failed', last_error_code: 'upstream' }}
+      />
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(
+      screen.getByText(/Concept2 did not accept this result/)
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/try again/i);
+  });
+
+  it('a retryable upstream answer keeps Retry', () => {
+    mutation = {
+      ...idle(),
+      isSuccess: true,
+      data: { status: 'failed', reason: 'upstream', retryable: true },
+    };
+    render(<Concept2PushControl session={live()} push={null} />);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+    expect(screen.getByText(/Try again later/)).toBeInTheDocument();
+  });
+
+  it('a stored rejected row is permanent; a stored upstream row keeps Retry', () => {
+    const { rerender } = render(
+      <Concept2PushControl
+        session={live()}
+        push={{ status: 'failed', last_error_code: 'rejected' }}
+      />
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(
+      screen.getByText(/Concept2 refused this result/)
+    ).toBeInTheDocument();
+    rerender(
+      <Concept2PushControl
+        session={live()}
+        push={{ status: 'failed', last_error_code: 'upstream' }}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
   it('AC9: a request that never reached the server says so', () => {
     mutation = { ...idle(), isError: true };
     render(<Concept2PushControl session={live()} push={null} />);

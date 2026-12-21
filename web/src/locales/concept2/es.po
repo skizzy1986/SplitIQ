@@ -46,6 +46,10 @@ msgid "Concept2 could not be connected. {why}"
 msgstr "No se pudo conectar Concept2. {why}"
 
 #: src/components/Concept2PushControl.jsx
+msgid "Concept2 did not accept this result. Sending it again will not help."
+msgstr "Concept2 no aceptó este resultado. Volver a enviarlo no servirá."
+
+#: src/components/Concept2PushControl.jsx
 msgid "Concept2 did not answer in time. It may not have the result. Try again."
 msgstr "Concept2 no respondió a tiempo. Puede que no tenga el resultado. Inténtalo de nuevo."
 
@@ -76,13 +80,13 @@ msgstr "Conexión con Concept2 Logbook"
 msgid "Concept2 no longer accepts the saved sign-in. Reconnect to send sessions again."
 msgstr "Concept2 ya no acepta el inicio de sesión guardado. Vuelve a conectar para enviar sesiones de nuevo."
 
+#: src/components/Concept2PushControl.jsx
+msgid "Concept2 refused this result, so it was not sent. Sending it again will not help."
+msgstr "Concept2 rechazó este resultado, así que no se envió. Volver a enviarlo no servirá."
+
 #: src/utils/concept2Callback.js
 msgid "Concept2 rejected the connection attempt. Try connecting again."
 msgstr "Concept2 rechazó el intento de conexión. Intenta conectar de nuevo."
-
-#: src/components/Concept2PushControl.jsx
-msgid "Concept2 rejected this result."
-msgstr "Concept2 rechazó este resultado."
 
 #. Concept2 push status line; the status follows. Concept2 is a name: keep it
 #: src/components/Concept2PushControl.jsx

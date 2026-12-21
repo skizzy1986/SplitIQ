@@ -363,6 +363,32 @@ console.log("\nCP-06 tokens (AC7, AC8)");
   check("CP-06 no token row -> reconnect_required, claim released",
     same((await n.run()).body, { status: "reconnect_required" }) && n.push() === undefined && n.net.calls.length === 0);
 
+  // invalid_request is not a revocation: two of them keep the credential.
+  const q = setup({
+    tokens: tokensRow({ expires_at: iso(NOW - 1) }),
+    token: [{ status: 400, body: { error: "invalid_request" } }, { status: 400, body: { error: "invalid_request" } }],
+  });
+  const qr = await q.run();
+  check("CP-06 invalid_request (twice queued) -> failed upstream retryable; token row and connection left in place",
+    same(qr.body, { status: "failed", reason: "upstream", retryable: true }) &&
+      q.db.rowsOf("concept2_tokens").length === 1 &&
+      q.db.rowsOf("concept2_tokens")[0].refresh_token === "c2-SECRET-refresh-0" &&
+      q.db.rowsOf("concept2_connections")[0].needs_reconnect === false &&
+      !q.db.log.some((c) => c.table === "concept2_tokens" && c.op === "delete") &&
+      q.push()?.status === "failed" && q.net.calls.filter((c) => c.url.includes("/results")).length === 0,
+    { body: qr.body, tables: q.db.tables });
+
+  // 403 on the POST: the token cannot write results; reconnect.
+  const fb = setup({ results: [{ status: 403 }] });
+  const fbr = await fb.run();
+  check("CP-06 403 -> reconnect_required, needs_reconnect set, claim released by claim_id, token kept, reported",
+    same(fbr.body, { status: "reconnect_required" }) &&
+      fb.db.rowsOf("concept2_connections")[0].needs_reconnect === true && fb.push() === undefined &&
+      fb.db.log.some((c) => c.table === "concept2_pushes" && c.op === "delete" && c.filters[1]?.[1] === "claim_id") &&
+      fb.db.rowsOf("concept2_tokens").length === 1 &&
+      fb.net.calls.filter((c) => c.url.includes("/results")).length === 1 &&
+      fb.sink.captured.length === 1 && fb.sink.captured[0].context.status === 403, { body: fbr.body, push: fb.push() });
+
   // A transient refresh failure keeps the credential and fails retryably.
   const h = setup({ tokens: tokensRow({ expires_at: iso(NOW - 1) }), token: [{ status: 503 }] });
   const hr = await h.run();
@@ -389,6 +415,8 @@ console.log("\nCP-07 failures are never Sent (AC9)");
       { status: "failed", reason: "rejected", retryable: false, fields: ["distance"] },
       true,
     ],
+    ["400", { status: 400, raw: "bad" }, { status: "failed", reason: "rejected", retryable: false, fields: [] }, true],
+    ["410", { status: 410 }, { status: "failed", reason: "upstream", retryable: false }, true],
   ];
   for (const [name, reply, want, reported] of cases) {
     const t = setup({ results: [reply] });
@@ -397,6 +425,10 @@ console.log("\nCP-07 failures are never Sent (AC9)");
       r.status === 200 && same(r.body, want) && t.push()?.status === "failed" &&
         t.push()?.last_error_code === want.reason && t.push()?.sent_at == null, { body: r.body, push: t.push() });
     check(`CP-07 ${name} ${reported ? "is" : "is not"} reported`, (t.sink.captured.length > 0) === reported, t.sink.captured);
+    if (reported) {
+      check(`CP-07 ${name} is reported with the actual upstream status`,
+        t.sink.captured[0]?.context.status === (reply as { status: number }).status, t.sink.captured);
+    }
   }
 }
 

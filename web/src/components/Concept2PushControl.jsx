@@ -34,8 +34,12 @@ function useCopy() {
       network: t`Could not reach Concept2. Check the connection and try again.`,
       upstream: t`Concept2 had a problem. Try again later.`,
       rate_limited: t`Concept2 is busy. Try again in a few minutes.`,
-      rejected: t`Concept2 rejected this result.`,
       unexpected: t`Something went wrong sending. Try again.`,
+    },
+    // A failure Concept2 will repeat: no Retry, and no "try again".
+    permanent: {
+      rejected: t`Concept2 refused this result, so it was not sent. Sending it again will not help.`,
+      upstream: t`Concept2 did not accept this result. Sending it again will not help.`,
     },
     reconnect: t`Reconnect Concept2 in Settings.`,
     inFlight: t`Already sending. Check back in a moment.`,
@@ -70,10 +74,25 @@ export default function Concept2PushControl({
 
   let state = concept2PushState(push, now);
   if (answer?.status === 'sent') state = 'sent';
+  // The answer can land before the push row refetches.
+  if (answer?.status === 'failed' && state === 'not_sent') state = 'failed';
   if (mutation.isPending) state = 'sending';
 
   // Imported history is never offered; a session already sent still says so.
   if (eligibility.reason === 'not_eligible' && state !== 'sent') return null;
+
+  // A failure that a retry cannot fix. The answer says so (retryable:false:
+  // `rejected`, or `upstream` for a 4xx). A stored row keeps only
+  // last_error_code, so from the row only `rejected` reads as permanent;
+  // `upstream` there also covers a 5xx, which a retry can fix, and a retry
+  // of a 4xx only fails again, so it keeps Retry.
+  const permanent =
+    state === 'failed' &&
+    (answer?.status === 'failed'
+      ? answer.retryable === false
+      : push?.last_error_code === 'rejected');
+  const permanentReason =
+    answer?.status === 'failed' ? answer.reason : push?.last_error_code;
 
   const reconnect =
     needsReconnect ||
@@ -93,6 +112,9 @@ export default function Concept2PushControl({
       tone = 'critical';
     } else if (answer?.status === 'in_flight') {
       message = copy.inFlight;
+    } else if (permanent) {
+      message = copy.permanent[permanentReason] ?? copy.permanent.upstream;
+      tone = 'critical';
     } else if (answer?.status === 'failed') {
       message = copy.failed[answer.reason] ?? copy.failed.unexpected;
       tone = 'critical';
@@ -155,7 +177,7 @@ export default function Concept2PushControl({
             </span>
           </Trans>
         </span>
-        {state !== 'sent' && (
+        {state !== 'sent' && !permanent && (
           <button
             type="button"
             onClick={() => {

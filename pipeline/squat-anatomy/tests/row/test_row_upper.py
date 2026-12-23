@@ -389,7 +389,7 @@ def test_five_muscles_of_the_trunk_take_no_weight_from_the_bone_they_borrowed_fr
         assert np.array_equal(getattr(whole_rig, f'{key}_bw')[same], getattr(rig, f'{key}_bw')[same]), key
     assert whole_rig.lb_frames == rig.lb_frames and np.array_equal(whole_rig.lb, rig.lb)
     assert sum(n for n, *_ in TAKEN_OUT.values()) == 458
-    # NO_SHARE acts before the stage's table before, so the growth the stage holds each of its muscles to is the
+    # NO_SHARE acts before the stage's first table, so the growth the stage holds each of its muscles to is the
     # growth without the share. The five grow no more than with it (above); the sixth, the trapezius's transverse
     # part (#956), grows 1.1392 against 1.1390 with it: the same at the two decimals the stage's rule compares
     m = names.index('Trapezius (transverse part)')

@@ -1,5 +1,11 @@
 # Changelog
 
+## Rowing: five trunk muscles stop following the shoulder (#998, December 2026)
+- Five muscles of the trunk and the neck no longer take weight from a bone they are not on (`row/model/upper.py`, `NO_SHARE`): serratus posterior superior, iliocostalis cervicis, iliocostalis lumborum and longissimus thoracis take none from the shoulder blade, and scalenus anterior none from the collarbone. Gray (1918) gives each its ends on the spine, the ribs or the pelvis; the passages are in `docs/row/REFERENCES.md`. 458 vertices change, the furthest by 15.8 mm. Three of the five now ride the thorax alone and are held rigid, fourteen muscles in all.
+- Every other muscle is written as before, byte for byte, and the pinned misses and thigh rows are unchanged. The motion file is unchanged; the body file and the manifest are re-pinned.
+- Two shares of the same kind stay and are listed in `docs/SIMPLIFICATIONS.md`: the collarbone's on the trapezius's transverse part and on serratus anterior. Without it each would sit more than 3.0 mm inside the collarbone.
+- The squat page is unchanged.
+
 ## Rowing: the arm's pose (#956, December 2026)
 - The rowing arm is solved again, inside a human range at every joint and every sample: the shoulder, the elbow about its own hinge, the forearm's turn, the wrist's bend and tilt, each finger joint and the thumb with its base joint, which the hand did not have (`row/model/armrow.py`, `row/model/rowarm.py`). Each range is a measured one, with five exceptions, all listed as design numbers. Two have no source: the shoulder's plane of elevation and the thumb base's reach past the index finger. Three are held tighter than their source: the thumb's end joint may not bend backward (the source measures 12°), the wrist's tilt is held to 20° either way (measured: 28° toward the little finger and 23.9° toward the thumb), and the wrist's bend to 0.1° toward the back of the hand and to measured rowers' mean bend toward the palm (measured range: 62.7° and 70.3°). The pose is steered toward measured rowers' arms and its drive is scored against them (Ertel et al. 2023, read off the paper's graphs).
 - The handle rides one line from the catch's height to the breastbone's lower end at the finish; the elbow finishes at 136.8° with the handle on the body.

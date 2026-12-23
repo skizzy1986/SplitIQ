@@ -267,9 +267,11 @@ def test_the_upper_body_rows_are_read_from_the_committed_cache_and_lists(text, u
 def test_the_rows_on_the_muscles_left_out_are_read_from_the_cache_and_the_built_folder(text):
     """#956: what the data leaves out and what it holds, that no pinned row is a left-out muscle's, and the blend's
     side: no pair of frames the two written sets blend changes side, and with the weights upper.npz keeps for them
-    the muscles left out would, three times a stroke."""
+    the muscles left out would, three times a stroke. #998: lb as written blends one pair of frames fewer, the
+    thorax with the shoulder blade, which no vertex of lb names any more; a row for each muscle of NO_SHARE."""
     rows = dict(_table(text, "## The muscles left out, and the blend's side"))
     fine = 'none changes side; none turns too far in a step to show its side; '
+    trunk = 'pelvis_rest, L5, L4, L3, L2, L1, thorax'
     assert rows == {
         'Left out of the data (row/withheld.py): not judged, repaired, pinned or written':
             '46 muscles, 16877 vertices (st 15595, lb 1282)',
@@ -280,7 +282,7 @@ def test_the_rows_on_the_muscles_left_out_are_read_from_the_cache_and_the_built_
         "The blend's side, st as written":
             f'6 pairs of frames; {fine}the widest, thorax and scapula_r, 17.3° apart at sample 20',
         "The blend's side, lb as written":
-            f'23 pairs of frames; {fine}the widest, pelvis_rest and L4, 27.9° apart at sample 3',
+            f'22 pairs of frames; {fine}the widest, pelvis_rest and L4, 27.9° apart at sample 3',
         "The blend's side, st of the muscles left out, with the weights upper.npz keeps for them":
             '22 pairs of frames; 2432 of 15595 vertices, in 17 muscles, blend a pair that changes side (between '
             'samples 27 and 28, 29 and 30, 33 and 34); 2432 of 15595 vertices, in 17 muscles, blend a pair that turns '
@@ -291,4 +293,9 @@ def test_the_rows_on_the_muscles_left_out_are_read_from_the_cache_and_the_built_
             '27 and 28, 29 and 30, 33 and 34); 434 of 1282 vertices, in 1 muscle, blend a pair that turns too far in '
             'a step to show its side (between samples 11 and 12, 12 and 13, 13 and 14, 26 and 27, 32 and 33, 34 and '
             '35); the widest, L1 and humerus_r, 179.9° apart half-way from sample 29 to 30',
-        'Trapezius (transverse part): no weight from humerus_r': '422 vertices, on thorax, clavicle_r, scapula_r'}
+        'Trapezius (transverse part): no weight from humerus_r': '422 vertices, on thorax, clavicle_r, scapula_r',
+        'Serratus posterior superior: no weight from scapula_r': '168 vertices, on thorax',
+        'Iliocostalis cervicis: no weight from scapula_r': '81 vertices, on thorax',
+        'Iliocostalis lumborum: no weight from scapula_r': f'623 vertices, on {trunk}',
+        'Longissimus thoracis: no weight from scapula_r': f'968 vertices, on {trunk}',
+        'Scalenus anterior: no weight from clavicle_r': '81 vertices, on thorax'}

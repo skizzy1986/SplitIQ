@@ -19,8 +19,8 @@ to a muscle the row's data leaves out (row/withheld.py), so nothing drawn keeps 
 Starting weights. The squat's own: st_W for the st vertices it keeps; for the six rebuilt parts the two-frame
 weight upper3 gives each vertex, read back from upper3 itself by posing it with a pure translation of the humerus
 (a dual-quaternion blend of two transforms that differ by a translation t moves a vertex by its weight times t);
-for lb, upper3's smoothed proximity weights, the thorax's share spread over the trunk's two-frame blend. One share
-that no attachment backs is taken out of them (NO_SHARE, #956).
+for lb, upper3's smoothed proximity weights, the thorax's share spread over the trunk's two-frame blend. The shares
+of NO_SHARE, which no attachment backs, are taken out of them (#956, #998).
 
 Each set is stored as four slots per vertex (row/skinfixture.py:pack_slots) and posed from them: what is judged
 is what the web runtime will draw, to the quantisation step.
@@ -118,11 +118,22 @@ ATTACH = {
 }
 ANCHOR_W = 0.99                              # §2.9: a muscle's end is its vertices weighted at least this to a group
 
-# A share no attachment backs (#956): {muscle: the frames it takes no weight from}. The squat's weights are spread by
-# nearness to bone, and give some vertices of the trapezius's transverse part a few hundredths of the humerus, on
+# The shares no attachment backs: {muscle: the frames it takes no weight from}. The squat's weights are spread by
+# nearness to bone. They give some vertices of the trapezius's transverse part a few hundredths of the humerus, on
 # which the muscle has no fibre: Gray (1918) inserts its middle fibers into the acromion and the spine of the scapula
-# (row/references.py, gray1918). On the stroke's arm that share changed the side the blend takes the humerus on.
-NO_SHARE = {'Trapezius (transverse part)': ('humerus_r',)}
+# (row/references.py, gray1918). On the stroke's arm that share changed the side the blend takes the humerus on (#956).
+# They give four muscles of the back a share of the shoulder blade and scalenus anterior a share of the collarbone,
+# and the stroke moves both bones: with the share a vertex was drawn up to 15.79 mm from where the bones its muscle
+# is on carry it (#998). Gray gives each of the five its ends on the spine, the ribs or the pelvis, and names
+# neither bone among them (the same entry, one quote a muscle; his Longissimus dorsi is the thoracic part). Two
+# shares of the same kind stay, both of the collarbone: without it the trapezius's transverse part and serratus
+# anterior each sit more than 3.0 mm inside that bone (docs/SIMPLIFICATIONS.md, #998).
+NO_SHARE = {'Trapezius (transverse part)': ('humerus_r',),
+            'Serratus posterior superior': ('scapula_r',),
+            'Iliocostalis cervicis': ('scapula_r',),
+            'Iliocostalis lumborum': ('scapula_r',),
+            'Longissimus thoracis': ('scapula_r',),
+            'Scalenus anterior': ('clavicle_r',)}
 
 
 @dataclass(frozen=True, eq=False)

@@ -74,6 +74,13 @@ def rig(shipped, ctx, armik_cache, need_stl):
     return model_upper.rig(shipped, ctx, model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk))
 
 
+@pytest.fixture(scope='module')
+def whole_rig(shipped, ctx, armik_cache, need_stl):
+    """The rig on the squat's weights as they are: no share of NO_SHARE taken out."""
+    need_stl(STL_BUILD)
+    return model_upper.rig(shipped, ctx, model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk), no_share={})
+
+
 def test_at_the_base_configuration_st_and_lb_rest_where_they_are(rig):
     I = {n: np.eye(4) for n in set(model_upper.ST_FRAMES) | set(rig.lb_frames)}
     st, lb = model_upper.pose(rig, I)
@@ -109,9 +116,12 @@ def test_the_bone_split_is_the_squats_thoraxR_at_rest_and_each_finger_bone_is_a_
         assert np.array_equal(rig.bones[g][0][rig.bones[g][2] == q], ctx.arm.HV[q]), q
 
 
-def test_the_lb_blend_is_the_chained_route_within_1_5_mm_at_the_catch(rig, shipped, ctx, stroke_cache, armik_cache):
+def test_the_lb_blend_is_the_chained_route_within_1_5_mm_at_the_catch(rig, whole_rig, shipped, ctx, stroke_cache,
+                                                                      armik_cache):
     """E4: the squat's lb set posed the spike's way (the arm in the thorax's space, then the trunk's two-frame
-    blend) against the one blend over the trunk and arm frames, quantised to four slots."""
+    blend) against the one blend over the trunk and arm frames, quantised to four slots. Both on the squat's weights
+    as they are; the rig that is written differs from that route only in the two muscles of lb that NO_SHARE takes
+    off the shoulder blade (#998), by up to 5.36 mm at the catch."""
     grip = model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk)
     _, _, L, WL, _ = model_upper.weights(ctx, grip)
     F = model_upper.arm_frames({n: stroke_cache['frames'][0, j] for j, n in enumerate(model_stroke.FRAMES)},
@@ -120,7 +130,11 @@ def test_the_lb_blend_is_the_chained_route_within_1_5_mm_at_the_catch(rig, shipp
     lbm = shipped.meta['lbs']
     chained = cs.blend_trunk(dqs(L, WL, list(C)), shipped.arr['lb_i0'], shipped.arr['lb_w'],
                              np.stack([F[n] for n in lbm['frames']]))
-    assert np.linalg.norm(model_upper.pose(rig, F)[1] - chained, axis=1).max() < 1.5e-3
+    assert np.linalg.norm(model_upper.pose(whole_rig, F)[1] - chained, axis=1).max() < 1.5e-3
+    names = [m['name'] for m in shipped.meta['muscles']]
+    off = np.linalg.norm(model_upper.pose(rig, F)[1] - chained, axis=1)
+    gave_up = np.isin(rig.lb_mid, [names.index(n) for n in ('Iliocostalis lumborum', 'Longissimus thoracis')])
+    assert off[~gave_up].max() < 1.5e-3 and round(off[gave_up].max() * 1e3, 2) == 5.36
 
 
 def test_every_attachment_names_a_muscle_of_its_set_frames_of_that_set_and_its_quote(rig, shipped):
@@ -138,7 +152,11 @@ def test_every_attachment_names_a_muscle_of_its_set_frames_of_that_set_and_its_q
         frames, W = (model_upper.ST_FRAMES, rig.st_W) if key == 'st' else (rig.lb_frames, rig.lb_W)
         assert set(drop) <= set(frames) and not W[rows][:, [list(frames).index(f) for f in drop]].any(), name
     assert set(quoted) == set(model_upper.ATTACH) | set(model_upper.NO_SHARE)
-    assert not set(model_upper.ATTACH) & set(model_upper.NO_SHARE)
+    # #998: scalenus anterior is in both tables on one quote, which gives its two ends; no muscle gives up a frame
+    # its own attachment row names
+    both = set(model_upper.ATTACH) & set(model_upper.NO_SHARE)
+    assert both == {'Scalenus anterior'}
+    assert all(set(model_upper.NO_SHARE[n]).isdisjoint(model_upper.ATTACH[n]) for n in both)
 
 
 def test_the_cached_growth_with_the_squats_weights_is_the_rigs(rig, upper_cache, stroke_cache, armik_cache):
@@ -267,26 +285,25 @@ def test_the_hand_that_is_drawn_is_the_hand_the_arm_solve_posed(upper_cache, arm
     assert arm_stroke.arms[0].CH['index'][2] == 17
 
 
-def test_the_trapezius_transverse_part_takes_no_weight_from_the_humerus(rig, shipped, ctx, armik_cache, stroke_cache,
-                                                                         motion_cache, upper_cache):
+def test_the_trapezius_transverse_part_takes_no_weight_from_the_humerus(rig, whole_rig, shipped, armik_cache,
+                                                                         stroke_cache, motion_cache, upper_cache):
     """#956 (NO_SHARE): the squat's weights give 36 of the part's 422 vertices 1 to 9 parts in 255 of the humerus,
     on which Gray (1918) gives the muscle no fibre. Without that share none of them changes the side its blend takes
     the humerus on (all 36 did), none moves more than 2.57 mm at any sample, and the muscle's deepest vertex in bone
-    is the 1.91 mm at sample 23 it was."""
+    is the 1.91 mm at sample 23 it was. What else NO_SHARE changes, and that nothing but its muscles changes, is
+    test_five_muscles_of_the_trunk_take_no_weight_from_the_bone_they_borrowed_from's."""
     from row import skinfixture as sf
     from row.model import motion
     from row.stages import upper as upper_stage
     names = [m['name'] for m in shipped.meta['muscles']]
-    grip = model_upper.grip_of(armik_cache['C'][0], ctx.skin.gk)
-    whole = model_upper.rig(shipped, ctx, grip, no_share={})
+    whole = whole_rig
     m, hum = names.index('Trapezius (transverse part)'), model_upper.ST_FRAMES.index('humerus_r')
     rows = np.flatnonzero(rig.st_mid == m)
     share = whole.st_W[rows, hum]
-    changed = np.flatnonzero((whole.st_bi != rig.st_bi).any(1) | (whole.st_bw != rig.st_bw).any(1))
+    changed = rows[((whole.st_bi != rig.st_bi).any(1) | (whole.st_bw != rig.st_bw).any(1))[rows]]
     assert len(rows) == 422 and len(changed) == 36 and np.array_equal(changed, rows[share > 0])
     assert sorted(set(np.round(share[share > 0] * 255).astype(int).tolist())) == [1, 2, 3, 4, 5, 6, 7, 9]
     assert not rig.st_W[rows, hum].any() and (rig.st_bw[rows].astype(int).sum(1) == 255).all()
-    assert np.array_equal(whole.lb_bi, rig.lb_bi) and np.array_equal(whole.lb_bw, rig.lb_bw)
     assert np.array_equal(whole.st, rig.st) and np.array_equal(whole.st_idx, rig.st_idx)
     poses = upper_stage.poses(stroke_cache, armik_cache)
     rest = rig.st[changed]
@@ -309,28 +326,98 @@ def test_the_trapezius_transverse_part_takes_no_weight_from_the_humerus(rig, shi
     assert np.array_equal(upper_cache['st_bi'][upper_cache['st_mid'] == m], rig.st_bi[rows])
 
 
-# docs/SIMPLIFICATIONS.md, row 32: the written muscles that take weight from the shoulder blade or the collarbone
-# without ending on it, as (muscle, frame): (its vertices with that share, the largest share in 255ths, and how far a
-# vertex would sit from where it is drawn with the share dropped and the rest renormalised, mm at 2 dp)
-BORROWED = {('Serratus posterior superior', 'scapula_r'): (120, 169, 15.79),
-            ('Iliocostalis cervicis', 'scapula_r'): (53, 119, 10.00),
-            ('Iliocostalis lumborum', 'scapula_r'): (47, 79, 3.19),
-            ('Longissimus thoracis', 'scapula_r'): (218, 68, 5.51),
-            ('Trapezius (transverse part)', 'clavicle_r'): (133, 227, 5.26),
-            ('Serratus anterior', 'clavicle_r'): (211, 149, 10.47),
-            ('Scalenus anterior', 'clavicle_r'): (20, 3, 0.11)}
+# #998: the shares NO_SHARE takes out of five muscles of the trunk and the neck, as (muscle, frame): (its vertices
+# that held the share, the largest share in 255ths, how far the furthest of them is drawn from where the share put
+# it (mm, 2 dp) and the sample, the muscle's deepest vertex in bone as written (mm, 2 dp) and the sample, its worst
+# surface growth with the share and without it (4 dp))
+TAKEN_OUT = {('Serratus posterior superior', 'scapula_r'): (120, 169, 15.79, 20, 2.59, 20, 1.0132, 1.0000),
+             ('Iliocostalis cervicis', 'scapula_r'): (53, 119, 10.00, 20, 0.13, 17, 1.0273, 1.0000),
+             ('Iliocostalis lumborum', 'scapula_r'): (47, 79, 3.19, 0, 1.27, 3, 1.1699, 1.1686),
+             ('Longissimus thoracis', 'scapula_r'): (218, 68, 5.51, 20, 1.94, 21, 1.1029, 1.0891),
+             ('Scalenus anterior', 'clavicle_r'): (20, 3, 0.11, 23, 1.39, 6, 1.0018, 1.0000)}
+
+
+def test_five_muscles_of_the_trunk_take_no_weight_from_the_bone_they_borrowed_from(rig, whole_rig, shipped,
+                                                                                   stroke_cache, armik_cache,
+                                                                                   upper_cache):
+    """#998 (NO_SHARE): the squat's proximity weights give four muscles of the back a share of the shoulder blade and
+    scalenus anterior a share of the collarbone, on which Gray (1918) gives none of them a fibre. Each gives the
+    share up on exactly the vertices that held it (120, 53, 47, 218 and 20) and nothing else changes: the rig differs
+    from the squat's weights in these five and in the trapezius's transverse part (#956) only. The cache writes the
+    rig's slots for the five; none sits more than 3.0 mm inside bone or misses the volume rule at any sample, none
+    grows its surface more than with the share, and the three left on the thorax alone are held rigid."""
+    from row.stages import upper as upper_stage
+    z, names = upper_cache, [m['name'] for m in shipped.meta['muscles']]
+    poses = upper_stage.poses(stroke_cache, armik_cache)
+    mids = z['mids'].tolist()
+    touched = {'st': np.flatnonzero(rig.st_mid == names.index('Trapezius (transverse part)')).tolist(), 'lb': []}
+    alone = set()
+    for (name, frame), (n, top, far, far_at, deep, deep_at, grew, grows) in TAKEN_OUT.items():
+        assert model_upper.NO_SHARE[name] == (frame,), name
+        m = names.index(name)
+        key, rows, _ = model_upper.muscle_rows(rig, m)
+        frames = model_upper.ST_FRAMES if key == 'st' else rig.lb_frames
+        was, now = getattr(whole_rig, f'{key}_W')[rows], getattr(rig, f'{key}_W')[rows]
+        share = was[:, list(frames).index(frame)]
+        differ = ((getattr(whole_rig, f'{key}_bi')[rows] != getattr(rig, f'{key}_bi')[rows]).any(1)
+                  | (getattr(whole_rig, f'{key}_bw')[rows] != getattr(rig, f'{key}_bw')[rows]).any(1))
+        assert (int((share > 0).sum()), int(round(share.max() * 255))) == (n, top), name
+        assert np.array_equal(differ, share > 0) and not now[:, list(frames).index(frame)].any(), name
+        assert (getattr(rig, f'{key}_bw')[rows].astype(int).sum(1) == 255).all(), name
+        touched[key] += rows.tolist()
+        if [f for f, used in zip(frames, now.any(0)) if used] == ['thorax']:
+            alone.add(name)
+        rest = getattr(rig, key)[rows][differ]
+        moved = [np.linalg.norm(dqs(rest, was[differ], Ms) - dqs(rest, now[differ], Ms), axis=1).max()
+                 for Ms in ([F[f] for f in frames] for F in poses)]
+        assert round(max(moved) * 1e3, 2) == far and max(moved) - moved[far_at] < 1e-12, name
+        # what is written: the rig's slots, inside both rules at every sample
+        cached = z[f'{key}_mid'] == m
+        assert np.array_equal(z[f'{key}_bi'][cached], getattr(rig, f'{key}_bi')[rows]), name
+        assert np.array_equal(z[f'{key}_bw'][cached], getattr(rig, f'{key}_bw')[rows]), name
+        j = mids.index(m)
+        depth = z['after_depth'][:, j]
+        assert round(float(depth.max()), 2) == deep and depth[deep_at] == depth.max(), name
+        assert not z['after_deep'][:, j].any() and not z['after_vol'][:, j].any(), name
+        with_share = model_upper.growth_table(whole_rig, poses, [m])[0][0]
+        assert (round(float(with_share), 4), round(float(z['after_growth'][j]), 4)) == (grew, grows), name
+        assert z['after_growth'][j] <= with_share and z['after_growth'][j] == z['before_growth'][j], name
+    for key in ('st', 'lb'):
+        same = np.ones(len(getattr(rig, f'{key}_mid')), bool)
+        same[touched[key]] = False
+        assert np.array_equal(getattr(whole_rig, f'{key}_bi')[same], getattr(rig, f'{key}_bi')[same]), key
+        assert np.array_equal(getattr(whole_rig, f'{key}_bw')[same], getattr(rig, f'{key}_bw')[same]), key
+    assert whole_rig.lb_frames == rig.lb_frames and np.array_equal(whole_rig.lb, rig.lb)
+    assert sum(n for n, *_ in TAKEN_OUT.values()) == 458
+    # NO_SHARE acts before the stage's table before, so the growth the stage holds each of its muscles to is the
+    # growth without the share. The five grow no more than with it (above); the sixth, the trapezius's transverse
+    # part (#956), grows 1.1392 against 1.1390 with it: the same at the two decimals the stage's rule compares
+    m = names.index('Trapezius (transverse part)')
+    with_share, written = model_upper.growth_table(whole_rig, poses, [m])[0][0], z['after_growth'][mids.index(m)]
+    assert (round(float(with_share), 4), round(float(written), 4)) == (1.1390, 1.1392)
+    assert model_upper.admissible([written], with_share) == [0]
+    held = {names[m] for m in z['rigid']}
+    assert alone == {'Serratus posterior superior', 'Iliocostalis cervicis', 'Scalenus anterior'}
+    assert alone <= held and len(held) == 14 and not {'Iliocostalis lumborum', 'Longissimus thoracis'} & held
+
+
+# docs/SIMPLIFICATIONS.md, row 32: the written muscles that still take weight from the collarbone without ending on
+# it, as (muscle, frame): (its vertices with that share, the largest share in 255ths, and how far a vertex would sit
+# from where it is drawn with the share dropped and the rest renormalised, mm at 2 dp)
+BORROWED = {('Trapezius (transverse part)', 'clavicle_r'): (133, 227, 5.26),
+            ('Serratus anterior', 'clavicle_r'): (211, 149, 10.47)}
 # and those that end on the bone they take weight from
 ENDS_THERE = {('Trapezius (transverse part)', 'scapula_r'), ('Trapezius (ascending part)', 'scapula_r'),
               ('Levator scapulae', 'scapula_r'), ('Serratus anterior', 'scapula_r'),
               ('Sternocleidomastoid', 'clavicle_r')}
 
 
-def test_the_written_muscles_take_no_weight_from_the_arm_and_seven_borrow_from_the_shoulder(upper_cache, shipped,
+def test_the_written_muscles_take_no_weight_from_the_arm_and_two_borrow_from_the_collarbone(upper_cache, shipped,
                                                                                            stroke_cache, armik_cache):
     """#956: no vertex of upper.npz's st or lb (what the build writes) takes weight from the upper arm, the forearm
-    or the hand, so nothing written follows the arm's pose. Twelve (muscle, bone) pairs take weight from the
-    shoulder blade or the collarbone; in seven the muscle does not end on that bone, and the register lists them
-    with these figures."""
+    or the hand, so nothing written follows the arm's pose. Seven (muscle, bone) pairs take weight from the shoulder
+    blade or the collarbone; in two the muscle does not end on that bone, and the register lists them with these
+    figures (#998 took the other five such shares out: TAKEN_OUT)."""
     from row.stages import upper as upper_stage
     z, names = upper_cache, [m['name'] for m in shipped.meta['muscles']]
     poses = upper_stage.poses(stroke_cache, armik_cache)
@@ -357,25 +444,32 @@ def test_the_written_muscles_take_no_weight_from_the_arm_and_seven_borrow_from_t
                 found[names[m], frame] = (int((share > 0).sum()), int(round(share.max() * 255)),
                                           round(moved * 1e3, 2))
     assert pairs == set(BORROWED) | ENDS_THERE
-    assert found == BORROWED and sum(n for n, _, _ in BORROWED.values()) == 802
+    assert found == BORROWED and sum(n for n, _, _ in BORROWED.values()) == 344
 
 
 # ---------------------------------------------------------------- #906: the trunk blend, the thigh list, the rigid rule
 
 # sha256 over the muscles' arrays of upper.npz as #759 committed them (that cache's own sha256 6c1ac4f1...8db0), with
 # st and lb cut to the muscles the row judges (#956; judge.cut, as stage upper cuts them): each array of KEPT, its
-# name then its bytes, leaving out lb's slots of the trunk blend's three muscles (#906) and st's slots of the
-# trapezius's transverse part (#956, NO_SHARE). The same recipe over the cache on main before #956, cut the same way,
-# gives this hash. The bone split is not in it: #956 gave each finger bone a group of its own, and
+# name then its bytes, leaving out lb's slots of the trunk blend's three muscles (#906) and the slots of NO_SHARE's
+# muscles: st's of the trapezius's transverse part (#956), and st's or lb's of the five of #998. The same recipe over
+# the cache on main before #998 gives this hash; with the five's slots in, that cache gave the hash this test held
+# before (05647e83...58cb), which the same recipe gave over the cache on main before #956, cut the same way. The
+# bone split is not in it: #956 gave each finger bone a group of its own, and
 # test_the_bone_split_is_the_squats_thoraxR_at_rest_and_each_finger_bone_is_a_group_of_its_own holds every bone to
 # the squat's rest, vertex for vertex. And each of the three's own slots (its lb_bi rows' bytes, then its lb_bw
 # rows')
 KEPT = ('st_rest', 'st_bi', 'st_bw', 'st_idx', 'st_mid', 'st_tw', 'st_frames', 'lb_rest', 'lb_bi', 'lb_bw', 'lb_idx',
         'lb_mid', 'lb_frames')
-KEPT_SHA256 = '05647e83500c9dbc629f27db4203e7da507759031b65f533a8382f6a731458cb'
+KEPT_SHA256 = '1c554bb4ffed08fac4299619f72710db834993d4aad9e942f85fa0a68de317e5'
 OWN_SLOTS_SHA256 = {'External oblique': 'f1f97a547b5e67b7b5c4d7eaf822063c0974fe9d0c2490bda4c1a2a634237566',
                     'Internal oblique': '2d3db54bb8be4ca0828e2468d80dbac22cb364df52d029a004cc934e3b4c2147',
                     'Quadratus lumborum': '92d0060eca56d54481563b16fc957305d83a61e51269167f7b9bfaf7c4e49d75'}
+# #998: the own slots (st_bi rows' bytes, then st_bw rows') of the two muscles that keep a share of the collarbone
+# (BORROWED), as the cache on main held them before #998
+STAYS_SLOTS_SHA256 = {
+    'Trapezius (transverse part)': '6b801c47afe7559ae562faa95e209d8a523bb7f6b984563762648763ecac2367',
+    'Serratus anterior': 'f04a2440e333b08448ec098f4009bd55e82cf36a439837b4b616d5c2d09b9d31'}
 CATCH = (45, 46, 47, 0, 1, 2, 3)        # the samples about the catch, where the thigh is in the front of the trunk
 
 
@@ -397,23 +491,31 @@ def _cache_rig(z):
 def test_only_the_trunk_blends_three_muscles_have_weights_other_than_before_906(upper_cache, shipped):
     """#906: rectus abdominis, iliocostalis thoracis and every other muscle the row judges keep the weights #759
     committed, byte for byte (the st and lb sets, lb's slots cut to every muscle but the three). One of the three
-    that fell back keeps its own slots from then too. #956 changed one thing in these arrays, and it is left out of
-    the hash: the trapezius's transverse part gave up the humerus's share
-    (test_the_trapezius_transverse_part_takes_no_weight_from_the_humerus)."""
+    that fell back keeps its own slots from then too. Since then only NO_SHARE has changed these arrays, and its
+    muscles' slots are left out of the hash: the trapezius's transverse part gave up the humerus's share (#956) and
+    five muscles of the trunk and the neck the shoulder blade's or the collarbone's (#998); the two tests on
+    NO_SHARE hold what each gave up. The two muscles that keep a share of the collarbone hold the slots they had
+    before #998."""
     import hashlib
 
     from row.model import trunkblend
     z, names = upper_cache, [m['name'] for m in shipped.meta['muscles']]
     ids = [names.index(n) for n in trunkblend.MUSCLES]
     three = np.isin(z['lb_mid'], ids)
-    transverse = z['st_mid'] == names.index('Trapezius (transverse part)')
-    rows = {'lb_bi': ~three, 'lb_bw': ~three, 'st_bi': ~transverse, 'st_bw': ~transverse}
-    assert (three.sum(), transverse.sum()) == (2419, 422)
+    gave_up = [names.index(n) for n in model_upper.NO_SHARE]
+    st_out, lb_out = np.isin(z['st_mid'], gave_up), np.isin(z['lb_mid'], gave_up)
+    rows = {'lb_bi': ~(three | lb_out), 'lb_bw': ~(three | lb_out), 'st_bi': ~st_out, 'st_bw': ~st_out}
+    assert (three.sum(), st_out.sum(), lb_out.sum(), (three & lb_out).sum()) == (2419, 422 + 330, 1591, 0)
     h = hashlib.sha256()
     for k in KEPT:
         h.update(k.encode())
         h.update(np.ascontiguousarray(z[k][rows[k]] if k in rows else z[k]).tobytes())
     assert h.hexdigest() == KEPT_SHA256
+    for n, pinned in STAYS_SLOTS_SHA256.items():
+        rows = z['st_mid'] == names.index(n)
+        assert hashlib.sha256(np.ascontiguousarray(z['st_bi'][rows]).tobytes()
+                              + np.ascontiguousarray(z['st_bw'][rows]).tobytes()).hexdigest() == pinned, n
+    assert set(STAYS_SLOTS_SHA256) == {n for n, _ in BORROWED}
     assert [int(m) for m in z['blend']] == ids
     for n, m, r in zip(trunkblend.MUSCLES, ids, z['blend_rung']):
         rows = z['lb_mid'] == m

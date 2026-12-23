@@ -327,8 +327,11 @@ REFS = {
                  'Lewis, Philadelphia: Lea & Febiger (public domain)',
         locator='archive.org/details/anatomyofhumanbo1918gray: its full OCR text, read in full by this project on '
                 '2026-12-01, not from the #753 record. Quoted as the text reads, whitespace collapsed and words broken '
-                'at a line end joined; one quote per muscle of row/model/upper.py:ATTACH, and one per muscle of its '
-                'NO_SHARE (#956), read in the same text on 2026-12-19',
+                'at a line end joined (so the OCR\'s "vertebrse" stands in one quote); one quote per muscle of '
+                'row/model/upper.py:ATTACH, and one per muscle of its NO_SHARE, read in the same text on 2026-12-19 '
+                '(#956: the trapezius\'s transverse part, p. 432) and on 2026-12-21 (#998: scalenus anterior, p. 396, '
+                'whose quote serves both tables; iliocostalis lumborum, iliocostalis cervicis and longissimus '
+                'thoracis, which Gray names Longissimus dorsi, p. 399; serratus posterior superior, p. 404)',
         read='FULL TEXT',
         quotes=(
             ('Trapezius (descending part)', 'It arises from the external occipital protuberance and the medial third '
@@ -350,7 +353,8 @@ REFS = {
             ('Scalenus anterior', 'It arises from the anterior tubercles of the transverse processes of the third, '
                                   'fourth, fifth, and sixth cervical vertebrae, and descending, almost vertically, is '
                                   'inserted by a narrow, flat tendon into the scalene tubercle on the inner border of the '
-                                  'first rib'),
+                                  'first rib, and into the ridge on the upper surface of the rib in front of the '
+                                  'subclavian groove.'),
             ('Teres major', 'which arises from the oval area on the dorsal surface of the inferior angle of the scapula '
                             '… end in a flat tendon, about 5 cm. long, which is inserted into the crest of the lesser '
                             'tubercle of the humerus.'),
@@ -421,6 +425,33 @@ REFS = {
                                       'upper borders of the angles of the lower six ribs … and are inserted into the '
                                       'upper borders of the angles of the upper six ribs and into the back of the '
                                       'transverse process of the seventh cervical vertebra.'),
+            ('Iliocostalis lumborum', 'The Sacrospinalis arises from the anterior surface of a broad and thick tendon, '
+                                      'which is attached to the medial crest of the sacrum, to the spinous processes of '
+                                      'the lumbar and the eleventh and twelfth thoracic vertebrae, and the supraspinal '
+                                      'ligament, to the back part of the inner lip of the iliac crests and to the '
+                                      'lateral crests of the sacrum … The muscular fibers form a large fleshy mass which '
+                                      'splits, in the upper lumbar region into three columns, viz., a lateral, the '
+                                      'Iliocostalis, an intermediate, the Longissimus, and a medial, the Spinalis. … The '
+                                      'Iliocostalis lumborum (Iliocostalis muscle; Sacrolumbalis muscle) is inserted, by '
+                                      'six or seven flattened tendons, into the inferior borders of the angles of the '
+                                      'lower six or seven ribs.'),
+            ('Iliocostalis cervicis', 'The Iliocostalis cervicis (Cervicalis ascendens) arises from the angles of the '
+                                      'third, fourth, fifth, and sixth ribs, and is inserted into the posterior tubercles '
+                                      'of the transverse processes of the fourth, fifth, and sixth cervical vertebrse.'),
+            ('Longissimus thoracis', 'The Longissimus dorsi is the intermediate and largest of the continuations of the '
+                                     'Sacrospinalis. In the lumbar region, where it is as yet blended with the '
+                                     'Iliocostalis lumborum, some of its fibers are attached to the whole length of the '
+                                     'posterior surfaces of the transverse processes and the accessory processes of the '
+                                     'lumbar vertebrae, and to the anterior layer of the lumbodorsal fascia. In the '
+                                     'thoracic region it is inserted, by rounded tendons, into the tips of the transverse '
+                                     'processes of all the thoracic vertebrae, and by fleshy processes into the lower '
+                                     'nine or ten ribs between their tubercles and angles.'),
+            ('Serratus posterior superior', 'It arises by a thin and broad aponeurosis from the lower part of the '
+                                            'ligamentum nuchae, from the spinous processes of the seventh cervical and '
+                                            'upper two or three thoracic vertebrae and from the supraspinal ligament. '
+                                            'Inclining downward and lateralward it becomes muscular, and is inserted, by '
+                                            'four fleshy digitations, into the upper borders of the second, third, '
+                                            'fourth, and fifth ribs, a little beyond their angles.'),
             ('Latissimus dorsi', 'It arises by tendinous fibers from the spinous processes of the lower six thoracic '
                                  'vertebrae and from the posterior layer of the lumbodorsal fascia … and is inserted into '
                                  'the bottom of the intertubercular groove of the humerus'),

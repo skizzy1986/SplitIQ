@@ -447,6 +447,60 @@ def test_the_written_muscles_take_no_weight_from_the_arm_and_two_borrow_from_the
     assert found == BORROWED and sum(n for n, _, _ in BORROWED.values()) == 344
 
 
+# docs/SIMPLIFICATIONS.md, row 32: why the two keep the share. Per muscle of BORROWED: a sample of the stroke, and
+# the muscle's deepest vertex in bone there (mm, 2 dp) as written and with the collarbone's share taken out as
+# NO_SHARE would take it; then the trapezius's part at a sample with that share moved to the shoulder blade, where
+# Gray (1918) puts its fibres. Each of the five depths is in the collarbone (clavicle_r:38); the stage allows 3.0 mm.
+WITHOUT = {'Trapezius (transverse part)': (20, 1.91, 4.00), 'Serratus anterior': (21, 2.87, 5.30)}
+MOVED = (23, 3.78)
+
+
+def test_without_the_collarbones_share_the_two_that_keep_it_would_sit_inside_the_collarbone(rig, shipped, upper_cache,
+                                                                                            stroke_cache, armik_cache,
+                                                                                            upper_reference):
+    """#998: the trapezius's transverse part and serratus anterior keep a share of the collarbone that no attachment
+    backs, because without it each would miss the stage's depth rule. Taken out as NO_SHARE takes a share out, the
+    trapezius's part sits 4.00 mm inside the collarbone and serratus anterior 5.30 mm; moved to the shoulder blade,
+    the trapezius's sits 3.78 mm inside. The stage's own table judges each at one pose. Neither muscle is repaired,
+    so the rig's slots for them are the cache's."""
+    import dataclasses
+
+    from row.skinfixture import pack_slots
+    from row.stages import upper as upper_stage
+    from row.thresholds import UPPER_MAX_DEPTH_MM
+    z, names = upper_cache, [m['name'] for m in shipped.meta['muscles']]
+    poses = upper_stage.poses(stroke_cache, armik_cache)
+    squat0 = judge.squat_body(shipped, 0, ('st', 'lb'))
+    nf = len(model_upper.ST_FRAMES)
+    cla, sca = model_upper.ST_FRAMES.index('clavicle_r'), model_upper.ST_FRAMES.index('scapula_r')
+
+    def deepest(bi, bw, m, s):
+        other = dataclasses.replace(rig, st_bi=bi, st_bw=bw, st_W=dense(bi, bw, nf))
+        t = upper_stage.table(shipped, other, [poses[s]], upper_reference, squat0, names, lambda *a: None, '', [m])
+        return round(float(t['depth'][0, 0]), 2), t['part_names'][t['part'][0, 0]]
+
+    for name, (s, written, out) in WITHOUT.items():
+        m = names.index(name)
+        rows, j = np.flatnonzero(rig.st_mid == m), z['mids'].tolist().index(m)
+        assert np.array_equal(z['st_bi'][z['st_mid'] == m], rig.st_bi[rows]), name
+        assert np.array_equal(z['st_bw'][z['st_mid'] == m], rig.st_bw[rows]), name
+        assert round(float(z['after_depth'][s, j]), 2) == written <= UPPER_MAX_DEPTH_MM, name
+        assert str(z['part_names'][z['after_part'][s, j]]) == 'clavicle_r:38', name
+        bi, bw, named = model_upper.without_shares(rig.st_bi, rig.st_bw, model_upper.ST_FRAMES, rows, ('clavicle_r',))
+        assert len(named) == BORROWED[name, 'clavicle_r'][0], name
+        assert deepest(bi, bw, m, s) == (out, 'clavicle_r:38') and out > UPPER_MAX_DEPTH_MM, name
+    m = names.index('Trapezius (transverse part)')
+    rows = np.flatnonzero(rig.st_mid == m)
+    W = rig.st_W[rows].copy()
+    named = W[:, cla] > 0
+    W[:, sca] += W[:, cla]
+    W[:, cla] = 0.0
+    bi, bw = rig.st_bi.copy(), rig.st_bw.copy()
+    bi[rows[named]], bw[rows[named]] = pack_slots(W[named])
+    s, moved = MOVED
+    assert named.sum() == 133 and deepest(bi, bw, m, s) == (moved, 'clavicle_r:38') and moved > UPPER_MAX_DEPTH_MM
+
+
 # ---------------------------------------------------------------- #906: the trunk blend, the thigh list, the rigid rule
 
 # sha256 over the muscles' arrays of upper.npz as #759 committed them (that cache's own sha256 6c1ac4f1...8db0), with

@@ -130,6 +130,14 @@ def motion_cache(paths):
 
 
 @pytest.fixture(scope='session')
+def upper_reference(shipped):
+    """The judge's reference for the upper body's two sets, from the shipped squat at its sample 0 (one collision
+    judgement of every vertex against every bone), once for the session."""
+    from row.model import judge
+    return judge.reference(shipped, ('st', 'lb'))
+
+
+@pytest.fixture(scope='session')
 def row_build(paths, tmp_path_factory):
     """python -m row build from the committed caches, once for the session, into a temporary folder: (the folder,
     the manifest and arrays core.datafile.read gives back)."""

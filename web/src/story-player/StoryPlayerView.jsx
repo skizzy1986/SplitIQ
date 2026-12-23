@@ -649,7 +649,8 @@ export default function StoryPlayerView({
   const isRest = stage === 'live' && tracker?.phase === 'rest';
   const isWarmup = stage === 'live' && !isRest && curMeta.role === 'warmup';
   const isCooldown = stage === 'live' && !isRest && curMeta.role === 'cooldown';
-  const isBriefing = stage === 'live' && tracker?.phase === 'ready';
+  const isBriefing =
+    stage === 'live' && tracker?.phase === 'ready' && !isWarmup;
 
   const elapsedTime = metrics?.elapsedTime ?? tracker?.last?.elapsedTime;
   const segDoneS =
@@ -663,7 +664,17 @@ export default function StoryPlayerView({
       ? rampBandForSegment(curSeg, segProgress, targetWatts, effectiveCp)
       : null;
 
-  const mainTotalS = 38 * 60 + warmupS + cooldownS;
+  const mainTotalS = list.reduce(
+    (sum, segment, index) =>
+      sum + segment.work + (index < list.length - 1 ? segment.rest : 0),
+    0
+  );
+  const warmupRest =
+    list.find((segment) => segment.role === 'warmup')?.rest ?? 0;
+  const cooldownWork =
+    list.find((segment) => segment.role === 'cooldown')?.work ?? 0;
+  const audioExtraS =
+    Math.max(0, 40 - warmupRest) + Math.max(0, 16 - cooldownWork);
   const dialLabel =
     stage === 'ready'
       ? i18n._(MAIN_SET_LBL)
@@ -725,7 +736,7 @@ export default function StoryPlayerView({
 
   const underDial =
     stage === 'ready'
-      ? `${formatDuration(mainTotalS + 56)} with briefing & finish`
+      ? `${formatDuration(mainTotalS + audioExtraS)} with briefing & finish`
       : null;
 
   const checkResults = manualResults ?? beatSnap.checkState?.results ?? {};

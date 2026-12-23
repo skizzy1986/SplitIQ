@@ -784,4 +784,58 @@ describe('StoryPlayerView (#1000)', () => {
       vi.useRealTimers();
     }
   });
+  it.each([
+    [0, 0, '38:00', '38:56'],
+    [300, 0, '44:00', '44:16'],
+    [0, 300, '43:00', '43:40'],
+    [300, 300, '49:00', '49:00'],
+    [600, 600, '59:00', '59:00'],
+  ])(
+    'derives the ready duration for warm-up %i and cool-down %i',
+    (warmup, cooldown, total, withAudio) => {
+      renderPlayer();
+      if (warmup) fireEvent.click(screen.getByTestId(`story-warmup-${warmup}`));
+      if (cooldown)
+        fireEvent.click(screen.getByTestId(`story-cooldown-${cooldown}`));
+      expect(screen.getByTestId('story-dial-clock')).toHaveTextContent(total);
+      expect(screen.getByTestId('story-under-dial')).toHaveTextContent(
+        `${withAudio} with briefing & finish`
+      );
+    }
+  );
+
+  it('shows the warm-up clock before and after the first stroke', () => {
+    const qc = new QueryClient();
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <I18nProvider i18n={i18n}>
+          <StoryPlayerView onExit={vi.fn()} />
+        </I18nProvider>
+      </QueryClientProvider>
+    );
+    pm5Mock.status = 'connected';
+    pm5Mock.metrics = {
+      elapsedTime: 0,
+      distance: 0,
+      workoutState: 0,
+      rowingState: 0,
+    };
+    const { rerender } = render(tree());
+    fireEvent.click(screen.getByTestId('story-warmup-300'));
+    fireEvent.click(screen.getByTestId('story-start-workout-btn'));
+    expect(screen.getByTestId('story-dial-label')).toHaveTextContent('Warm-up');
+    expect(screen.getByTestId('story-dial-clock')).toHaveTextContent('5:00');
+    pm5Mock.status = 'rowing';
+    pm5Mock.metrics = {
+      elapsedTime: 1,
+      distance: 4,
+      workoutState: 1,
+      rowingState: 1,
+      strokeRate: 19,
+    };
+    rerender(tree());
+    pm5Mock.metrics = { ...pm5Mock.metrics, elapsedTime: 30, distance: 100 };
+    rerender(tree());
+    expect(screen.getByTestId('story-dial-clock')).toHaveTextContent('4:30');
+  });
 });

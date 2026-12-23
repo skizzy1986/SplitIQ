@@ -28,7 +28,7 @@ const CHECK_TAG = msg({
 });
 const GUIDE_BRIEFING = msg({
   message:
-    'A 40-second dry-wit briefing plays once the PM5 connects and you press Start workout (or begin pulling).',
+    'Start plays a 40-second briefing. Pulling first plays the opening and starts the row.',
   comment: 'How it works bullet 1',
 });
 const GUIDE_CHECKS = msg({

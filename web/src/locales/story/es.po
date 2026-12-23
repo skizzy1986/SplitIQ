@@ -22,11 +22,6 @@ msgstr "3 × 12:00 · 1:00 descanso"
 msgid "38 min"
 msgstr "38 min"
 
-#. How it works bullet 1
-#: src/story-player/StoryModals.jsx
-msgid "A 40-second dry-wit briefing plays once the PM5 connects and you press Start workout (or begin pulling)."
-msgstr "Suena una introducción irónica de 40 segundos cuando el PM5 se conecta y pulsas Iniciar sesión (o empiezas a remar)."
-
 #. How it works bullet 4
 #: src/story-player/StoryModals.jsx
 msgid "Adjust Effort (% CP) before or during the row without resetting the PM5, beats, or rate checks."
@@ -274,6 +269,11 @@ msgstr "Cadencia simulada"
 #: src/components/train/StorySessions.jsx
 msgid "Start"
 msgstr "Iniciar"
+
+#. How it works bullet 1
+#: src/story-player/StoryModals.jsx
+msgid "Start plays a 40-second briefing. Pulling first plays the opening and starts the row."
+msgstr "Iniciar reproduce una introducción de 40 segundos. Remar primero reproduce la apertura y comienza la sesión."
 
 #. Primary CTA in Story Player ready state
 #: src/story-player/StoryPlayerView.jsx

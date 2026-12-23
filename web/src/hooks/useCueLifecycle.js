@@ -53,7 +53,15 @@ export function useCueLifecycle(status, saveState, storage) {
           if (first && r === 'started') markCuesOnboarded(storage);
         });
     } else if (status === 'finished' && before !== 'idle') {
-      if (!hasFinishAnnounced()) {
+      if (
+        isStorySession() &&
+        getEndReason() === 'manual' &&
+        hasFinishAnnounced()
+      ) {
+        loadRuntime().then((rt) => rt.getCueRuntime().player.cancelAll?.());
+        setBeatCaption(null);
+        clearBeatSession();
+      } else if (!hasFinishAnnounced()) {
         markFinishAnnounced();
         const manual = getEndReason() === 'manual';
         const session = getBeatSession();

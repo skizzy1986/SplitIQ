@@ -16,6 +16,7 @@ import {
   getVoiceOverride,
   markBeatConnected,
   markBeatDisconnected,
+  markFinishAnnounced,
   recordEndReason,
   selectBeatSession,
 } from '../../services/beatSessionState.js';
@@ -159,5 +160,17 @@ describe('useCueLifecycle — Story Sessions (#987)', () => {
     await act(async () => {});
 
     expect(rtMock.playLifecycle).not.toHaveBeenCalled();
+  });
+  it('clears the story and stops narration on manual End after the tail began', async () => {
+    const storage = makeStorage('dry');
+    selectBeatSession(EP01_ID, 'sig', EP01_MANIFEST);
+    const { rerender } = render(<Harness status="rowing" storage={storage} />);
+    markFinishAnnounced();
+    recordEndReason('manual');
+    rerender(<Harness status="finished" storage={storage} />);
+    await act(async () => {});
+    expect(rtMock.cancelAll).toHaveBeenCalled();
+    expect(getBeatSession().sessionId).toBeNull();
+    expect(getVoiceOverride()).toBeNull();
   });
 });

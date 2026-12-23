@@ -614,3 +614,8 @@
     animation: none !important;
   }
 }
+
+/* The Story player owns the phone screen; other Train modes retain navigation. */
+main:has(.sp-root):not(:has([hidden] .sp-root)) + div {
+  display: none !important;
+}

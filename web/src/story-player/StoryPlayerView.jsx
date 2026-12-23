@@ -48,6 +48,7 @@ import {
 import {
   createSplitTracker,
   tickRest,
+  restLeftOf,
   trackSample,
 } from '../live-erg/pm5Splits.js';
 import {
@@ -305,12 +306,6 @@ export default function StoryPlayerView({
   const [effortPct, setEffortPct] = useState(EFFORT_CP_DEFAULT);
   const [manualStage, setManualStage] = useState('ready'); // ready | live | done
   const pulledLive = status === 'rowing' || metrics?.rowingState === 1;
-  const stage =
-    status === 'finished' && summary
-      ? 'done'
-      : manualStage === 'ready' && pulledLive
-        ? 'live'
-        : manualStage;
   const [muted, setMuted] = useState(false);
   const [openModal, setOpenModal] = useState(null); // null | 'sheet' | 'guide'
   const [confirmExit, setConfirmExit] = useState(false);
@@ -326,7 +321,16 @@ export default function StoryPlayerView({
   const rateRef = useRef(simRate);
   const auditionTimer = useRef(null);
   const trackerRef = useRef(null);
+  const [manualResults, setManualResults] = useState(null);
+  const completedRef = useRef(false);
   const [tracker, setTracker] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  const stage = summary
+    ? 'done'
+    : manualStage === 'ready' &&
+        (pulledLive || (tracker && tracker.phase !== 'ready'))
+      ? 'live'
+      : manualStage;
 
   const targetWatts = useMemo(
     () => (cpAvailable ? effortWattsForCp(effectiveCp, effortPct) : null),
@@ -385,7 +389,7 @@ export default function StoryPlayerView({
   // Keep split tracker synced with live PM5 telemetry without resetting on effort slider changes.
   useEffect(() => {
     if (!trackerRef.current) {
-      trackerRef.current = createSplitTracker(workout);
+      trackerRef.current = createSplitTracker();
       setTracker(trackerRef.current);
     }
   }, [workout]);
@@ -393,7 +397,7 @@ export default function StoryPlayerView({
   // Re-initialise tracker only before rowing starts when warmup/cooldown structure changes.
   useEffect(() => {
     if (stage === 'ready') {
-      trackerRef.current = createSplitTracker(workout);
+      trackerRef.current = createSplitTracker();
       setTracker(trackerRef.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -410,7 +414,9 @@ export default function StoryPlayerView({
     if (stage !== 'live' || tracker?.phase !== 'rest') return;
     const id = setInterval(() => {
       if (!trackerRef.current) return;
-      const next = tickRest(trackerRef.current, workout, Date.now());
+      const time = Date.now();
+      setNow(time);
+      const next = tickRest(trackerRef.current, time);
       if (next !== trackerRef.current) {
         trackerRef.current = next;
         setTracker(next);
@@ -418,6 +424,24 @@ export default function StoryPlayerView({
     }, 500);
     return () => clearInterval(id);
   }, [stage, tracker?.phase, workout]);
+
+  useEffect(() => {
+    if (stage !== 'live' || tracker?.phase !== 'ready') return;
+    const id = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [stage, tracker?.phase]);
+
+  useEffect(() => {
+    if (
+      stage === 'live' &&
+      tracker?.phase === 'done' &&
+      tracker.source === 'phone' &&
+      !completedRef.current
+    ) {
+      completedRef.current = true;
+      finish?.();
+    }
+  }, [stage, tracker?.phase, tracker?.source, finish]);
 
   // Auto-arm briefing if athlete pulls on PM5 directly from ready state (AC 5).
   useEffect(() => {
@@ -533,6 +557,7 @@ export default function StoryPlayerView({
   };
 
   const handleConnect = () => {
+    if (connectBlocked) return;
     cues.unlock();
     unlockCueAudio();
     connectPM5?.();
@@ -570,6 +595,10 @@ export default function StoryPlayerView({
   };
 
   const connected = status === 'connected' || status === 'rowing';
+  const connectBlocked =
+    connected ||
+    ['scanning', 'choosing', 'connecting'].includes(status) ||
+    stage === 'done';
   const needsExitConfirm =
     connected ||
     stage === 'live' ||
@@ -584,6 +613,7 @@ export default function StoryPlayerView({
     } else {
       stopAudition();
       clearBeatSession();
+      if (stage === 'done') reset?.();
       onExit?.();
     }
   };
@@ -593,17 +623,31 @@ export default function StoryPlayerView({
     stopAudition();
     recordEndReason('manual');
     clearBeatSession();
+    reset?.();
     onExit?.();
   };
 
+  const hasWork =
+    metrics?.elapsedTime > 0 ||
+    metrics?.distance > 0 ||
+    tracker?.last?.elapsedTime > 0 ||
+    tracker?.last?.distance > 0;
   const handleEndSession = () => {
+    if (!hasWork) return;
+    setManualResults(getBeatSession().checkState?.results ?? {});
     recordEndReason('manual');
     finish?.();
     setManualStage('done');
   };
 
   async function handleSave() {
-    if (simulated || !isCurrentProducer() || !summary) return;
+    if (
+      simulated ||
+      !isCurrentProducer() ||
+      !summary ||
+      !(summary.elapsedTime > 0 || summary.distance > 0)
+    )
+      return;
     setSaveState('saving');
 
     const now = new Date();
@@ -729,29 +773,47 @@ export default function StoryPlayerView({
       : stage === 'done'
         ? formatElapsed(summary?.elapsedTime ?? 0)
         : isRest
-          ? formatDuration(Math.max(0, tracker?.restS ?? 60))
+          ? formatDuration(restLeftOf(tracker, now) ?? 60)
           : isBriefing
-            ? '0:40'
+            ? formatDuration(
+                Math.max(
+                  0,
+                  Math.min(
+                    40,
+                    40 -
+                      Math.floor(
+                        (now - (beatSnap.engineState?.readyAt ?? now)) / 1000
+                      )
+                  )
+                )
+              )
             : formatDuration(Math.max(0, segTotalS - segDoneS));
 
   const wattSuffix = cpAvailable ? ` · ${targetWatts} W` : '';
   const dialFoot =
-    stage === 'ready'
-      ? `${i18n._(STEADY_ROW_LBL)}${wattSuffix}`
-      : rampBand
-        ? `${isWarmup ? 'Warm-up' : 'Cool-down'} guide · ${rampBand.target} W (${rampBand.startW} → ${rampBand.endW} W)`
-        : stage === 'live' && (isWarmup || isCooldown) && !cpAvailable
-          ? isWarmup
-            ? i18n._(WARMUP_PHASE)
-            : i18n._(COOLDOWN_PHASE)
-          : `18–20 spm${wattSuffix}`;
+    stage === 'ready' ? (
+      `${i18n._(STEADY_ROW_LBL)}${wattSuffix}`
+    ) : rampBand ? (
+      <>
+        {isWarmup ? 'Warm-up' : 'Cool-down'} guide · {rampBand.target} W<br />(
+        {rampBand.startW} → {rampBand.endW} W)
+      </>
+    ) : stage === 'live' && (isWarmup || isCooldown) && !cpAvailable ? (
+      isWarmup ? (
+        i18n._(WARMUP_PHASE)
+      ) : (
+        i18n._(COOLDOWN_PHASE)
+      )
+    ) : (
+      `18–20 spm${wattSuffix}`
+    );
 
   const underDial =
     stage === 'ready'
       ? `${formatDuration(mainTotalS + 56)} with briefing & finish`
       : null;
 
-  const checkResults = beatSnap.checkState?.results ?? {};
+  const checkResults = manualResults ?? beatSnap.checkState?.results ?? {};
   const resolved = resolveStoryChecks(checkResults);
   const verdictInfo = VERDICT_COPY[resolved.verdict] ?? VERDICT_COPY.neutral;
   const activeCaption = auditioning ? auditionCaption : scripted.caption;
@@ -772,9 +834,7 @@ export default function StoryPlayerView({
           ? i18n._(DOWNLOAD_FAILED)
           : i18n._(DOWNLOAD_BTN);
 
-  const showPicker =
-    status === 'choosing' ||
-    Boolean(scanPhase && scanPhase !== 'idle' && !connected);
+  const showPicker = status === 'choosing';
 
   return (
     <div
@@ -817,6 +877,7 @@ export default function StoryPlayerView({
               data-testid="story-connect-pm5-btn"
               data-state={connected ? 'connected' : status}
               onClick={handleConnect}
+              disabled={connectBlocked}
             >
               {connected ? i18n._(PM5_CONNECTED_LBL) : i18n._(CONNECT_PM5_BTN)}
             </button>
@@ -1026,9 +1087,15 @@ export default function StoryPlayerView({
                     data-testid="story-live-caption"
                   >
                     {activeCaption ??
-                      (rampBand
-                        ? `${isWarmup ? 'Warm-up' : 'Cool-down'} guide · ${rampBand.target} W (${rampBand.startW} → ${rampBand.endW} W)`
-                        : 'Listening to the flywheel…')}
+                      (rampBand ? (
+                        <>
+                          {isWarmup ? 'Warm-up' : 'Cool-down'} guide ·{' '}
+                          {rampBand.target} W<br />({rampBand.startW} →{' '}
+                          {rampBand.endW} W)
+                        </>
+                      ) : (
+                        'Listening to the flywheel…'
+                      ))}
                   </p>
                 </div>
 
@@ -1127,6 +1194,9 @@ export default function StoryPlayerView({
                     type="button"
                     className="sp-btn"
                     data-testid="story-end-session-btn"
+                    disabled={
+                      !(metrics?.elapsedTime > 0 || metrics?.distance > 0)
+                    }
                     onClick={handleEndSession}
                   >
                     {i18n._(END_SESSION_BTN)}
@@ -1256,7 +1326,10 @@ export default function StoryPlayerView({
                         type="button"
                         className="sp-btn sp-btn-primary"
                         data-testid="story-save-btn"
-                        disabled={saveState === 'saving'}
+                        disabled={
+                          saveState === 'saving' ||
+                          !(summary?.elapsedTime > 0 || summary?.distance > 0)
+                        }
                         onClick={handleSave}
                       >
                         {saveState === 'saving'

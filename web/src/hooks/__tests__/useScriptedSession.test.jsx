@@ -84,6 +84,7 @@ beforeEach(() => {
   window.localStorage.setItem(CUES_ENABLED_KEY, '1');
   clearBeatSession();
   vi.clearAllMocks();
+  runtimeMock.hasScriptActivity.mockReturnValue(false);
 });
 
 afterEach(() => {
@@ -790,4 +791,32 @@ describe('useScriptedSession — Story warm-up briefing timing (#1000 AC 5, AC 7
       vi.useRealTimers();
     }
   });
+});
+
+it('offers the opening summons on a fresh direct first pull', async () => {
+  const { EP01_ID, EP01_MANIFEST, buildEp01Workout } =
+    await import('../../stories/ep01Dry.js');
+  const { markPlannerStarted } =
+    await import('../../services/beatSessionState.js');
+  const workout = buildEp01Workout(200);
+  selectBeatSession(EP01_ID, planSignatureOf(workout), EP01_MANIFEST);
+  const ready = { phase: 'ready', intervalNo: 1, source: 'phone', splits: [] };
+  const { rerender } = render(
+    <Harness tracker={ready} workout={workout} status="idle" metrics={null} />
+  );
+  act(() => markPlannerStarted());
+  rerender(
+    <Harness
+      tracker={{ ...ready, phase: 'work', base: { t: 0, d: 0 } }}
+      workout={workout}
+      status="rowing"
+      metrics={{ elapsedTime: 1, distance: 4, rowingState: 1, strokeRate: 19 }}
+    />
+  );
+  await act(async () => {});
+  expect(
+    runtimeMock.playScriptIntent.mock.calls.some(
+      ([intent]) => intent.id === 'ep01_b1_summons'
+    )
+  ).toBe(true);
 });

@@ -232,6 +232,23 @@ export function useScriptedSession({
       setScriptBusy(player.hasScriptActivity());
     }
 
+    // A direct first pull has no pre-row briefing. Offer the opening summons
+    // after the protected start tone; never replay the remaining instructions.
+    if (
+      isStory &&
+      firstStroke &&
+      session.plannerStarted &&
+      !session.engineState?.readyAt
+    ) {
+      const opening = manifest.beats?.[0];
+      if (opening?.clips?.length) {
+        playScriptIntent(opening, cfg.voice, {
+          onPartStart: () => setBeatCaption(opening.caption),
+          onDone: () => setBeatCaption(null),
+        });
+      }
+    }
+
     if (isStory && manifest.checks?.length) {
       setBeatReserved(
         isCheckReserved(

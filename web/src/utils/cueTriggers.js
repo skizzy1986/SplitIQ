@@ -304,7 +304,7 @@ export function detectCues(prev, input) {
     }
 
     // Splits closed while still working: verdict, or the split number.
-    if (row && before === 'work') {
+    if (row && before === 'work' && !warmCool) {
       s.zone.leavesVoiced = 0;
       const verdict = verdictOf(
         row,

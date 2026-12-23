@@ -13,6 +13,7 @@ import { i18n } from '@lingui/core';
 import {
   clearBeatSession,
   getBeatSession,
+  setBeatCheckState,
 } from '../../services/beatSessionState.js';
 import {
   LIVE_ERG_FLAG_KEY,
@@ -96,6 +97,7 @@ vi.mock('../../services/cueRuntime.js', () => ({
 }));
 
 import StoryPlayerView from '../StoryPlayerView.jsx';
+import { playStoryTail } from '../../services/cueRuntime.js';
 
 function renderPlayer(props = {}) {
   const qc = new QueryClient();
@@ -292,6 +294,7 @@ describe('StoryPlayerView (#1000)', () => {
 
     fireEvent.click(screen.getByTestId('story-exit-confirm-leave'));
     expect(onExit).toHaveBeenCalledTimes(1);
+    expect(pm5Mock.reset).toHaveBeenCalledTimes(1);
     expect(getBeatSession().sessionId).toBeNull();
   });
 
@@ -418,5 +421,224 @@ describe('StoryPlayerView (#1000)', () => {
       );
       expect(getBeatSession().sessionId).toBe('story_ep01_dry');
     }
+  });
+  it('protects a finished summary from Connect and rejects an empty save', async () => {
+    pm5Mock.status = 'finished';
+    pm5Mock.summary = { elapsedTime: 0, distance: 0, avgWatts: 0 };
+    renderPlayer();
+    expect(screen.getByTestId('story-connect-pm5-btn')).toBeDisabled();
+    expect(screen.getByTestId('story-save-btn')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('story-connect-pm5-btn'));
+    fireEvent.click(screen.getByTestId('story-save-btn'));
+    expect(pm5Mock.connect).not.toHaveBeenCalled();
+    expect(supabaseMock.insert).not.toHaveBeenCalled();
+    expect(queueMock.addToQueue).not.toHaveBeenCalled();
+  });
+  it('retains a finished summary across disconnect and queues real work offline', async () => {
+    pm5Mock.status = 'finished';
+    pm5Mock.summary = { elapsedTime: 400, distance: 1520, avgWatts: 130 };
+    const { rerender } = renderPlayer();
+    pm5Mock.status = 'idle';
+    supabaseMock.getUser.mockRejectedValueOnce(new Error('offline'));
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider i18n={i18n}>
+          <StoryPlayerView onExit={vi.fn()} />
+        </I18nProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getByTestId('story-verdict-stage')).toBeVisible();
+    expect(screen.getByTestId('story-connect-pm5-btn')).toBeDisabled();
+    await act(async () =>
+      fireEvent.click(screen.getByTestId('story-save-btn'))
+    );
+    expect(queueMock.addToQueue).toHaveBeenCalledWith(
+      expect.objectContaining({ distance_m: 1520 })
+    );
+    expect(screen.getByTestId('story-save-queued')).toBeVisible();
+  });
+  it('keeps the live view after a pause and advances phone recovery without packets', async () => {
+    vi.useFakeTimers();
+    try {
+      pm5Mock.status = 'rowing';
+      pm5Mock.metrics = {
+        elapsedTime: 0,
+        distance: 0,
+        workoutState: 1,
+        rowingState: 1,
+        strokeRate: 19,
+      };
+      const qc = new QueryClient();
+      const tree = () => (
+        <QueryClientProvider client={qc}>
+          <I18nProvider i18n={i18n}>
+            <StoryPlayerView onExit={vi.fn()} />
+          </I18nProvider>
+        </QueryClientProvider>
+      );
+      const { rerender } = render(tree());
+      pm5Mock.metrics = {
+        ...pm5Mock.metrics,
+        elapsedTime: 1,
+        distance: 4,
+        rowingState: 0,
+      };
+      rerender(tree());
+      expect(screen.getByTestId('story-live-stage')).toBeVisible();
+      pm5Mock.metrics = {
+        ...pm5Mock.metrics,
+        elapsedTime: 720,
+        distance: 2800,
+        rowingState: 1,
+      };
+      rerender(tree());
+      expect(screen.getByTestId('story-flywheel-dial')).toHaveTextContent(
+        'Recovery'
+      );
+      act(() => vi.advanceTimersByTime(30500));
+      expect(screen.getByTestId('story-flywheel-dial')).toHaveTextContent(
+        '0:30'
+      );
+      act(() => vi.advanceTimersByTime(30000));
+      expect(screen.getByTestId('story-flywheel-dial')).toHaveTextContent(
+        'Interval 2 of 3'
+      );
+      pm5Mock.metrics = {
+        ...pm5Mock.metrics,
+        elapsedTime: 781,
+        distance: 2810,
+      };
+      rerender(tree());
+      pm5Mock.metrics = {
+        ...pm5Mock.metrics,
+        elapsedTime: 1501,
+        distance: 5610,
+      };
+      rerender(tree());
+      expect(screen.getByTestId('story-flywheel-dial')).toHaveTextContent(
+        'Recovery'
+      );
+      act(() => vi.advanceTimersByTime(60500));
+      expect(screen.getByTestId('story-flywheel-dial')).toHaveTextContent(
+        'Interval 3 of 3'
+      );
+      pm5Mock.metrics = {
+        ...pm5Mock.metrics,
+        elapsedTime: 1562,
+        distance: 5620,
+      };
+      rerender(tree());
+      pm5Mock.metrics = {
+        ...pm5Mock.metrics,
+        elapsedTime: 2282,
+        distance: 8420,
+      };
+      rerender(tree());
+      expect(pm5Mock.finish).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('advances from warm-up through the third interval into cool-down before finishing', () => {
+    vi.useFakeTimers();
+    try {
+      const qc = new QueryClient();
+      const tree = () => (
+        <QueryClientProvider client={qc}>
+          <I18nProvider i18n={i18n}>
+            <StoryPlayerView onExit={vi.fn()} />
+          </I18nProvider>
+        </QueryClientProvider>
+      );
+      const { rerender } = render(tree());
+      fireEvent.click(screen.getByTestId('story-warmup-300'));
+      fireEvent.click(screen.getByTestId('story-cooldown-300'));
+      pm5Mock.status = 'rowing';
+      const sample = (elapsedTime, distance) => {
+        pm5Mock.metrics = {
+          elapsedTime,
+          distance,
+          workoutState: 1,
+          rowingState: 1,
+          strokeRate: 19,
+        };
+        rerender(tree());
+      };
+      sample(0, 0);
+      sample(300, 1000);
+      expect(screen.getByTestId('story-flywheel-dial')).toHaveTextContent(
+        'Recovery'
+      );
+      act(() => vi.advanceTimersByTime(60500));
+      sample(361, 1010);
+      sample(1081, 3810);
+      act(() => vi.advanceTimersByTime(60500));
+      sample(1142, 3820);
+      sample(1862, 6620);
+      act(() => vi.advanceTimersByTime(60500));
+      sample(1923, 6630);
+      sample(2643, 9430);
+      expect(screen.getByTestId('story-flywheel-dial')).toHaveTextContent(
+        'Cool-down'
+      );
+      expect(pm5Mock.finish).not.toHaveBeenCalled();
+      expect(playStoryTail).toHaveBeenCalledTimes(1);
+      sample(2943, 10430);
+      expect(pm5Mock.finish).toHaveBeenCalledTimes(1);
+      expect(playStoryTail).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('keeps verified checks on manual End when the narrative state clears', () => {
+    pm5Mock.status = 'rowing';
+    pm5Mock.metrics = {
+      elapsedTime: 30,
+      distance: 100,
+      workoutState: 1,
+      rowingState: 1,
+    };
+    renderPlayer();
+    act(() =>
+      setBeatCheckState({ entries: {}, results: { c1: 'ok', c2: 'high' } })
+    );
+    fireEvent.click(screen.getByTestId('story-end-session-btn'));
+    act(() => clearBeatSession());
+    expect(screen.getByTestId('story-verdict-stage')).toHaveTextContent(
+      'Check 1: ok'
+    );
+    expect(screen.getByTestId('story-verdict-stage')).toHaveTextContent(
+      'Check 2: high'
+    );
+  });
+  it.each(['scanning', 'choosing', 'connecting'])(
+    'disables Connect while %s',
+    (status) => {
+      pm5Mock.status = status;
+      renderPlayer();
+      expect(screen.getByTestId('story-connect-pm5-btn')).toBeDisabled();
+      fireEvent.click(screen.getByTestId('story-connect-pm5-btn'));
+      expect(pm5Mock.connect).not.toHaveBeenCalled();
+    }
+  );
+  it('does not offer End before work begins', () => {
+    renderPlayer();
+    fireEvent.click(screen.getByTestId('story-start-workout-btn'));
+    expect(screen.getByTestId('story-end-session-btn')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('story-end-session-btn'));
+    expect(pm5Mock.finish).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('story-verdict-stage')).not.toBeInTheDocument();
+  });
+
+  it('resets the provider when exiting a saved finish', () => {
+    pm5Mock.status = 'finished';
+    pm5Mock.saved = 'saved';
+    pm5Mock.summary = { elapsedTime: 100, distance: 400 };
+    const onExit = vi.fn();
+    renderPlayer({ onExit });
+    expect(screen.getByTestId('story-connect-pm5-btn')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('story-exit-btn'));
+    expect(pm5Mock.reset).toHaveBeenCalledOnce();
+    expect(onExit).toHaveBeenCalledOnce();
   });
 });

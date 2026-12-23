@@ -874,3 +874,20 @@ describe('cueTriggers — warm-up & cool-down miss/zone/target suppression (#100
     }
   });
 });
+
+it('does not voice the closing work verdict on entry to cool-down', () => {
+  const workout = createWorkout({
+    type: 'int',
+    ints: [
+      { work: 300, unit: 's', rest: 0, watts: 210, role: 'work' },
+      { work: 300, unit: 's', rest: 0, watts: 210, role: 'cooldown' },
+    ],
+  });
+  const out = drive(workout, [s(0, 0, 0, 1), s(300000, 300, 1200, 1)]);
+  expect(
+    out.filter((cue) => cue.t === 300000).map((cue) => cue.event)
+  ).not.toContain('hit');
+  expect(
+    out.filter((cue) => cue.t === 300000).map((cue) => cue.event)
+  ).not.toContain('miss');
+});

@@ -18,11 +18,7 @@ import { toISODate, toLogDate } from '../utils/dateFormat.js';
 import { invalidateSessionQueries } from '../utils/invalidateSessionQueries.js';
 import { formatElapsed, parsePace } from '../services/pm5Bluetooth.js';
 import { unlockCueAudio } from '../services/cueAudio.js';
-import {
-  getCueRuntime,
-  playScriptIntent,
-  playStoryTail,
-} from '../services/cueRuntime.js';
+import { getCueRuntime, playScriptIntent } from '../services/cueRuntime.js';
 import {
   clearBeatSession,
   getBeatSession,
@@ -33,18 +29,11 @@ import {
 } from '../services/beatSessionState.js';
 import { planSignatureOf } from '../coached/coachedSessions.js';
 import {
-  EP01_AUDITION_CHECKS,
-  EP01_AUDITION_MANIFEST,
   EP01_ID,
   EP01_MANIFEST,
   buildEp01Workout,
 } from '../stories/ep01Dry.js';
-import { createBeatState, stepBeats } from '../utils/beatEngine.js';
-import {
-  createCheckState,
-  resolveStoryChecks,
-  stepStoryChecks,
-} from '../utils/storyChecks.js';
+import { resolveStoryChecks } from '../utils/storyChecks.js';
 import {
   createSplitTracker,
   tickRest,
@@ -67,6 +56,7 @@ import { SRPE_GUIDE } from '../constants/trainingConfig.js';
 import { SRPE_GUIDE_MESSAGES } from '../constants/srpeGuideMessages.js';
 import PM5Picker from '../components/PM5Picker.jsx';
 import {
+  useStoryAudition,
   downloadEp01Offline,
   isEp01Cached,
 } from '../components/train/StorySessions.jsx';
@@ -89,8 +79,6 @@ const SRPE_BUTTONS = SRPE_GUIDE.flatMap((band) => {
     range: band.range,
   }));
 });
-
-const AUDITION_CH_LEN = [38, 24, 30];
 
 const EXIT_LBL = msg({ message: 'Exit', comment: 'Leave Story Player button' });
 const CUE_SHEET_BTN = msg({ message: 'Cue sheet', comment: 'Top bar button' });
@@ -310,16 +298,20 @@ export default function StoryPlayerView({
   const [openModal, setOpenModal] = useState(null); // null | 'sheet' | 'guide'
   const [confirmExit, setConfirmExit] = useState(false);
   const [offlineState, setOfflineState] = useState('idle');
-  const [auditioning, setAuditioning] = useState(false);
-  const [simRate, setSimRate] = useState(19);
-  const [auditionCaption, setAuditionCaption] = useState(null);
+  const {
+    auditioning,
+    simRate,
+    caption: auditionCaption,
+    setCaption: setAuditionCaption,
+    setRate,
+    stopAudition,
+    startAudition,
+  } = useStoryAudition(tickMs);
   const [srpe, setSrpe] = useState(5);
   const [notes, setNotes] = useState('');
   const [saveState, setSaveState] = useState(() => saved ?? 'idle');
   const [beatSnap, setBeatSnap] = useState(() => getBeatSession());
 
-  const rateRef = useRef(simRate);
-  const auditionTimer = useRef(null);
   const trackerRef = useRef(null);
   const [manualResults, setManualResults] = useState(null);
   const completedRef = useRef(false);
@@ -443,106 +435,15 @@ export default function StoryPlayerView({
     }
   }, [stage, tracker?.phase, tracker?.source, finish]);
 
-  // Auto-arm briefing if athlete pulls on PM5 directly from ready state (AC 5).
+  // Stop the preview before live narration begins on a direct pull.
   useEffect(() => {
     if (manualStage === 'ready' && pulledLive) {
+      // The PM5 event must cancel preview audio before the live tracker advances.
+      if (auditioning) stopAudition();
       unlockCueAudio();
       markPlannerStarted();
     }
-  }, [manualStage, pulledLive]);
-
-  const stopAudition = () => {
-    if (auditionTimer.current != null) {
-      clearInterval(auditionTimer.current);
-      auditionTimer.current = null;
-    }
-    setAuditioning(false);
-    setAuditionCaption(null);
-    getCueRuntime().player.cancelScript();
-  };
-
-  useEffect(() => () => stopAudition(), []);
-
-  const startAudition = () => {
-    unlockCueAudio();
-    stopAudition();
-    setAuditioning(true);
-    let engState = createBeatState();
-    let chkState = createCheckState(EP01_AUDITION_CHECKS);
-    let tickNo = 0;
-    const stepS = 0.4;
-    let t = 0;
-    const chStarts = [
-      0,
-      AUDITION_CH_LEN[0],
-      AUDITION_CH_LEN[0] + AUDITION_CH_LEN[1],
-    ];
-    const totalS = chStarts[2] + AUDITION_CH_LEN[2];
-    const auditionWorkout = {
-      type: 'int',
-      ints: AUDITION_CH_LEN.map((w) => ({ work: w, unit: 's', rest: 0 })),
-    };
-
-    const tick = () => {
-      if (t >= totalS) {
-        if (auditionTimer.current != null) {
-          clearInterval(auditionTimer.current);
-          auditionTimer.current = null;
-        }
-        playStoryTail(EP01_AUDITION_MANIFEST, {
-          onCaption: (c) => {
-            setAuditionCaption(c);
-            if (!c) setAuditioning(false);
-          },
-        }).then((r) => {
-          if (r !== 'started' && r !== 'queued') setAuditioning(false);
-        });
-        return;
-      }
-      const intervalNo = t < chStarts[1] ? 1 : t < chStarts[2] ? 2 : 3;
-      const baseT = chStarts[intervalNo - 1];
-      const tkr = {
-        phase: 'work',
-        intervalNo,
-        base: { t: baseT, d: 0 },
-        source: 'phone',
-      };
-      const sample = {
-        elapsedTime: t,
-        distance: t * 3.5,
-        rowingState: 1,
-        strokeRate: rateRef.current,
-        strokeRateElapsedTime: t,
-      };
-      const stepped = stepStoryChecks(chkState, EP01_AUDITION_CHECKS, {
-        sample,
-        tracker: tkr,
-      });
-      chkState = stepped.state;
-      const res = stepBeats(engState, EP01_AUDITION_MANIFEST, {
-        sample,
-        tracker: tkr,
-        workout: auditionWorkout,
-        nowMs: t * 1000,
-        wallMs: t * 1000,
-        checks: stepped.checks,
-        events: { connected: true, ready: false },
-      });
-      engState = res.state;
-      for (const intent of res.intents) {
-        const cap = intent.caption ?? null;
-        if (cap) setAuditionCaption(cap);
-        playScriptIntent(intent, 'dry', {
-          onPartStart: cap ? () => setAuditionCaption(cap) : undefined,
-        });
-      }
-      tickNo += 1;
-      t = Math.round(tickNo * stepS * 10) / 10;
-    };
-
-    tick();
-    auditionTimer.current = setInterval(tick, tickMs);
-  };
+  }, [manualStage, pulledLive, auditioning, stopAudition]);
 
   const handleStartWorkout = () => {
     stopAudition();
@@ -558,6 +459,16 @@ export default function StoryPlayerView({
 
   const handleConnect = () => {
     if (connectBlocked) return;
+    if (hasWork) {
+      if (
+        !window.confirm(
+          `${i18n._(CONNECT_PM5_BTN)} · ${i18n._(DISCARD_BTN)} ${metrics?.distance ?? tracker?.last?.distance ?? 0} m?`
+        )
+      )
+        return;
+      trackerRef.current = createSplitTracker();
+      setTracker(trackerRef.current);
+    }
     cues.unlock();
     unlockCueAudio();
     connectPM5?.();
@@ -633,7 +544,7 @@ export default function StoryPlayerView({
     tracker?.last?.elapsedTime > 0 ||
     tracker?.last?.distance > 0;
   const handleEndSession = () => {
-    if (!hasWork) return;
+    if (!hasWork || !window.confirm(i18n._(END_SESSION_BTN))) return;
     setManualResults(getBeatSession().checkState?.results ?? {});
     recordEndReason('manual');
     finish?.();
@@ -740,9 +651,10 @@ export default function StoryPlayerView({
   const isCooldown = stage === 'live' && !isRest && curMeta.role === 'cooldown';
   const isBriefing = stage === 'live' && tracker?.phase === 'ready';
 
+  const elapsedTime = metrics?.elapsedTime ?? tracker?.last?.elapsedTime;
   const segDoneS =
-    tracker?.base && metrics?.elapsedTime != null
-      ? Math.max(0, metrics.elapsedTime - tracker.base.t)
+    tracker?.base && elapsedTime != null
+      ? Math.max(0, elapsedTime - tracker.base.t)
       : 0;
   const segTotalS = curSeg?.work ?? 720;
   const segProgress = segTotalS > 0 ? Math.min(1, segDoneS / segTotalS) : 0;
@@ -790,13 +702,16 @@ export default function StoryPlayerView({
             : formatDuration(Math.max(0, segTotalS - segDoneS));
 
   const wattSuffix = cpAvailable ? ` · ${targetWatts} W` : '';
+  const rampGuide =
+    rampBand &&
+    `${isWarmup ? 'Warm-up' : 'Cool-down'} guide · ${rampBand.target} W`;
   const dialFoot =
     stage === 'ready' ? (
       `${i18n._(STEADY_ROW_LBL)}${wattSuffix}`
     ) : rampBand ? (
       <>
-        {isWarmup ? 'Warm-up' : 'Cool-down'} guide · {rampBand.target} W<br />(
-        {rampBand.startW} → {rampBand.endW} W)
+        {rampGuide}
+        <br />({rampBand.startW} → {rampBand.endW} W)
       </>
     ) : stage === 'live' && (isWarmup || isCooldown) && !cpAvailable ? (
       isWarmup ? (
@@ -1003,8 +918,7 @@ export default function StoryPlayerView({
                       value={simRate}
                       onChange={(e) => {
                         const v = Number(e.target.value);
-                        rateRef.current = v;
-                        setSimRate(v);
+                        setRate(v);
                       }}
                     />
                     <p
@@ -1087,15 +1001,7 @@ export default function StoryPlayerView({
                     data-testid="story-live-caption"
                   >
                     {activeCaption ??
-                      (rampBand ? (
-                        <>
-                          {isWarmup ? 'Warm-up' : 'Cool-down'} guide ·{' '}
-                          {rampBand.target} W<br />({rampBand.startW} →{' '}
-                          {rampBand.endW} W)
-                        </>
-                      ) : (
-                        'Listening to the flywheel…'
-                      ))}
+                      (rampBand ? dialFoot : 'Listening to the flywheel…')}
                   </p>
                 </div>
 
@@ -1119,7 +1025,7 @@ export default function StoryPlayerView({
                         data-testid="story-target-guide"
                       >
                         {rampBand
-                          ? `${isWarmup ? 'Warm-up' : 'Cool-down'} guide · ${rampBand.target} W`
+                          ? rampGuide
                           : `Target ${targetWatts} ± ${BAND_W} W`}
                       </div>
                     )}
@@ -1194,9 +1100,7 @@ export default function StoryPlayerView({
                     type="button"
                     className="sp-btn"
                     data-testid="story-end-session-btn"
-                    disabled={
-                      !(metrics?.elapsedTime > 0 || metrics?.distance > 0)
-                    }
+                    disabled={!hasWork}
                     onClick={handleEndSession}
                   >
                     {i18n._(END_SESSION_BTN)}

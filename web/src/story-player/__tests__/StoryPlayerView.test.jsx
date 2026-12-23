@@ -10,6 +10,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
+import { messages as storyEs } from '../../locales/story/es.po';
 import {
   clearBeatSession,
   getBeatSession,
@@ -20,6 +21,8 @@ import {
   LIVE_ERG_FLAG_ON,
 } from '../../live-erg/liveErgFlag.js';
 import { CUES_ENABLED_KEY } from '../../utils/cueSettings.js';
+
+const cancelScriptMock = vi.hoisted(() => vi.fn());
 
 const pm5Mock = vi.hoisted(() => ({
   status: 'idle',
@@ -83,7 +86,7 @@ vi.mock('../../services/cueRuntime.js', () => ({
   getCueRuntime: () => ({
     player: {
       cancelAll: vi.fn(),
-      cancelScript: vi.fn(),
+      cancelScript: cancelScriptMock,
       clearPending: vi.fn(),
       setMuted: vi.fn(),
       isMuted: () => false,
@@ -114,6 +117,7 @@ describe('StoryPlayerView (#1000)', () => {
   beforeEach(() => {
     clearBeatSession();
     vi.clearAllMocks();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     window.localStorage.setItem(LIVE_ERG_FLAG_KEY, LIVE_ERG_FLAG_ON);
     window.localStorage.setItem(CUES_ENABLED_KEY, '1');
     i18n.activate('en');
@@ -133,6 +137,7 @@ describe('StoryPlayerView (#1000)', () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     clearBeatSession();
     window.localStorage.clear();
   });
@@ -640,5 +645,143 @@ describe('StoryPlayerView (#1000)', () => {
     fireEvent.click(screen.getByTestId('story-exit-btn'));
     expect(pm5Mock.reset).toHaveBeenCalledOnce();
     expect(onExit).toHaveBeenCalledOnce();
+  });
+  it('retains work on disconnect, confirms End and clears the narrative', async () => {
+    const qc = new QueryClient();
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <I18nProvider i18n={i18n}>
+          <StoryPlayerView onExit={vi.fn()} />
+        </I18nProvider>
+      </QueryClientProvider>
+    );
+    pm5Mock.status = 'connected';
+    const { rerender } = render(tree());
+    fireEvent.click(screen.getByTestId('story-start-workout-btn'));
+    pm5Mock.status = 'rowing';
+    pm5Mock.metrics = {
+      elapsedTime: 1,
+      distance: 4,
+      rowingState: 1,
+      workoutState: 1,
+      strokeRate: 19,
+    };
+    rerender(tree());
+    pm5Mock.metrics = {
+      elapsedTime: 91,
+      distance: 364,
+      rowingState: 1,
+      workoutState: 1,
+      strokeRate: 19,
+    };
+    rerender(tree());
+    act(() => setBeatCheckState({ entries: {}, results: { c1: 'ok' } }));
+    pm5Mock.status = 'idle';
+    pm5Mock.metrics = null;
+    await act(async () => rerender(tree()));
+    expect(screen.getByTestId('story-dial-clock')).toHaveTextContent('10:29');
+    const end = screen.getByTestId('story-end-session-btn');
+    expect(end).toBeEnabled();
+    window.confirm.mockReturnValueOnce(false);
+    fireEvent.click(end);
+    expect(pm5Mock.finish).not.toHaveBeenCalled();
+    fireEvent.click(end);
+    expect(pm5Mock.finish).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('story-verdict-stage')).toHaveTextContent(
+      'Check 1: ok'
+    );
+    pm5Mock.status = 'finished';
+    await act(async () => rerender(tree()));
+    expect(getBeatSession().sessionId).toBeNull();
+  });
+
+  it('does not carry previous work into a reconnect attempt', async () => {
+    const qc = new QueryClient();
+    const tree = () => (
+      <QueryClientProvider client={qc}>
+        <I18nProvider i18n={i18n}>
+          <StoryPlayerView onExit={vi.fn()} />
+        </I18nProvider>
+      </QueryClientProvider>
+    );
+    pm5Mock.status = 'connected';
+    const { rerender } = render(tree());
+    fireEvent.click(screen.getByTestId('story-start-workout-btn'));
+    pm5Mock.status = 'rowing';
+    pm5Mock.metrics = {
+      elapsedTime: 91,
+      distance: 364,
+      rowingState: 1,
+      workoutState: 1,
+    };
+    rerender(tree());
+    pm5Mock.status = 'idle';
+    pm5Mock.metrics = null;
+    rerender(tree());
+    window.confirm.mockReturnValueOnce(false);
+    fireEvent.click(screen.getByTestId('story-connect-pm5-btn'));
+    expect(pm5Mock.connect).not.toHaveBeenCalled();
+    expect(window.confirm).toHaveBeenLastCalledWith(
+      'Connect PM5 · Discard 364 m?'
+    );
+    expect(screen.getByTestId('story-end-session-btn')).toBeEnabled();
+    act(() => {
+      i18n.load('es', storyEs);
+      i18n.activate('es');
+    });
+    window.confirm.mockReturnValueOnce(false);
+    fireEvent.click(screen.getByTestId('story-connect-pm5-btn'));
+    expect(window.confirm).toHaveBeenLastCalledWith(
+      'Conectar PM5 · Descartar 364 m?'
+    );
+    fireEvent.click(screen.getByTestId('story-connect-pm5-btn'));
+    expect(pm5Mock.connect).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('story-end-session-btn')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('story-end-session-btn'));
+    expect(pm5Mock.finish).not.toHaveBeenCalled();
+  });
+  it('direct pull cancels preview before live narration', async () => {
+    const { playScriptIntent } = await import('../../services/cueRuntime.js');
+    vi.useFakeTimers();
+    try {
+      const qc = new QueryClient();
+      const tree = () => (
+        <QueryClientProvider client={qc}>
+          <I18nProvider i18n={i18n}>
+            <StoryPlayerView onExit={vi.fn()} />
+          </I18nProvider>
+        </QueryClientProvider>
+      );
+      pm5Mock.status = 'connected';
+      const { rerender } = render(tree());
+      fireEvent.click(screen.getByTestId('story-preview-btn'));
+      expect(screen.getByTestId('story-preview-panel')).toBeVisible();
+      await act(async () => vi.advanceTimersByTimeAsync(200));
+      pm5Mock.status = 'rowing';
+      pm5Mock.metrics = {
+        elapsedTime: 1,
+        distance: 4,
+        rowingState: 1,
+        workoutState: 1,
+        strokeRate: 19,
+      };
+      await act(async () => rerender(tree()));
+      expect(screen.getByTestId('story-live-stage')).toBeVisible();
+      expect(cancelScriptMock).toHaveBeenCalled();
+      cancelScriptMock.mockClear();
+      pm5Mock.status = 'connected';
+      pm5Mock.metrics = { ...pm5Mock.metrics, rowingState: 0 };
+      await act(async () => rerender(tree()));
+      pm5Mock.status = 'rowing';
+      pm5Mock.metrics = { ...pm5Mock.metrics, rowingState: 1 };
+      await act(async () => rerender(tree()));
+      expect(cancelScriptMock).not.toHaveBeenCalled();
+      playScriptIntent.mockClear();
+      await act(async () => vi.advanceTimersByTimeAsync(16000));
+      const ids = playScriptIntent.mock.calls.map(([intent]) => intent.id);
+      expect(ids.filter((id) => id?.startsWith('aud_'))).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

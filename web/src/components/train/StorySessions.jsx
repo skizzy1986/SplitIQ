@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLingui } from '@lingui/react';
 import { msg } from '@lingui/core/macro';
@@ -172,38 +172,13 @@ export async function downloadEp01Offline({
   ]);
 }
 
-export default function StorySessions({
-  onSelect,
-  storage,
-  locale,
-  cp: cpProp,
-  cacheStorage,
-  fetchFn,
-  tickMs = 200,
-}) {
-  const { i18n: activeI18n } = useLingui();
-  const queriedCp = useSessionCp();
-  const cp = cpProp ?? queriedCp;
+export function useStoryAudition(tickMs) {
   const [auditioning, setAuditioning] = useState(false);
   const [simRate, setSimRate] = useState(19);
   const [caption, setCaption] = useState(null);
-  const [offlineState, setOfflineState] = useState('idle');
   const rateRef = useRef(simRate);
   const auditionTimer = useRef(null);
-
-  useEffect(() => {
-    let alive = true;
-    isEp01Cached(cacheStorage)
-      .then((ok) => {
-        if (alive && ok) setOfflineState('ready');
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [cacheStorage]);
-
-  const stopAudition = () => {
+  const stopAudition = useCallback(() => {
     if (auditionTimer.current != null) {
       clearInterval(auditionTimer.current);
       auditionTimer.current = null;
@@ -211,9 +186,9 @@ export default function StorySessions({
     setAuditioning(false);
     setCaption(null);
     getCueRuntime().player.cancelScript();
-  };
+  }, []);
 
-  useEffect(() => () => stopAudition(), []);
+  useEffect(() => () => stopAudition(), [stopAudition]);
 
   const startAudition = () => {
     unlockCueAudio();
@@ -296,6 +271,55 @@ export default function StorySessions({
     tick();
     auditionTimer.current = setInterval(tick, tickMs);
   };
+
+  const setRate = (rate) => {
+    rateRef.current = rate;
+    setSimRate(rate);
+  };
+  return {
+    auditioning,
+    simRate,
+    caption,
+    setCaption,
+    setRate,
+    stopAudition,
+    startAudition,
+  };
+}
+
+export default function StorySessions({
+  onSelect,
+  storage,
+  locale,
+  cp: cpProp,
+  cacheStorage,
+  fetchFn,
+  tickMs = 200,
+}) {
+  const { i18n: activeI18n } = useLingui();
+  const queriedCp = useSessionCp();
+  const cp = cpProp ?? queriedCp;
+  const {
+    auditioning,
+    simRate,
+    caption,
+    setRate,
+    stopAudition,
+    startAudition,
+  } = useStoryAudition(tickMs);
+  const [offlineState, setOfflineState] = useState('idle');
+
+  useEffect(() => {
+    let alive = true;
+    isEp01Cached(cacheStorage)
+      .then((ok) => {
+        if (alive && ok) setOfflineState('ready');
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [cacheStorage]);
 
   const handleDownload = async () => {
     if (offlineState === 'loading') return;
@@ -396,8 +420,7 @@ export default function StorySessions({
                   type="button"
                   aria-pressed={simRate === r}
                   onClick={() => {
-                    rateRef.current = r;
-                    setSimRate(r);
+                    setRate(r);
                   }}
                   style={{
                     ...btnBase,

@@ -52,16 +52,12 @@ export function useCueLifecycle(status, saveState, storage) {
         .then((r) => {
           if (first && r === 'started') markCuesOnboarded(storage);
         });
-    } else if (status === 'finished' && before !== 'idle') {
-      if (
-        isStorySession() &&
-        getEndReason() === 'manual' &&
-        hasFinishAnnounced()
-      ) {
+    } else if (status === 'finished') {
+      if (isStorySession() && getEndReason() === 'manual') {
         loadRuntime().then((rt) => rt.getCueRuntime().player.cancelAll?.());
         setBeatCaption(null);
         clearBeatSession();
-      } else if (!hasFinishAnnounced()) {
+      } else if (before !== 'idle' && !hasFinishAnnounced()) {
         markFinishAnnounced();
         const manual = getEndReason() === 'manual';
         const session = getBeatSession();
@@ -69,12 +65,6 @@ export function useCueLifecycle(status, saveState, storage) {
         const story = isStorySession();
         loadRuntime().then((rt) => {
           if (story) {
-            if (manual) {
-              rt.getCueRuntime().player.cancelAll?.();
-              setBeatCaption(null);
-              clearBeatSession();
-              return;
-            }
             if (!session.engineState?.unverified && session.manifest?.tail) {
               return rt.playStoryTail(session.manifest, {
                 onCaption: setBeatCaption,

@@ -4,11 +4,7 @@
 // Each rate check samples 20 one-second slots over distinct PM5 0032 source
 // readings (strokeRateElapsedTime). Held readings are never reused; missing,
 // invalid, paused, skipped or unverified readings produce 'neutral'.
-import {
-  intervalsOf,
-  isWorkSegment,
-  segmentMeta,
-} from '../live-erg/intervalModel.js';
+import { isWorkSegment, segmentMeta } from '../live-erg/intervalModel.js';
 
 export const MIN_VALID_RATE = 8;
 export const MAX_VALID_RATE = 60;
@@ -89,7 +85,7 @@ function resolveWorkInfo(workout, tracker) {
     Array.isArray(workout.ints) &&
     workout.ints.length
   ) {
-    const list = intervalsOf(workout);
+    const list = workout.ints;
     const idx = (tracker.intervalNo || 1) - 1;
     if (tracker.phase === 'rest') {
       const closedIdx = idx - 1;
@@ -266,15 +262,14 @@ export function isCheckReserved(
   const workInfo = resolveWorkInfo(workout, tracker);
   if (!workInfo || workInfo.role !== 'work') return false;
   const dS = Math.max(0, (sample.elapsedTime ?? 0) - tracker.base.t);
-  const done = new Set([
-    ...(engineState?.played ?? []),
-    ...(engineState?.missed ?? []),
-  ]);
   for (const c of checks) {
     if (workInfo.workNo !== c.interval) continue;
     const introAt = c.introAtS ?? c.atS;
     if (dS < introAt) continue;
-    const replyDone = c.replyBeatId ? done.has(c.replyBeatId) : false;
+    const replyDone =
+      c.replyBeatId &&
+      (engineState?.played?.includes(c.replyBeatId) ||
+        engineState?.missed?.includes(c.replyBeatId));
     if (!replyDone) return true;
     const sealEnd = c.atS + (c.windowS ?? 20);
     if (scriptActive && dS <= sealEnd + 15) return true;

@@ -1,10 +1,6 @@
 // Pure, deterministic scripted-beat engine (#983, shared with #987, #1000).
 // No audio, no DOM, no storage, no clock of its own, and no content.
-import {
-  intervalsOf,
-  isWorkSegment,
-  segmentMeta,
-} from '../live-erg/intervalModel.js';
+import { isWorkSegment, segmentMeta } from '../live-erg/intervalModel.js';
 
 const DEF_EXP_MS = 20000;
 const DEF_MIN_REM_S = 10;
@@ -42,7 +38,7 @@ function segmentInfo(workout, intervalNo) {
     Array.isArray(workout.ints) &&
     workout.ints.length
   ) {
-    const list = intervalsOf(workout);
+    const list = workout.ints;
     const idx = no - 1;
     if (idx >= 0 && idx < list.length) return segmentMeta(list, idx);
     const workTotal = list.filter(isWorkSegment).length;
@@ -53,14 +49,6 @@ function segmentInfo(workout, intervalNo) {
     };
   }
   return { role: 'work', workNo: no, workTotal: null };
-}
-
-function workIntervalOf(workout, workNo) {
-  if (workout?.type === 'int' && Array.isArray(workout.ints)) {
-    const works = workout.ints.filter(isWorkSegment);
-    if (works.length) return works[(workNo || 1) - 1] ?? null;
-  }
-  return ivAt(workout, workNo);
 }
 
 function workRemS(iv, doneS, doneM, sample) {
@@ -354,12 +342,7 @@ export function stepBeats(prev, manifest, input = {}) {
       }
       const dS = Math.max(0, (sample.elapsedTime ?? 0) - tracker.base.t);
       const dM = Math.max(0, (sample.distance ?? 0) - tracker.base.d);
-      const remS = workRemS(
-        workIntervalOf(workout, a.interval),
-        dS,
-        dM,
-        sample
-      );
+      const remS = workRemS(ivAt(workout, tracker.intervalNo), dS, dM, sample);
       let due = false;
       let exp = false;
       if (a.atS != null && dS >= a.atS) {

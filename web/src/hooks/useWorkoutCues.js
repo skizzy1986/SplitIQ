@@ -65,6 +65,10 @@ export function useWorkoutCues({ metrics, tracker, workout, storage }) {
   useEffect(() => {
     if (!settings.on || !metrics || seenRef.current === metrics) return;
     seenRef.current = metrics;
+    // Defense-in-depth (#1000 AC 6): zero generic reactive coaching cues
+    // (zone, target, hit/miss, split, rate, or transition) may fire during a
+    // Story Session.
+    if (isStorySession()) return;
     const { state, intents } = detectCues(
       stateRef.current ?? createCueState(),
       {

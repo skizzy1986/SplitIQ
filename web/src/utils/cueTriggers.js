@@ -4,6 +4,7 @@ import {
   classifyBand,
   currentInterval,
   planCount,
+  segmentRole,
 } from '../live-erg/intervalModel.js';
 
 // Edge detection for the voice cues (#785). One live sample plus the v10 split
@@ -129,7 +130,14 @@ function hitBandFor(workout, intervalNo) {
   };
 }
 
+function isWarmupOrCooldown(workout, intervalNo) {
+  if (workout?.type !== 'int') return false;
+  const role = segmentRole(currentInterval(workout, intervalNo));
+  return role === 'warmup' || role === 'cooldown';
+}
+
 function verdictOf(row, workout, closedNo) {
+  if (isWarmupOrCooldown(workout, closedNo)) return null;
   const band = hitBandFor(workout, closedNo);
   if (!band || !Number.isFinite(row?.w) || !(row.time >= MIN_SPLIT_S)) {
     return null;
@@ -264,9 +272,17 @@ export function detectCues(prev, input) {
     const settled =
       sinceStart >= SETTLE_MS && !(untilEnd != null && untilEnd <= 10);
 
+    const warmCool = isWarmupOrCooldown(workout, tracker.intervalNo);
+
     // E2 target announce, once per segment. Spec §7: no cues during a Just
-    // Row pause, so it waits until the athlete is rowing again.
-    if (!s.targetDone && !paused && sinceStart >= TARGET_DELAY_MS) {
+    // Row pause, so it waits until the athlete is rowing again. Suppressed
+    // during warm-up and cool-down segments (#1000 Gate 2 decision 4).
+    if (
+      !warmCool &&
+      !s.targetDone &&
+      !paused &&
+      sinceStart >= TARGET_DELAY_MS
+    ) {
       s.targetDone = true;
       const band = bandForInterval(workout, tracker.intervalNo);
       const target = band?.target ?? null;
@@ -288,7 +304,7 @@ export function detectCues(prev, input) {
     }
 
     // Splits closed while still working: verdict, or the split number.
-    if (row && before === 'work') {
+    if (row && before === 'work' && !warmCool) {
       s.zone.leavesVoiced = 0;
       const verdict = verdictOf(
         row,
@@ -400,8 +416,15 @@ export function detectCues(prev, input) {
     }
 
     // E4 zone enter and leave, from the same band the screen shows.
+    // Suppressed during warm-up and cool-down segments (#1000 Gate 2 decision 4).
     const band = bandForInterval(workout, tracker.intervalNo);
-    if (paused || !band || !Number.isFinite(sample.watts) || !settled) {
+    if (
+      warmCool ||
+      paused ||
+      !band ||
+      !Number.isFinite(sample.watts) ||
+      !settled
+    ) {
       s.zone.dir = null;
     } else {
       const v = classifyBand(sample.watts, band);

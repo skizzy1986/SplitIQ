@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readLiveErgFlag } from '../live-erg/liveErgFlag.js';
+import {
+  currentInterval,
+  segmentRole,
+  warmupDurationOf,
+} from '../live-erg/intervalModel.js';
 import { stepBeats } from '../utils/beatEngine.js';
 import { isCheckReserved, stepStoryChecks } from '../utils/storyChecks.js';
 import {
@@ -24,10 +29,15 @@ import {
 } from '../services/cueRuntime.js';
 import { readCueVoice, readCuesEnabled } from '../utils/cueSettings.js';
 
-const sigOf = (w) =>
+// Story Sessions hash only core work intervals' durations/units/rests so
+// toggling warm-up/cool-down or sliding % CP effort never trips
+// disableForPlanChange() (#1000 AC 7, AC 8).
+const sigOf = (w, isStory = false) =>
   w?.type === 'int' && Array.isArray(w.ints)
     ? JSON.stringify(
-        w.ints.map((iv) => [iv.work, iv.unit, iv.rest ?? 0, iv.role ?? 'work'])
+        w.ints
+          .filter((iv) => !isStory || (iv.role ?? 'work') === 'work')
+          .map((iv) => [iv.work, iv.unit, iv.rest ?? 0, iv.role ?? 'work'])
       )
     : null;
 
@@ -91,11 +101,21 @@ export function useScriptedSession({
   useEffect(() => {
     if (!active) return;
     const saved = getBeatSession().planSignature;
-    if (saved && sigOf(workout) !== saved) {
+    if (saved && sigOf(workout, isStory) !== saved) {
       disableForPlanChange();
       getCueRuntime().player.cancelScript();
     }
-  }, [active, workout]);
+  }, [active, isStory, workout]);
+
+  const hasWarmup = isStory && warmupDurationOf(workout) > 0;
+  const inWarmupRest =
+    hasWarmup &&
+    tracker?.phase === 'rest' &&
+    tracker?.intervalNo === 2 &&
+    segmentRole(currentInterval(workout, 1)) === 'warmup';
+  const briefingReadyPhase = hasWarmup
+    ? inWarmupRest
+    : (tracker?.phase ?? 'ready') === 'ready';
 
   // Wall-clock tick for story opening briefing so lines and the 0:40 opening
   // tone fire even when the athlete sits idle before the first stroke.
@@ -104,14 +124,14 @@ export function useScriptedSession({
       !active ||
       !isStory ||
       !meta.plannerStarted ||
-      (tracker?.phase ?? 'ready') !== 'ready' ||
+      !briefingReadyPhase ||
       (status !== 'connected' && status !== 'rowing')
     ) {
       return;
     }
     const id = setInterval(() => setWallTick((n) => n + 1), 500);
     return () => clearInterval(id);
-  }, [active, isStory, meta.plannerStarted, tracker?.phase, status]);
+  }, [active, isStory, meta.plannerStarted, briefingReadyPhase, status]);
 
   useEffect(() => {
     if (!active || !manifest) return;
@@ -121,7 +141,12 @@ export function useScriptedSession({
 
     const session = getBeatSession();
     const { player } = getCueRuntime();
-    const firstStroke = phase !== 'ready' && before === 'ready';
+    const curRole =
+      workout?.type === 'int' && tracker
+        ? segmentRole(currentInterval(workout, tracker.intervalNo))
+        : 'work';
+    const firstStroke =
+      phase !== 'ready' && before === 'ready' && curRole === 'work';
     if (firstStroke && player.hasScriptActivity()) {
       const st = session.engineState;
       const onlyIntro =
@@ -145,6 +170,7 @@ export function useScriptedSession({
       const stepped = stepStoryChecks(session.checkState, manifest.checks, {
         sample: metrics,
         tracker,
+        workout,
         unverified: Boolean(session.engineState?.unverified),
         disconnected: false,
       });
@@ -153,7 +179,7 @@ export function useScriptedSession({
     }
 
     const ready = isStory
-      ? Boolean(session.plannerStarted && phase === 'ready')
+      ? Boolean(session.plannerStarted && briefingReadyPhase)
       : phase === 'ready';
 
     const { state, intents, preload } = stepBeats(
@@ -206,6 +232,23 @@ export function useScriptedSession({
       setScriptBusy(player.hasScriptActivity());
     }
 
+    // A direct first pull has no pre-row briefing. Offer the opening summons
+    // after the protected start tone; never replay the remaining instructions.
+    if (
+      isStory &&
+      firstStroke &&
+      session.plannerStarted &&
+      !session.engineState?.readyAt
+    ) {
+      const opening = manifest.beats?.[0];
+      if (opening?.clips?.length) {
+        playScriptIntent(opening, cfg.voice, {
+          onPartStart: () => setBeatCaption(opening.caption),
+          onDone: () => setBeatCaption(null),
+        });
+      }
+    }
+
     if (isStory && manifest.checks?.length) {
       setBeatReserved(
         isCheckReserved(
@@ -213,12 +256,16 @@ export function useScriptedSession({
           tracker,
           metrics,
           state,
-          intents.length > 0 || player.hasScriptActivity()
+          intents.length > 0 || player.hasScriptActivity(),
+          workout
         )
       );
     }
 
-    if (plannedComplete && !hasFinishAnnounced()) {
+    const enteredCooldown =
+      isStory && phase === 'work' && curRole === 'cooldown';
+
+    if ((plannedComplete || enteredCooldown) && !hasFinishAnnounced()) {
       markFinishAnnounced();
       if (isStory) {
         if (!state.unverified && manifest.tail) {
@@ -239,6 +286,7 @@ export function useScriptedSession({
     clock,
     cfg.voice,
     meta.plannerStarted,
+    briefingReadyPhase,
     wallTick,
   ]);
 

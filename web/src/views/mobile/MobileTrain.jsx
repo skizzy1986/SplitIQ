@@ -18,6 +18,11 @@ import CoachedSessions from '../../components/train/CoachedSessions.jsx';
 const StorySessions = lazy(
   () => import('../../components/train/StorySessions.jsx')
 );
+// Dedicated dark full-screen Story Player (#1000), lazy so it stays out of
+// phone first paint and MobileTrain.
+const StoryPlayerView = lazy(
+  () => import('../../story-player/StoryPlayerView.jsx')
+);
 import { SPACE, TYPE } from '../../constants/tokens.js';
 import { useSessions } from '../../hooks/useSessions.js';
 import { useEasyBand } from '../../hooks/useEasyBand.js';
@@ -151,6 +156,12 @@ export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
         exitTo={planExitTo}
       />
     );
+  if (mode === 'story')
+    return (
+      <Suspense fallback={null}>
+        <StoryPlayerView onExit={() => onMode(null)} />
+      </Suspense>
+    );
   if (mode === 'strength')
     return (
       <>
@@ -219,7 +230,10 @@ export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
       )}
       {showCoached && (
         <Suspense fallback={null}>
-          <StorySessions locale={i18n.locale} onSelect={() => onMode('erg')} />
+          <StorySessions
+            locale={i18n.locale}
+            onSelect={() => onMode('story')}
+          />
         </Suspense>
       )}
 

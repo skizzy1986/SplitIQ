@@ -11,10 +11,16 @@ import { FONT } from '../constants/type.js';
 import { RADIUS, SPACE, TYPE } from '../constants/tokens.js';
 import { APP_BUILD } from '../utils/appBuild.js';
 import { isTestersBuild } from '../utils/testersBuild.js';
+import { isConcept2Enabled } from '../utils/concept2Flag.js';
 
 // Testers only (#792), and its own chunk, so the owner's Settings never loads it.
 const ChangePasswordPanel = lazy(
   () => import('../components/ChangePasswordPanel.jsx')
+);
+// Behind VITE_CONCEPT2_ENABLED (#1002), and its own chunk, so a build without
+// the flag never loads it.
+const Concept2ConnectPanel = lazy(
+  () => import('../components/Concept2ConnectPanel.jsx')
 );
 
 const sectionStyle = {
@@ -109,15 +115,21 @@ export default function SettingsView({ onSynced, notice, heading = true }) {
           </Suspense>
         </section>
       )}
-      {/* Strava is the owner's own account: not on a testers build (#793). */}
-      {!isTestersBuild() && (
+      {/* Strava is the owner's own account: not on a testers build (#793).
+          Concept2 is per user, so it shows wherever its flag is on (#1002). */}
+      {(!isTestersBuild() || isConcept2Enabled()) && (
         <section aria-labelledby="settings-integrations" style={sectionStyle}>
           <h2 id="settings-integrations" style={headingStyle}>
             <Trans comment="Settings section heading above the Strava panel">
               Integrations
             </Trans>
           </h2>
-          <StravaConnectPanel onSynced={onSynced} />
+          {!isTestersBuild() && <StravaConnectPanel onSynced={onSynced} />}
+          {isConcept2Enabled() && (
+            <Suspense fallback={null}>
+              <Concept2ConnectPanel />
+            </Suspense>
+          )}
         </section>
       )}
       <section aria-labelledby="settings-about" style={sectionStyle}>

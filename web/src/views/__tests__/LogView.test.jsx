@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -15,6 +15,30 @@ vi.mock('../../supabaseClient.js', () => ({
 const settings = { available: false };
 vi.mock('../../hooks/useTrainingSettings.js', () => ({
   useTrainingSettings: () => settings,
+}));
+
+// Concept2 Logbook push (#1002 AC2): the hooks are stubbed so a test sets the
+// connection and the push rows.
+const concept2 = vi.hoisted(() => ({
+  connection: { isConnected: false, needsReconnect: false },
+  pushes: new Map(),
+  enabledSeen: [],
+}));
+vi.mock('../../hooks/useConcept2Connection.js', () => ({
+  useConcept2Connection: ({ enabled }) => {
+    concept2.enabledSeen.push(enabled);
+    return enabled
+      ? concept2.connection
+      : { isConnected: false, needsReconnect: false };
+  },
+}));
+vi.mock('../../hooks/useConcept2Pushes.js', () => ({
+  useConcept2Pushes: ({ enabled }) => ({
+    pushes: enabled ? concept2.pushes : new Map(),
+  }),
+}));
+vi.mock('../../hooks/useConcept2Push.js', () => ({
+  useConcept2Push: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 import LogView from '../LogView.jsx';
@@ -112,5 +136,61 @@ describe('LogView', () => {
       expect(addRpe()).toBeNull();
       expect(screen.queryByRole('radio', { name: /Effort/ })).toBeNull();
     });
+  });
+});
+
+describe('LogView — Concept2 push (#1002 AC2)', () => {
+  const live = {
+    type: 'erg',
+    _isErg: true,
+    _id: 41,
+    label: 'Live 5k',
+    date: '12/20/26',
+    status: 'logged',
+    source: 'bluetooth',
+    distance_m: 5000,
+    duration: '20:31',
+  };
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    concept2.connection = { isConnected: false, needsReconnect: false };
+    concept2.pushes = new Map();
+    concept2.enabledSeen.length = 0;
+  });
+
+  it('gives a connected user the push state of each entry', async () => {
+    vi.stubEnv('VITE_CONCEPT2_ENABLED', 'true');
+    concept2.connection = { isConnected: true, needsReconnect: false };
+    concept2.pushes = new Map([[41, { session_id: 41, status: 'sent' }]]);
+    renderWithClient(
+      <LogView logDisplaySessions={[live]} isWide={false} onSaved={vi.fn()} />
+    );
+    fireEvent.click(screen.getByText('Live 5k'));
+    expect(await screen.findByText('Sent')).toBeInTheDocument();
+  });
+
+  it('offers Send to Concept2 on an eligible entry that has not been sent', async () => {
+    vi.stubEnv('VITE_CONCEPT2_ENABLED', 'true');
+    concept2.connection = { isConnected: true, needsReconnect: false };
+    renderWithClient(
+      <LogView logDisplaySessions={[live]} isWide={false} onSaved={vi.fn()} />
+    );
+    fireEvent.click(screen.getByText('Live 5k'));
+    expect(
+      await screen.findByRole('button', { name: 'Send to Concept2' })
+    ).toBeEnabled();
+    expect(screen.getByText('Not sent')).toBeInTheDocument();
+  });
+
+  it('reads nothing and shows nothing with the flag off', async () => {
+    renderWithClient(
+      <LogView logDisplaySessions={[live]} isWide={false} onSaved={vi.fn()} />
+    );
+    expect(concept2.enabledSeen.every((e) => e === false)).toBe(true);
+    fireEvent.click(screen.getByText('Live 5k'));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(
+      screen.queryByRole('button', { name: 'Send to Concept2' })
+    ).toBeNull();
   });
 });

@@ -550,9 +550,11 @@ def test_the_staged_finish_from_the_built_start_nudged_ends_on_the_same_finish_o
     """A route begun beside the built start ends on the same finish (its cost within 1e-3, its pose within 0.1
     degrees and 0.1 mm) or is refused at one of the stages: none ends on another finish, and at least one of the six
     ends. The built start's seven arm angles are moved by up to 1 degree and by up to 3, three seeded draws each. How
-    many of the six end is not asserted: it follows SciPy's BLAS thread count, as SLSQP's steps do, and the counts
-    measured on one thread and on eight are in docs/SIMPLIFICATIONS.md (the row on the finish's route). A stage that
-    does not stand is a refusal and is not retried. Five to eight minutes."""
+    many of the six end is not asserted: it follows SciPy's BLAS thread count, as SLSQP's steps do. The counts
+    measured once on one thread and on eight are in docs/SIMPLIFICATIONS.md (the row on the finish's route), and
+    they are over more draws than this test makes at 1 degree: five, which are this test's three and the next two
+    from the same generator; at 3 degrees they are over this test's three. A stage that does not stand is a refusal
+    and is not retried. Five to eight minutes."""
     st, grip = arm_stroke, catch_grip
     start = armrow.finish_start(st, grip, armrow.FINISH_STAGES[0])
     plain, off = armrow.finish_route(st, start, grip)

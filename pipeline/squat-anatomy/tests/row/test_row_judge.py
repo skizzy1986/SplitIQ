@@ -121,9 +121,9 @@ def test_the_parietal_bone_is_judged_on_a_stricter_normal_side():
 
 
 @pytest.fixture(scope='module')
-def squat19(shipped):
+def squat19(shipped, upper_reference):
     """The shipped squat's upper body at its sample 19, its reference, and the judge's reading of all of it."""
-    body, ref = judge.squat_body(shipped, 19, ('st', 'lb')), judge.reference(shipped, ('st', 'lb'))
+    body, ref = judge.squat_body(shipped, 19, ('st', 'lb')), upper_reference
     return body, ref, judge.upper(body, ref, {})
 
 

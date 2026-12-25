@@ -1,6 +1,10 @@
 """Stage upper: the stroke's upper body (row/model/upper.py) judged with the squat's own weights, the muscles that
 miss repaired by D10's method, three trunk muscles put on the trunk blend (#906), judged again, and written as
-upper.npz (spec-759 §2.9).
+upper.npz (spec-759 §2.9). "The squat's weights", here and in what the stage logs, are the rig's: the squat's own
+less the shares of upper.NO_SHARE (#956, #998), which are out before anything is judged. So the surface growth a
+muscle of NO_SHARE is held to is its growth without the share. For the five of #998 that is less than their growth
+with it; for the trapezius's transverse part it is 1.1392 against 1.1390 with it, the same at the two decimals the
+rule compares (upper.admissible; tests/row/test_row_upper.py holds the six pairs).
 
 Reads stroke.npz and armik.npz, the shipped squat, and the squat's arm and rebuilt parts (six BodyParts3D STLs:
 scripts/fetch_stl.sh). The tables before and after go to out/row/upper.json either way, with each muscle's worst

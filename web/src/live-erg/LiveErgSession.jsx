@@ -36,6 +36,7 @@ import {
 import { readSavedWorkout, saveWorkout } from './liveErgFlag.js';
 import { simAvailable } from './sim/simFlag.js';
 import {
+  assessSample,
   createSplitTracker,
   currentSplitOf,
   progressOf,
@@ -136,6 +137,44 @@ function initialWorkout(cp, storage) {
   );
 }
 
+// The provider owns this controller so every notification is reduced at
+// receipt, even while the live screen is unmounted or React batches renders.
+export function createPieceTracker(workout) {
+  let plan = workout ?? initialWorkout(null);
+  let tracker = createSplitTracker();
+  let type = null;
+  let started = false;
+  return {
+    updatePlan(next) {
+      if (started || validateWorkout(next).length) return false;
+      plan = next;
+      return true;
+    },
+    accept(sample, workoutType, now) {
+      const result = assessSample(
+        tracker,
+        sample,
+        plan,
+        now,
+        workoutType,
+        type
+      );
+      if (!result.accepted) return result;
+      tracker = result.tracker;
+      if (tracker.phase !== 'ready') {
+        started = true;
+        type = workoutType;
+      }
+      return result;
+    },
+    advance(now) {
+      tracker = tickRest(tracker, now);
+      return tracker;
+    },
+    snapshot: () => tracker,
+  };
+}
+
 // The v10 live screen, fed by ErgLiveView's usePM5 samples. Connecting, the
 // PM5 list, the summary and saving all stay with ErgLiveView.
 export function LiveErgSessionView({
@@ -149,6 +188,9 @@ export function LiveErgSessionView({
   pm5Send = null,
   splitTracker = null,
   setSplitTracker,
+  trackerSnapshot = null,
+  onAdvanceClock,
+  onUpdatePreparedWorkout,
 }) {
   const { t, i18n } = useLingui();
   const [workout, setWorkout] = useState(() => initialWorkout(cp, storage));
@@ -157,9 +199,11 @@ export function LiveErgSessionView({
   const [planLoaded] = useState(() => readSavedWorkout(storage) !== null);
   // Seed from the provider's tracker when remounting mid-piece (#981), so
   // splits, intervalNo, base and phase survive pauses, rests and tab switches.
-  const [tracker, setTracker] = useState(
+  const [localTracker, setTracker] = useState(
     () => splitTracker ?? createSplitTracker()
   );
+  const tracker = trackerSnapshot ?? localTracker;
+  const externalTracker = trackerSnapshot != null;
   const [seen, setSeen] = useState(() => tracker.sample);
   const [seenExternal, setSeenExternal] = useState(splitTracker);
   const [seenCp, setSeenCp] = useState(cp);
@@ -176,13 +220,14 @@ export function LiveErgSessionView({
       setTracker(createSplitTracker());
       setSeen(null);
     }
-  } else if (metrics !== seen) {
+  } else if (!trackerSnapshot && metrics !== seen) {
     // Adjusting state from a new sample during render, not in an effect.
     setSeen(metrics);
     setTracker(trackSample(tracker, metrics, workout));
   }
   useEffect(() => {
     if (
+      !trackerSnapshot &&
       setSplitTracker &&
       (tracker.phase !== 'ready' ||
         tracker.sample !== null ||
@@ -190,7 +235,7 @@ export function LiveErgSessionView({
     ) {
       setSplitTracker(tracker);
     }
-  }, [tracker, setSplitTracker]);
+  }, [tracker, trackerSnapshot, setSplitTracker]);
   // A phone-timed rest (#881: the PM5 in Just Row never sends one) counts
   // down on the phone's clock, which a render may not read: the effect starts
   // it at once, ticks it each second and hands over to the next interval at
@@ -205,7 +250,8 @@ export function LiveErgSessionView({
     const tick = () => {
       const now = Date.now();
       setClock(now);
-      setTracker((prev) => tickRest(prev, now));
+      if (externalTracker) onAdvanceClock?.(now);
+      else setTracker((prev) => tickRest(prev, now));
     };
     let id = null;
     // The seconds are counted from the first tick, so the last one lands on
@@ -218,9 +264,10 @@ export function LiveErgSessionView({
       clearTimeout(start);
       clearInterval(id);
     };
-  }, [phoneRest]);
+  }, [phoneRest, externalTracker, onAdvanceClock]);
 
   const changeWorkout = (next) => {
+    onUpdatePreparedWorkout?.(next);
     setWorkout(next);
     saveWorkout(next, storage);
   };
@@ -644,6 +691,8 @@ export function LiveErgPlannerView({
   pm5 = null,
   native = false,
   onSimulate,
+  onPreparePiece,
+  onUpdatePreparedWorkout,
 }) {
   const { t, i18n } = useLingui();
   const [workout, setWorkout] = useState(() => initialWorkout(cp, storage));
@@ -658,6 +707,7 @@ export function LiveErgPlannerView({
   const { placeholder } = resolvedCp(cp);
 
   const change = (next) => {
+    onUpdatePreparedWorkout?.(next);
     setWorkout(next);
     saveWorkout(next, storage);
   };
@@ -665,6 +715,7 @@ export function LiveErgPlannerView({
   // Persist even when the default plan was not edited, so the live screen
   // opens with it and says it is loaded.
   const start = () => {
+    onPreparePiece?.(workout);
     markPlannerStarted();
     saveWorkout(workout, storage);
     onStart();
@@ -716,11 +767,23 @@ export function LiveErgPlannerView({
           </p>
         )}
       </section>
-      {pm5 && <PlannerConnect {...pm5} native={native} />}
+      {pm5 && (
+        <PlannerConnect
+          {...pm5}
+          native={native}
+          onConnect={() => {
+            onPreparePiece?.(workout);
+            pm5.onConnect?.();
+          }}
+        />
+      )}
       {onSimulate && simAvailable(storage) && (
         <Suspense fallback={null}>
           <SimPresetPicker
-            onSimulate={onSimulate}
+            onSimulate={(preset) => {
+              onPreparePiece?.(workout);
+              onSimulate(preset);
+            }}
             storage={storage}
             words={{
               title: t`Simulate (no PM5)`,

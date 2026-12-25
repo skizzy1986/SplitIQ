@@ -298,6 +298,10 @@ msgstr "Sobre este plan"
 msgid "Access at Strava revoked."
 msgstr "Se revocó el acceso en Strava."
 
+#: src/views/ErgLiveView.jsx
+msgid "Account changed. Session not saved."
+msgstr "La cuenta cambió. La sesión no se guardó."
+
 #: src/views/SessionView.jsx
 msgid "Across the session"
 msgstr "A lo largo de la sesión"
@@ -585,6 +589,10 @@ msgstr "Cambiar contraseña"
 msgid "Changing…"
 msgstr "Cambiando…"
 
+#: src/views/ErgLiveView.jsx
+msgid "Check again"
+msgstr "Comprobar de nuevo"
+
 #. Loading state
 #: src/components/StravaConnectPanel.jsx
 msgid "Checking Strava connection…"
@@ -704,6 +712,10 @@ msgstr "Conectando…"
 msgid "CONNECTING…"
 msgstr "CONECTANDO…"
 
+#: src/views/ErgLiveView.jsx
+msgid "Connection unconfirmed."
+msgstr "Conexión sin confirmar."
+
 #. Live erg planner and session: optional cool-down segment
 #: src/live-erg/LiveErgSession.jsx
 msgid "Cool-down"
@@ -718,6 +730,10 @@ msgstr "Podrías seguir todo el día. Conversación completa, respirando por la 
 #: src/components/StravaConnectPanel.jsx
 msgid "Could not count the Strava data in your log. Try again."
 msgstr "No se pudieron contar los datos de Strava de tu registro. Inténtalo de nuevo."
+
+#: src/views/ErgLiveView.jsx
+msgid "Could not prepare the session. Try again."
+msgstr "No se pudo preparar la sesión. Inténtalo de nuevo."
 
 #. Change-password error when the device is offline.
 #: src/components/ChangePasswordPanel.jsx
@@ -974,6 +990,10 @@ msgstr "Motivadora"
 msgid "END"
 msgstr "TERMINAR"
 
+#: src/views/ErgLiveView.jsx
+msgid "End recorded piece"
+msgstr "Terminar el tramo registrado"
+
 #. Cycling power level (Coggan Z2)
 #: src/components/session/zoneLabels.js
 msgid "Endurance"
@@ -1187,6 +1207,10 @@ msgstr "Importado de Strava."
 msgid "Importing history — {imported} imported, {adopted} matched to existing sessions. Continuing automatically."
 msgstr "Importando historial: {imported} importadas, {adopted} vinculadas a sesiones existentes. Sigue automáticamente."
 
+#: src/views/ErgLiveView.jsx
+msgid "INCOMPLETE SESSION"
+msgstr "SESIÓN INCOMPLETA"
+
 #. Card title, all capitals
 #: src/views/RecoveryView.jsx
 msgid "INJURY WATCH"
@@ -1243,6 +1267,10 @@ msgstr "Vuelta"
 msgid "LAST 3 DAYS · TODAY · NEXT 13 ·"
 msgstr "ÚLTIMOS 3 DÍAS · HOY · PRÓXIMOS 13 ·"
 
+#: src/views/ErgLiveView.jsx
+msgid "Last recorded"
+msgstr "Último registro"
+
 #. Section heading, all capitals
 #: src/views/mobile/MobileToday.jsx
 msgid "LAST ROW"
@@ -1268,6 +1296,7 @@ msgstr "Colesterol LDL"
 
 #. Confirm leaving a live session
 #: src/components/mobile/SessionExitBar.jsx
+#: src/views/ErgLiveView.jsx
 msgid "Leave"
 msgstr "Salir"
 
@@ -1828,9 +1857,21 @@ msgstr "PM5 conectado. Se cargó tu plan guardado; cámbialo aquí si lo necesit
 msgid "PM5 connection"
 msgstr "Conexión al PM5"
 
+#: src/views/ErgLiveView.jsx
+msgid "PM5 disconnected."
+msgstr "PM5 desconectado."
+
 #: src/live-erg/LiveErgSession.jsx
 msgid "PM5 not connected"
 msgstr "PM5 no conectado"
+
+#: src/views/ErgLiveView.jsx
+msgid "PM5 readings conflicted."
+msgstr "Las lecturas del PM5 no coinciden."
+
+#: src/views/ErgLiveView.jsx
+msgid "PM5 release failed. Try connecting again."
+msgstr "No se pudo liberar el PM5. Intenta conectarte de nuevo."
 
 #. Meal after the session
 #: src/components/WorkoutItem.jsx
@@ -1988,6 +2029,10 @@ msgstr "RECUPERACIÓN"
 msgid "ref"
 msgstr "ref."
 
+#: src/views/ErgLiveView.jsx
+msgid "Releasing PM5…"
+msgstr "Liberando PM5…"
+
 #. Button: remove the saved year of birth
 #: src/components/BirthYearForm.jsx
 msgid "Remove"
@@ -2118,6 +2163,10 @@ msgstr "¡Guardado! La sesión se agregó a tu historial."
 #: src/components/BirthYearForm.jsx
 msgid "Saved."
 msgstr "Guardado."
+
+#: src/views/ErgLiveView.jsx
+msgid "Saving…"
+msgstr "Guardando…"
 
 #. Button, busy, all capitals
 #: src/components/LogSessionForm.jsx
@@ -3006,6 +3055,10 @@ msgstr "Volumen"
 #: src/views/mobile/MobileRecovery.jsx
 msgid "vs {baselineLabel}"
 msgstr "vs. {baselineLabel}"
+
+#: src/views/ErgLiveView.jsx
+msgid "Waiting for PM5 readings."
+msgstr "Esperando lecturas del PM5."
 
 #. Live erg planner and session: optional warm-up segment
 #: src/live-erg/LiveErgSession.jsx

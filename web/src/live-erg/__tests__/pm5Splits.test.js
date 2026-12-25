@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createSplitTracker,
+  assessSample,
   currentSplitOf,
   trackSample,
 } from '../pm5Splits.js';
@@ -40,6 +41,20 @@ const twoByK = createWorkout({
 });
 
 describe('pm5Splits', () => {
+  it('assesses candidates before committing regressions or workout changes', () => {
+    const work = run([s(10, 40, WORK)], twoByK);
+    expect(assessSample(work, s(9, 39, WORK), twoByK, 0, 1, 1).reason).toBe(
+      'counters-regressed'
+    );
+    expect(assessSample(work, s(11, 42, WORK), twoByK, 0, 2, 1).reason).toBe(
+      'workout-changed'
+    );
+    expect(work.sample.elapsedTime).toBe(10);
+    const rest = trackSample(work, s(11, 40, REST), twoByK);
+    const resumed = assessSample(rest, s(1, 4, WORK), twoByK, 0, 1, 1);
+    expect(resumed.accepted).toBe(true);
+    expect(resumed.tracker.intervalNo).toBe(2);
+  });
   it('stays ready until the PM5 reports work', () => {
     const st = run([s(0, 0, 0)], twoByK);
     expect(st.phase).toBe('ready');

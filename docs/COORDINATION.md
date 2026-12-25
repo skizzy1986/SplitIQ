@@ -114,6 +114,8 @@ ruling on #744 (at most one target per interval).
 
 ## PM5 lane order
 
+On 20 December Scott gave Codex the next PM5 turn for [#996](https://github.com/skizzy1986/SplitIQ/issues/996) only, ahead of #883.
+
 On 20 December Scott assigned the [#747](https://github.com/skizzy1986/SplitIQ/issues/747)
 interval send (S2) to Codex ahead of #883. This changes the order below
 for S2 only. The piece chooser (S3) still needs its own PR.
@@ -325,6 +327,7 @@ in this file and open a PR. Do not silently edit `main`.
 As of 25 November 2026, 23:34 Perth (UTC+8), queried with `gh`. An item marked
 "as of 11:09" was not re-checked.
 
+- #996 and Story Player [#1001](https://github.com/skizzy1986/SplitIQ/pull/1001) may overlap in bundle limits. Whichever lands second must remeasure after rebasing.
 - 29 November 2026, 17:56 Perth: #757 is merged
   ([#854](https://github.com/skizzy1986/SplitIQ/pull/854),
   [#878](https://github.com/skizzy1986/SplitIQ/pull/878)). Its Gate 2 and

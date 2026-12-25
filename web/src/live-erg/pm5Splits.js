@@ -44,6 +44,54 @@ export function createSplitTracker() {
   };
 }
 
+// Assess a candidate before it reaches either the tracker or the accumulator.
+// The workout type comes from 0031; mergeStatus deliberately does not carry it.
+export function assessSample(
+  state,
+  sample,
+  workout,
+  now,
+  workoutType,
+  previousType
+) {
+  if (
+    !sample ||
+    !Number.isFinite(sample.elapsedTime) ||
+    !Number.isFinite(sample.distance) ||
+    sample.elapsedTime < 0 ||
+    sample.distance < 0
+  )
+    return { accepted: false, reason: 'malformed' };
+  // Until work actually starts, idle and old end states do not belong to
+  // the piece being prepared and must not set a baseline or freeze its plan.
+  if (previousType == null && !isWorkingState(sample.workoutState)) {
+    return { accepted: true, tracker: state };
+  }
+  const last = state.sample;
+  if (last && previousType != null && workoutType !== previousType) {
+    return { accepted: false, reason: 'workout-changed' };
+  }
+  if (last) {
+    const timeBack = sample.elapsedTime < last.elapsedTime;
+    const distanceBack = sample.distance < last.distance;
+    const resetAfterRest =
+      state.phase === 'rest' &&
+      isWorkingState(sample.workoutState) &&
+      timeBack &&
+      distanceBack;
+    if ((timeBack || distanceBack) && !resetAfterRest) {
+      return { accepted: false, reason: 'counters-regressed' };
+    }
+  }
+  const advanced = tickRest(state, now);
+  const next = trackSample(advanced, sample, workout, now);
+  const current = currentSplitOf(next, workout);
+  if (current && (current.time < 0 || current.m < 0)) {
+    return { accepted: false, reason: 'negative-split' };
+  }
+  return { accepted: true, tracker: next };
+}
+
 function runsIntervals(ws) {
   return (
     isRestState(ws) ||

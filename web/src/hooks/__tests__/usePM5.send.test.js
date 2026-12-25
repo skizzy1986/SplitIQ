@@ -25,8 +25,8 @@ vi.mock('@capacitor/core', () => ({
 }));
 vi.mock('@capacitor/app', () => ({
   App: {
-    addListener: vi.fn((_name, fn) => {
-      mocks.pause = fn;
+    addListener: vi.fn((name, fn) => {
+      if (name === 'pause') mocks.pause = fn;
       return Promise.resolve({ remove: vi.fn() });
     }),
   },

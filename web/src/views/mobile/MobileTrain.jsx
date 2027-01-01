@@ -114,7 +114,7 @@ function Section({ id, children }) {
 
 export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
   const { t, i18n } = useLingui();
-  const { data: sessions } = useSessions({ mode: 'all' });
+  const { data: sessions, isLoading } = useSessions({ mode: 'all' });
   // Above the early returns (hooks rule): the chip survives a live session,
   // because this stays mounted while one replaces its content. null until
   // the user picks one, so the default follows the data once it arrives.
@@ -251,7 +251,7 @@ export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
           todayLabel={t`Today`}
           locale={i18n.locale}
         />
-      ) : (
+      ) : !isLoading ? (
         <EmptyPlanCue
           heading={t`Nothing planned`}
           text={t`Easy base work is steady rowing you could keep going for a long time.`}
@@ -261,7 +261,7 @@ export default function MobileTrain({ mode, onMode, planExitTo = 'train' }) {
               : t`Keep the effort easy enough to speak in full sentences.`
           }
         />
-      )}
+      ) : null}
 
       <ToolsRow
         heading={t({

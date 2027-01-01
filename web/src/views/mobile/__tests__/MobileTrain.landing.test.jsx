@@ -15,6 +15,8 @@ import '../../../i18n/views.js';
 
 const mocks = vi.hoisted(() => ({
   sessions: [],
+  isLoading: undefined,
+  isError: false,
   band: null,
   native: false,
 }));
@@ -25,7 +27,11 @@ vi.mock('../../../utils/testersBuild.js', () => ({
   isTestersBuild: () => true,
 }));
 vi.mock('../../../hooks/useSessions.js', () => ({
-  useSessions: () => ({ data: mocks.sessions }),
+  useSessions: () => ({
+    data: mocks.sessions,
+    isLoading: mocks.isLoading,
+    isError: mocks.isError,
+  }),
 }));
 vi.mock('../../../hooks/useEasyBand.js', () => ({
   useEasyBand: () => mocks.band,
@@ -63,6 +69,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   mocks.sessions = [];
+  mocks.isLoading = undefined;
+  mocks.isError = false;
   mocks.band = null;
   mocks.native = false;
   window.localStorage.clear();
@@ -475,5 +483,60 @@ describe('AC 12: the landing in Colombian Spanish', () => {
     expect(cue).toHaveTextContent(
       'Mantén un esfuerzo tan suave que puedas hablar en oraciones completas.'
     );
+  });
+});
+
+describe('#978: the empty-plan cue waits until sessions finish loading', () => {
+  const cue = () => screen.queryByTestId('empty-plan-cue');
+  const chips = () => screen.getByRole('group', { name: 'Choose a sport' });
+  const week = () => screen.getByRole('list', { name: 'THIS WEEK' });
+
+  const expectLandingIntact = () => {
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Train' })
+    ).toBeInTheDocument();
+    expect(
+      within(chips()).getByRole('button', { name: 'Erg' })
+    ).toBeInTheDocument();
+    expect(within(week()).getAllByRole('listitem')).toHaveLength(7);
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'UP NEXT' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Squat/ })).toBeInTheDocument();
+  };
+
+  it('does not show the empty-plan cue while sessions are loading', () => {
+    mocks.isLoading = true;
+    mocks.sessions = undefined;
+    renderTrain();
+    expect(cue()).toBeNull();
+    expectLandingIntact();
+  });
+
+  it('does not show the empty-plan cue while loading with an empty list', () => {
+    mocks.isLoading = true;
+    mocks.sessions = [];
+    renderTrain();
+    expect(cue()).toBeNull();
+    expectLandingIntact();
+  });
+
+  it('shows the empty-plan cue once loading has finished with no sessions', () => {
+    mocks.isLoading = false;
+    mocks.sessions = [];
+    renderTrain();
+    expect(cue()).toBeInTheDocument();
+    expect(cue()).toHaveTextContent('Nothing planned');
+    expectLandingIntact();
+  });
+
+  it('keeps the empty-plan cue when the load fails and there are no rows', () => {
+    mocks.isLoading = false;
+    mocks.isError = true;
+    mocks.sessions = undefined;
+    renderTrain();
+    expect(cue()).toBeInTheDocument();
+    expect(cue()).toHaveTextContent('Nothing planned');
+    expectLandingIntact();
   });
 });

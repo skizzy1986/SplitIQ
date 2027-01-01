@@ -121,6 +121,9 @@ export default defineConfig({
       include: [
         '<rootDir>/src/components/train/StorySessions.jsx',
         '<rootDir>/src/live-erg/StoryCaptions.jsx',
+        '<rootDir>/src/story-player/StoryPlayerView.jsx',
+        '<rootDir>/src/story-player/StoryControls.jsx',
+        '<rootDir>/src/story-player/StoryModals.jsx',
       ],
     },
     {
@@ -137,6 +140,9 @@ export default defineConfig({
         '<rootDir>/src/components/train/CoachedSessions.jsx',
         '<rootDir>/src/components/train/StorySessions.jsx',
         '<rootDir>/src/live-erg/StoryCaptions.jsx',
+        '<rootDir>/src/story-player/StoryPlayerView.jsx',
+        '<rootDir>/src/story-player/StoryControls.jsx',
+        '<rootDir>/src/story-player/StoryModals.jsx',
         ...VIEWS_SOURCES.map(rooted),
       ],
     },

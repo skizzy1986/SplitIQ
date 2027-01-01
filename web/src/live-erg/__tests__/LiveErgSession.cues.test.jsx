@@ -294,11 +294,10 @@ describe('useWorkoutCues — story suppression outside Check 1 reservation (#987
     const story = runEpisode(workout, storage, () => bs.setBeatReserved(false));
     const events = story.map((x) => x.event);
     expect(bs.isBeatReserved()).toBe(false);
-    for (const ev of ['go', 'rest', 'half', 'lastmin', 'rate']) {
-      expect(events, ev).not.toContain(ev);
-    }
-    // Cues outside the suppressed set still play when nothing is reserved.
-    expect(events).toContain('target');
+    // #1000 AC 6: zero generic reactive coaching cues (including zone_low,
+    // zone_high, zone_enter, target, hit, miss, split, last, last500) may fire
+    // during an active Story Session.
+    expect(events).toEqual([]);
     bs.clearBeatSession();
   });
 

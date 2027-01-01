@@ -15,7 +15,10 @@ import {
   currentInterval,
   currentSplitFrom,
   formatDeltaW,
+  RAMP_BAND_W,
+  effortWattsForCp,
   formatDuration,
+  rampBandForSegment,
   formatMetres,
   intervalBand,
   intervalsOf,
@@ -622,5 +625,75 @@ describe('warm-up and cool-down role-tagged segments (#784 Slice 1)', () => {
     expect(splitRows[1].cells['ΔW']).toBe('—');
     expect(splitRows[2].cells['ΔW']).toBe('0');
     expect(splitRows[3].cells['ΔW']).toBe('—');
+  });
+});
+
+describe('effortWattsForCp & rampBandForSegment (#1000 AC 8, AC 9)', () => {
+  it('computes effort watts from CP with clamping to 50%–100% and 63% default', () => {
+    expect(effortWattsForCp(200)).toBe(126);
+    expect(effortWattsForCp(200, 75)).toBe(150);
+    expect(effortWattsForCp(200, 30)).toBe(100);
+    expect(effortWattsForCp(200, 120)).toBe(200);
+    expect(effortWattsForCp(null, 63)).toBe(126);
+  });
+
+  it('ramps warm-up 70% -> 95% and cool-down 85% -> 55% with ±10 W guide band and returns null for work', () => {
+    const wu0 = rampBandForSegment({ role: 'warmup' }, 0, 126, 200);
+    const wu1 = rampBandForSegment({ role: 'warmup' }, 1, 126, 200);
+    expect(wu0).toMatchObject({
+      target: 88,
+      lo: 78,
+      hi: 98,
+      isRamp: true,
+      phase: 'warmup',
+    });
+    expect(wu1).toMatchObject({
+      target: 120,
+      lo: 110,
+      hi: 130,
+      isRamp: true,
+      phase: 'warmup',
+    });
+
+    const cd0 = rampBandForSegment({ role: 'cooldown' }, 0, 126, 200);
+    const cd1 = rampBandForSegment({ role: 'cooldown' }, 1, 126, 200);
+    expect(cd0).toMatchObject({
+      target: 107,
+      lo: 97,
+      hi: 117,
+      isRamp: true,
+      phase: 'cooldown',
+    });
+    expect(cd1).toMatchObject({
+      target: 70,
+      lo: 60,
+      hi: 80,
+      isRamp: true,
+      phase: 'cooldown',
+    });
+
+    expect(rampBandForSegment({ role: 'work' }, 0.5, 126, 200)).toBeNull();
+  });
+
+  it('pins the ±10 W guide band as literal watts and keeps the 55% cool-down end above the 0.35 × CP floor', () => {
+    expect(RAMP_BAND_W).toBe(10);
+
+    // mainW 160 W at CP 200: 0.55 × 160 = 88 W, above the 0.35 × 200 = 70 W
+    // floor, so the 55% cool-down end is what the band is built from.
+    const cdHigh = rampBandForSegment({ role: 'cooldown' }, 1, 160, 200);
+    expect(cdHigh).toMatchObject({
+      startW: 136,
+      endW: 88,
+      target: 88,
+      lo: 78,
+      hi: 98,
+      phase: 'cooldown',
+    });
+    const cdHighMid = rampBandForSegment({ role: 'cooldown' }, 0.5, 160, 200);
+    expect(cdHighMid).toMatchObject({ target: 112, lo: 102, hi: 122 });
+
+    // Warm-up guide band is ±10 W of the ramped target as well.
+    const wuMid = rampBandForSegment({ role: 'warmup' }, 0.5, 126, 200);
+    expect(wuMid).toMatchObject({ target: 104, lo: 94, hi: 114 });
   });
 });

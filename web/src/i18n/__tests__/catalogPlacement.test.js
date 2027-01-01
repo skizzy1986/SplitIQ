@@ -301,13 +301,17 @@ describe('the lazy Coached Sessions catalog', () => {
 describe('the lazy Story Sessions catalog', () => {
   const STORY = 'src/components/train/StorySessions.jsx';
   const CAPTIONS = 'src/live-erg/StoryCaptions.jsx';
+  const PLAYER = 'src/story-player/StoryPlayerView.jsx';
+  const CONTROLS = 'src/story-player/StoryControls.jsx';
+  const MODALS = 'src/story-player/StoryModals.jsx';
+  const ALL_STORY = [STORY, CAPTIONS, PLAYER, CONTROLS, MODALS];
 
-  it('places StorySessions.jsx and StoryCaptions.jsx in the lazy story catalog, not views or boot', () => {
-    expect(storySources()).toEqual([STORY, CAPTIONS]);
-    expect(VIEWS_SOURCES).not.toContain(STORY);
-    expect(VIEWS_SOURCES).not.toContain(CAPTIONS);
-    expect(BOOT_ALLOWLIST).not.toContain(STORY);
-    expect(BOOT_ALLOWLIST).not.toContain(CAPTIONS);
+  it('places StorySessions, StoryCaptions, and Story Player files in the lazy story catalog, not views or boot', () => {
+    expect(storySources()).toEqual(ALL_STORY);
+    for (const f of ALL_STORY) {
+      expect(VIEWS_SOURCES).not.toContain(f);
+      expect(BOOT_ALLOWLIST).not.toContain(f);
+    }
   });
 
   it('does not place a story source that the boot catalog still extracts', () => {
@@ -316,6 +320,11 @@ describe('the lazy Story Sessions catalog', () => {
         ? { ...c, exclude: c.exclude.filter((e) => e !== rooted(STORY)) }
         : c
     );
-    expect(storySources({ catalogs })).toEqual([CAPTIONS]);
+    expect(storySources({ catalogs })).toEqual([
+      CAPTIONS,
+      PLAYER,
+      CONTROLS,
+      MODALS,
+    ]);
   });
 });

@@ -107,6 +107,20 @@ const GATED = {
     'components/session/__tests__/ProvenanceNote.test.jsx',
     "H3: no 'CP unavailable', 'anchor unreachable' or 'cannot be read' without a CP",
   ],
+  // Story Player (#1000 Gate 2 Amendment, 21 Dec 2026): % CP controls, CP
+  // labels and CP-derived watt targets render only with a valid rowing CP.
+  'story-player/StoryPlayerView.jsx': [
+    'story-player/__tests__/StoryPlayerView.test.jsx',
+    'uncalibrated: no valid rowing CP hides every CP label',
+  ],
+  'story-player/StoryControls.jsx': [
+    'story-player/__tests__/StoryPlayerView.test.jsx',
+    'uncalibrated: no valid rowing CP hides every CP label',
+  ],
+  'story-player/StoryModals.jsx': [
+    'story-player/__tests__/StoryPlayerView.test.jsx',
+    'uncalibrated: no valid rowing CP hides every CP label',
+  ],
   'constants/cpFormCopy.js': [
     // Settings > Advanced (#819 S4) mounts these words at expert depth only.
     'views/__tests__/AdvancedSettingsSection.test.jsx',

@@ -41,6 +41,9 @@ export function useCueLifecycle(status, saveState, storage) {
     const voice = readCueVoice(storage);
     if (status === 'connected' && BEFORE_CONNECT.has(before)) {
       markBeatConnected();
+      // Story Sessions own the opening 0:40 briefing; never play generic
+      // onboard or session_start lifecycle audio over them (#1000 AC 6).
+      if (isStorySession()) return;
       const first = !readCuesOnboarded(storage);
       loadRuntime()
         .then((rt) =>
@@ -49,8 +52,12 @@ export function useCueLifecycle(status, saveState, storage) {
         .then((r) => {
           if (first && r === 'started') markCuesOnboarded(storage);
         });
-    } else if (status === 'finished' && before !== 'idle') {
-      if (!hasFinishAnnounced()) {
+    } else if (status === 'finished') {
+      if (isStorySession() && getEndReason() === 'manual') {
+        loadRuntime().then((rt) => rt.getCueRuntime().player.cancelAll?.());
+        setBeatCaption(null);
+        clearBeatSession();
+      } else if (before !== 'idle' && !hasFinishAnnounced()) {
         markFinishAnnounced();
         const manual = getEndReason() === 'manual';
         const session = getBeatSession();
@@ -58,12 +65,6 @@ export function useCueLifecycle(status, saveState, storage) {
         const story = isStorySession();
         loadRuntime().then((rt) => {
           if (story) {
-            if (manual) {
-              rt.getCueRuntime().player.cancelAll?.();
-              setBeatCaption(null);
-              clearBeatSession();
-              return;
-            }
             if (!session.engineState?.unverified && session.manifest?.tail) {
               return rt.playStoryTail(session.manifest, {
                 onCaption: setBeatCaption,
@@ -80,7 +81,9 @@ export function useCueLifecycle(status, saveState, storage) {
     } else if (status === 'idle' || status === 'error') {
       const dropped = ACTIVE_LINK.has(before);
       if (dropped) markBeatDisconnected();
-      else if (status === 'idle') clearBeatSession();
+      // Cancelling or retrying a PM5 scan before connecting must never wipe an
+      // armed Story Session (#1000 AC 4).
+      else if (status === 'idle' && !isStorySession()) clearBeatSession();
       loadRuntime().then((rt) => {
         const { player } = rt.getCueRuntime();
         if (dropped || status === 'error') player.cancelAll();

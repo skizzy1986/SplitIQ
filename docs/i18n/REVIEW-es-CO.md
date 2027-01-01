@@ -59,7 +59,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `hdxhKx` | We could not sign you in. Try again. | No pudimos iniciar sesión. Inténtalo de nuevo. | Login error for any unrecognised cause. Only shown in Spanish. · src/utils/authError.js |
 | `y1oEoC` | Wrong email or password. | Correo o contraseña incorrectos. | Login error. Only shown in Spanish; English shows the server message. · src/utils/authError.js |
 
-## Dashboard views (src/locales/views, 662 strings)
+## Dashboard views (src/locales/views, 675 strings)
 
 | Row | English | Español | Where / note |
 |---|---|---|---|
@@ -128,6 +128,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `uyJsf6` | About | Acerca de | Settings section heading for the app version · src/views/SettingsView.jsx |
 | `E_zq0B` | About this plan | Sobre este plan | src/live-erg/LiveErgSession.jsx |
 | `0Q8dUF` | Access at Strava revoked. | Se revocó el acceso en Strava. | src/utils/stravaDisconnect.js |
+| `IZSebr` | Account changed. Session not saved. | La cuenta cambió. La sesión no se guardó. | src/views/ErgLiveView.jsx |
 | `GNgMDz` | Across the session | A lo largo de la sesión | src/views/SessionView.jsx |
 | `Jp1XPs` | Active recovery | Recuperación activa | Cycling power level (Coggan Z1) · src/components/session/zoneLabels.js |
 | `OJnS4k` | Activity ids: {0} | ID de actividades: {0} | Followed by a list of Strava activity numbers · placeholder {0}: (connection?.ambiguous_activity_ids ?? []).join(', ') · src/components/StravaConnectPanel.jsx |
@@ -188,6 +189,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `SG6dCQ` | CD | ENF | Live erg split table badge for a cool-down row · src/live-erg/LiveErgSession.jsx |
 | `GptGxg` | Change password | Cambiar contraseña | Change-password button · src/components/ChangePasswordPanel.jsx |
 | `JDjV6k` | Changing… | Cambiando… | Change-password button while the request is out · src/components/ChangePasswordPanel.jsx |
+| `Bloatr` | Check again | Comprobar de nuevo | src/views/ErgLiveView.jsx |
 | `LgcGHa` | Checking Strava connection… | Verificando la conexión con Strava… | Loading state · src/components/StravaConnectPanel.jsx |
 | `BYSvF7` | Choose a longer new password: at least {min} characters. | Elige una contraseña nueva más larga: mínimo {min} caracteres. | Change-password error. {min} is the minimum length. · src/components/ChangePasswordPanel.jsx |
 | `abToB6` | Choose a sport | Elige un deporte | Screen reader name of the Erg and Strength choice · src/views/mobile/MobileTrain.jsx |
@@ -213,9 +215,11 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `XwVHiz` | Connecting to {name}… | Conectando con {name}… | Status line while the app connects to the monitor the user tapped; {name} is its broadcast name, e.g. PM5 431719123 Row · src/components/PM5Picker.jsx |
 | `JrFTcr` | Connecting… | Conectando… | On the list row of the monitor being connected · src/components/PM5Picker.jsx · src/live-erg/LiveErgSession.jsx |
 | `OB-V_N` | CONNECTING… | CONECTANDO… | Button, busy, all capitals · src/views/ErgLiveView.jsx |
+| `RM4OdD` | Connection unconfirmed. | Conexión sin confirmar. | src/views/ErgLiveView.jsx |
 | `fXEyQR` | Cool-down | Enfriamiento | Live erg planner and session: optional cool-down segment · src/live-erg/LiveErgSession.jsx |
 | `-uLBTN` | Could do all day. Full conversation, nose-breathing. | Podrías seguir todo el día. Conversación completa, respirando por la nariz. | sRPE scale, effort 1-2: the talk test · src/constants/srpeGuideMessages.js |
 | `2xL2US` | Could not count the Strava data in your log. Try again. | No se pudieron contar los datos de Strava de tu registro. Inténtalo de nuevo. | Error when the disconnect preview could not be loaded · src/components/StravaConnectPanel.jsx |
+| `fE6Tlg` | Could not prepare the session. Try again. | No se pudo preparar la sesión. Inténtalo de nuevo. | src/views/ErgLiveView.jsx |
 | `qGBulj` | Could not reach the server. Check your connection and try again. | No pudimos conectarnos con el servidor. Revisa tu conexión e inténtalo de nuevo. | Change-password error when the device is offline. · src/components/ChangePasswordPanel.jsx |
 | `stSfoD` | Could not read the Strava connection status | No pudimos leer el estado de la conexión con Strava | Error state heading · src/components/StravaConnectPanel.jsx |
 | `ttgl-o` | Could not save that. Try again. | No se pudo guardar. Inténtalo de nuevo. | Error: a save did not go through · Error: a save did not go through · Error: a save did not go through · src/components/BirthYearForm.jsx · src/views/TrainingPathPrompt.jsx · src/views/TrainingSettingsSection.jsx |
@@ -268,6 +272,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `c3aKIi` | Elevation gain | Desnivel positivo | src/components/session/SessionSummary.jsx |
 | `NlSlcO` | Encouraging | Motivadora | src/views/mobile/VoiceCuesLabs.jsx |
 | `OY_ODX` | END | TERMINAR | Button that ends the live session, all capitals · src/views/ErgLiveView.jsx |
+| `5P_5g9` | End recorded piece | Terminar el tramo registrado | src/views/ErgLiveView.jsx |
 | `nhCuze` | Endurance | Resistencia | Cycling power level (Coggan Z2) · src/components/session/zoneLabels.js |
 | `cHrCpZ` | Enter a four-digit year, such as 1985. | Escribe un año de cuatro dígitos, por ejemplo 1985. | Error: the year of birth is not a four-digit year · src/components/BirthYearForm.jsx |
 | `cFg0mZ` | Erg | Ergómetro | Desktop Progress pane · Progress sub-tab: rowing · Session filter chip · src/App.jsx · src/views/mobile/MobileProgress.jsx · src/views/mobile/MobileSessionLog.jsx · src/views/mobile/MobileTrain.jsx |
@@ -310,6 +315,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `D5UC52` | I have a strap or arm band | Tengo una banda de pecho o de brazo | Button: the user has a heart-rate strap or arm band · src/components/TrainingPathChoice.jsx |
 | `MQAH8I` | Imported from Strava. | Importado de Strava. | Session page provenance · src/components/session/sourceCopy.js |
 | `KpFRBw` | Importing history — {imported} imported, {adopted} matched to existing sessions. Continuing automatically. | Importando historial: {imported} importadas, {adopted} vinculadas a sesiones existentes. Sigue automáticamente. | src/utils/stravaStatus.js |
+| `E7mOiX` | INCOMPLETE SESSION | SESIÓN INCOMPLETA | src/views/ErgLiveView.jsx |
 | `FLn-wp` | INJURY WATCH | SEGUIMIENTO DE LESIONES | Card title, all capitals · src/views/RecoveryView.jsx |
 | `nbfdhU` | Integrations | Integraciones | Settings section heading above the Strava panel · src/views/SettingsView.jsx |
 | `-mRhav` | Interval progress | Progreso del intervalo | Live erg bar name · src/live-erg/IntervalProgress.jsx |
@@ -322,12 +328,13 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `vXIe7J` | Language | Idioma | Settings section heading above the language control · src/views/SettingsView.jsx |
 | `HEIQ5F` | Lap | Vuelta | src/components/session/SplitsTable.jsx |
 | `SfZTx1` | LAST 3 DAYS · TODAY · NEXT 13 · | ÚLTIMOS 3 DÍAS · HOY · PRÓXIMOS 13 · | Calendar legend: the window shown, all capitals · src/views/CalendarView.jsx |
+| `DrNJ5z` | Last recorded | Último registro | src/views/ErgLiveView.jsx |
 | `sQdkCx` | LAST ROW | ÚLTIMA REMADA | Section heading, all capitals · src/views/mobile/MobileToday.jsx |
 | `h0yf70` | Last sync {when} | Última sincronización {when} | src/utils/stravaStatus.js |
 | `O5l7Qq` | Last sync did not finish cleanly | La última sincronización no terminó correctamente | src/utils/stravaStatus.js |
 | `Cagxat` | LATEST WATTS | ÚLTIMOS VATIOS | Stat tile, all capitals · src/views/OverviewView.jsx |
 | `7fmJyT` | LDL Cholesterol | Colesterol LDL | Blood lipid marker · src/utils/healthRecords.js |
-| `Mv8CyJ` | Leave | Salir | Confirm leaving a live session · src/components/mobile/SessionExitBar.jsx |
+| `Mv8CyJ` | Leave | Salir | Confirm leaving a live session · src/components/mobile/SessionExitBar.jsx · src/views/ErgLiveView.jsx |
 | `D5PiUW` | Leave now? The PM5 disconnects and this piece is not saved. | ¿Salir ahora? El PM5 se desconecta y esta sesión no se guarda. | src/views/ErgLiveView.jsx |
 | `4z9-xv` | Leave without saving this piece? | ¿Salir sin guardar esta sesión? | src/views/ErgLiveView.jsx |
 | `1njn7W` | Light | Claro | src/components/ThemeControl.jsx |
@@ -450,7 +457,10 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `z1rpnV` | PM5 connected. Build your intervals here. SplitIQ follows each interval’s target here. | PM5 conectado. Crea tus intervalos aquí. SplitIQ sigue aquí el objetivo de cada intervalo. | src/live-erg/LiveErgSession.jsx |
 | `FrwOIC` | PM5 connected. Your saved plan is loaded; change it here if you need to. SplitIQ follows each interval’s target here. | PM5 conectado. Se cargó tu plan guardado; cámbialo aquí si lo necesitas. SplitIQ sigue aquí el objetivo de cada intervalo. | src/live-erg/LiveErgSession.jsx |
 | `md9aZA` | PM5 connection | Conexión al PM5 | src/live-erg/LiveErgSession.jsx |
+| `1OT6KX` | PM5 disconnected. | PM5 desconectado. | src/views/ErgLiveView.jsx |
 | `AbImpV` | PM5 not connected | PM5 no conectado | src/live-erg/LiveErgSession.jsx |
+| `T5gP5G` | PM5 readings conflicted. | Las lecturas del PM5 no coinciden. | src/views/ErgLiveView.jsx |
+| `Y2x4Pj` | PM5 release failed. Try connecting again. | No se pudo liberar el PM5. Intenta conectarte de nuevo. | src/views/ErgLiveView.jsx |
 | `7F65H5` | Post: | Después: | Meal after the session · src/components/WorkoutItem.jsx |
 | `KwjyNG` | power | potencia | Session caption list item · src/components/session/ProvenanceNote.jsx |
 | `NHfDC5` | Power | Potencia | src/components/session/SplitsTable.jsx · src/components/session/TraceTooltip.jsx |
@@ -483,6 +493,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `P9wzG_` | Recovery | Recuperación | Rowing training zone · Training zone name · src/components/session/zoneLabels.js · src/constants/srpeGuideMessages.js |
 | `cwpus4` | RECOVERY | RECUPERACIÓN | Screen heading, all capitals · src/views/mobile/MobileRecovery.jsx |
 | `2t2fqH` | ref | ref. | Short for "reference range" before a lab range, e.g. "ref 0.5–1.0" · src/utils/healthRecords.js |
+| `XX36nD` | Releasing PM5… | Liberando PM5… | src/views/ErgLiveView.jsx |
 | `t_YqKh` | Remove | Quitar | Button: remove the saved year of birth · src/components/BirthYearForm.jsx |
 | `VxEByY` | Removed. | Quitado. | Confirmation after removing the year of birth · src/components/BirthYearForm.jsx |
 | `l0DqF2` | REPEAT THE NEW PASSWORD | REPITE LA CONTRASEÑA NUEVA | Change-password field label, all capitals · src/components/ChangePasswordPanel.jsx |
@@ -509,6 +520,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `Wr4ung` | SAVED TO LOG | GUARDADA EN EL HISTORIAL | Save succeeded, all capitals; Log is the session history · src/views/ErgLiveView.jsx |
 | `wEEld0` | Saved! Session added to your log. | ¡Guardado! La sesión se agregó a tu historial. | src/components/LogSessionForm.jsx |
 | `mmYVfA` | Saved. | Guardado. | src/components/BirthYearForm.jsx |
+| `K_F6pa` | Saving… | Guardando… | src/views/ErgLiveView.jsx |
 | `I4hZK1` | SAVING… | GUARDANDO… | Button, busy, all capitals · src/components/LogSessionForm.jsx · src/views/ErgLiveView.jsx |
 | `IGtO85` | Scored from average power {watts} W against your bike FTP {threshold} W (intensity {factor}). | Puntuado con la potencia promedio de {watts} W frente a tu FTP de bici de {threshold} W (intensidad {factor}). | src/components/session/SessionSummary.jsx |
 | `J6bV0E` | Scored from average power {watts} W against your rowing CP {threshold} W (intensity {factor}). | Puntuado con la potencia promedio de {watts} W frente a tu CP de remo de {threshold} W (intensidad {factor}). | src/components/session/SessionSummary.jsx |
@@ -695,6 +707,7 @@ may change. To correct a line, reply with its **row** id and the new Spanish.
 | `WLqk2A` | Vol (2260kg) | Vol. (2260kg) | Total volume lifted, with an example · src/components/LogSessionForm.jsx |
 | `_cF7Rs` | Volume | Volumen | src/components/LogSessionForm.jsx |
 | `pJVzhg` | vs {baselineLabel} | vs. {baselineLabel} | Compared with, e.g. vs your avg · Compared with, e.g. vs your avg · src/views/mobile/MobileRecovery.jsx |
+| `G9xF4V` | Waiting for PM5 readings. | Esperando lecturas del PM5. | src/views/ErgLiveView.jsx |
 | `yf16RU` | Warm-up | Calentamiento | Live erg planner and session: optional warm-up segment · src/live-erg/LiveErgSession.jsx |
 | `sJG8Et` | Watt targets start from a 200 W critical power placeholder until onboarding sets yours. | Las metas de vatios parten de una potencia crítica provisional de 200 W hasta que configures la tuya. | src/live-erg/LiveErgSession.jsx |
 | `6X3pVF` | WATTS | VATIOS | Live metric label · src/views/ErgLiveView.jsx |

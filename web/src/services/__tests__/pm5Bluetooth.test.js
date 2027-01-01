@@ -601,6 +601,18 @@ describe('subscribe', () => {
     expect(char.calls).toEqual(['addEventListener', 'startNotifications']);
   });
 
+  it('disposes its listener once and ignores late values', async () => {
+    const char = fakeChar();
+    const callback = vi.fn();
+    const dispose = await subscribe(char, parseGeneralStatus, callback);
+    expect(char.listenerCount()).toBe(1);
+    dispose();
+    dispose();
+    char.fire(makePacket(19));
+    expect(char.listenerCount()).toBe(0);
+    expect(callback).not.toHaveBeenCalled();
+  });
+
   it('keeps a packet that arrives while notifications are starting', async () => {
     const char = fakeChar();
     const cb = vi.fn();

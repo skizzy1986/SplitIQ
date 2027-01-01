@@ -1,11 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // The v10 live screen behind its beta opt-in (#768). Connecting, the PM5
 // list, the summary and saving stay ErgLiveView's own either way.
 let pm5State;
 const finishMock = vi.fn();
+const loader = vi.hoisted(() => ({ fail: false }));
+
+vi.mock('../../live-erg/loadLiveErgSession.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    loadLiveErgSession: () =>
+      loader.fail
+        ? Promise.reject(new Error('load failed'))
+        : actual.loadLiveErgSession(),
+  };
+});
 
 vi.mock('../../supabaseClient', () => ({
   supabase: {
@@ -51,6 +63,7 @@ const SAMPLE = {
 };
 
 beforeEach(() => {
+  loader.fail = false;
   finishMock.mockReset();
   window.localStorage.removeItem(LIVE_ERG_FLAG_KEY);
   pm5State = {
@@ -78,6 +91,32 @@ afterEach(() => {
 });
 
 describe('ErgLiveView v10 opt-in', () => {
+  it('does not open a link when preparation fails and allows a retry', async () => {
+    window.localStorage.setItem(LIVE_ERG_FLAG_KEY, 'v10');
+    pm5State = {
+      ...pm5State,
+      status: 'idle',
+      metrics: null,
+      installTracker: vi.fn(),
+    };
+    loader.fail = true;
+    renderView();
+    fireEvent.click(
+      await screen.findByRole(
+        'button',
+        { name: 'Connect to PM5' },
+        { timeout: 5000 }
+      )
+    );
+    expect(
+      await screen.findByText('Could not prepare the session. Try again.')
+    ).toBeVisible();
+    expect(pm5State.connect).not.toHaveBeenCalled();
+    loader.fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Connect to PM5' }));
+    await waitFor(() => expect(pm5State.connect).toHaveBeenCalledOnce());
+    expect(pm5State.installTracker).toHaveBeenCalledOnce();
+  });
   it('keeps today’s rowing screen when the opt-in is off', () => {
     renderView();
     expect(screen.getByText('END')).toBeInTheDocument();

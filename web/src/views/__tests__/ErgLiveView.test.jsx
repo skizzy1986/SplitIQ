@@ -502,6 +502,30 @@ describe('ErgLiveView manual end', () => {
 });
 
 describe('live save account isolation', () => {
+  it('disables Back and Discard while a save is waiting for authentication', async () => {
+    let resolveAuth;
+    getUserMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAuth = resolve;
+        })
+    );
+    finished();
+    const exit = vi.fn();
+    renderWithClient(<ErgLiveView onExit={exit} />, makeClient());
+    fireEvent.click(screen.getByText('SAVE SESSION'));
+    expect(screen.getByText('SAVING…')).toBeDisabled();
+    expect(screen.getByText('DISCARD')).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /Back to Train/ })
+    ).toBeDisabled();
+    expect(getUserMock).toHaveBeenCalledOnce();
+    await act(async () => {
+      resolveAuth({ data: { user: { id: 'user-123' } } });
+    });
+    await waitFor(() => expect(insertMock).toHaveBeenCalledOnce());
+    expect(exit).not.toHaveBeenCalled();
+  });
   it('abandons a deferred auth lookup when the account changes before it resolves', async () => {
     let release;
     getUserMock.mockImplementationOnce(
@@ -549,6 +573,19 @@ describe('live save account isolation', () => {
     await act(async () => {});
     expect(insertMock).not.toHaveBeenCalled();
     expect(addToQueueMock).not.toHaveBeenCalled();
+    expect(screen.getByText(/Account changed/)).toBeVisible();
+    expect(screen.getByText('SAVE SESSION')).toBeEnabled();
+  });
+
+  it('lets a saved recovery summary leave without an unsaved warning', () => {
+    finished();
+    pm5State.lifecycle = 'recovery';
+    pm5State.saved = 'saved';
+    const exit = vi.fn();
+    renderWithClient(<ErgLiveView onExit={exit} />, makeClient());
+    fireEvent.click(screen.getByRole('button', { name: /Back to Train/ }));
+    expect(exit).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('does not invent an owner when both context and auth identity are absent', async () => {

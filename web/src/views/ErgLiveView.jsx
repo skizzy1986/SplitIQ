@@ -20,7 +20,7 @@ import {
   isRestState,
 } from '../services/pm5Bluetooth';
 import { THEME } from '../constants/theme.js';
-import { SPACE } from '../constants/tokens.js';
+import { RADIUS, SPACE } from '../constants/tokens.js';
 import { toISODate, toLogDate } from '../utils/dateFormat.js';
 import { invalidateSessionQueries } from '../utils/invalidateSessionQueries.js';
 import { FONT } from '../constants/type.js';
@@ -365,11 +365,15 @@ function SummaryScreen({
   onDiscard,
   onDone,
   saveState,
+  saveDraft = null,
   simulated,
 }) {
   const { t, i18n } = useLingui();
   const [srpe, setSrpe] = useState(5);
   const [notes, setNotes] = useState('');
+  const displayedSrpe = saveDraft?.srpe ?? srpe;
+  const displayedNotes = saveDraft?.notes ?? notes;
+  const locked = saveDraft != null;
   const saving = saveState === 'saving';
   const settled = saveState === 'saved' || saveState === 'queued';
   // A simulated piece (#909) has nothing to save, so DONE stands in for SAVE.
@@ -404,9 +408,13 @@ function SummaryScreen({
       }}
     >
       <div style={{ fontSize: 11, letterSpacing: 3, color: THEME.muted }}>
-        <Trans comment="Screen eyebrow after the row ends, all capitals">
-          SESSION COMPLETE
-        </Trans>
+        {summary.incomplete ? (
+          <Trans>INCOMPLETE SESSION</Trans>
+        ) : (
+          <Trans comment="Screen eyebrow after the row ends, all capitals">
+            SESSION COMPLETE
+          </Trans>
+        )}
       </div>
       {simulated && (
         <div data-testid="sim-summary" style={{ color: THEME.caution }}>
@@ -509,17 +517,18 @@ function SummaryScreen({
             <button
               key={v}
               onClick={() => setSrpe(v)}
+              disabled={locked}
               style={{
                 padding: '6px 10px',
                 fontSize: 11,
                 borderRadius: 6,
-                cursor: 'pointer',
-                border: `1px solid ${srpe === v ? THEME.positive : THEME.border}`,
+                cursor: locked ? 'default' : 'pointer',
+                border: `1px solid ${displayedSrpe === v ? THEME.positive : THEME.border}`,
                 background:
-                  srpe === v
+                  displayedSrpe === v
                     ? 'color-mix(in srgb, var(--color-positive) 12%, var(--color-bg))'
                     : 'transparent',
-                color: srpe === v ? THEME.positive : THEME.muted,
+                color: displayedSrpe === v ? THEME.positive : THEME.muted,
                 fontFamily: 'inherit',
               }}
             >
@@ -544,7 +553,8 @@ function SummaryScreen({
           </Trans>
         </div>
         <textarea
-          value={notes}
+          value={displayedNotes}
+          disabled={locked}
           onChange={(e) => setNotes(e.target.value)}
           placeholder={t({
             message: 'How did it feel? Technique notes…',
@@ -627,6 +637,19 @@ function SummaryScreen({
           </span>
         </div>
       )}
+      {saveState === 'account-error' && (
+        <div
+          role="alert"
+          style={{
+            color: THEME.critical,
+            padding: SPACE.md,
+            border: `1px solid ${THEME.critical}`,
+            borderRadius: RADIUS.md,
+          }}
+        >
+          <Trans>Account changed. Session not saved.</Trans>
+        </div>
+      )}
 
       {/* Actions */}
       {settled ? (
@@ -646,7 +669,7 @@ function SummaryScreen({
                 fontWeight: 700,
                 letterSpacing: 1,
                 background: saving ? THEME.border : THEME.positive,
-                color: THEME.surface,
+                color: saving ? THEME.text : THEME.surface,
                 border: 'none',
                 borderRadius: 8,
                 cursor: saving ? 'default' : 'pointer',
@@ -662,6 +685,7 @@ function SummaryScreen({
           )}
           <button
             onClick={onDiscard}
+            disabled={saving}
             style={{
               padding: '14px 20px',
               fontSize: 12,
@@ -670,7 +694,8 @@ function SummaryScreen({
               border: `1px solid ${THEME.border}`,
               borderRadius: 8,
               color: THEME.muted,
-              cursor: 'pointer',
+              cursor: saving ? 'default' : 'pointer',
+              opacity: saving ? 0.5 : 1,
               fontFamily: 'inherit',
             }}
           >
@@ -721,12 +746,24 @@ export default function ErgLiveView({
     pieceActive,
     splitTracker,
     setSplitTracker,
+    preparePiece,
+    updatePreparedWorkout,
+    installTracker,
+    advanceClock,
+    lifecycle,
+    recoveryReason,
+    checkAgain,
+    checkUnconfirmed,
+    releaseState,
     connect: connectPM5,
     reset,
     finish,
     simulated,
     saved,
+    saveDraft,
     markSaved,
+    claimSave,
+    settleSave,
     disconnect,
     monitors,
     scanPhase,
@@ -741,12 +778,24 @@ export default function ErgLiveView({
   const queryClient = useQueryClient();
   // Starts from the hook's record, so coming back to a piece already saved
   // shows Done, not Save again (#882).
-  const [saveState, setSaveState] = useState(() => saved ?? 'idle');
+  const [localSaveState, setSaveState] = useState(() => saved ?? 'idle');
+  const saveState = claimSave ? (saved ?? 'idle') : localSaveState;
   // Voice cues (#785): the finish and session cues read `status` here, and the
   // tap that connects is where the audio context may start.
   const cues = useCueLifecycle(status, saveState);
-  const connect = (options) => {
+  const [preparationError, setPreparationError] = useState(false);
+  const connect = async (options) => {
     cues.unlock();
+    if (liveErgV10 && installTracker) {
+      try {
+        const module = await loadLiveErgSession();
+        installTracker(module.createPieceTracker);
+        setPreparationError(false);
+      } catch {
+        setPreparationError(true);
+        return;
+      }
+    }
     return connectPM5(options);
   };
   const [liveErgV10] = useState(() => readLiveErgFlag());
@@ -789,9 +838,33 @@ export default function ErgLiveView({
   async function saveSession({ srpe, notes }) {
     // A simulated piece (#909) never reaches Supabase or the offline queue.
     if (simulated || !isCurrentProducer()) return;
-    setSaveState('saving');
+    const claim = claimSave?.({
+      srpe,
+      notes,
+      summary,
+      now: new Date(),
+      label: todaySession?.label,
+      ownerId,
+      generation: producerGeneration,
+    });
+    if (claimSave && !claim) return;
+    const draft = claim?.draft ?? {
+      srpe,
+      notes,
+      summary,
+      now: new Date(),
+      label: todaySession?.label,
+    };
+    const settle = (state) => {
+      if (claim) settleSave(claim, state);
+      else {
+        setSaveState(state);
+        if (state === 'saved' || state === 'queued') markSaved?.(state);
+      }
+    };
+    if (!claimSave) setSaveState('saving');
 
-    const now = new Date();
+    const now = draft.now;
     const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
       now.getMinutes()
     ).padStart(2, '0')}`;
@@ -809,14 +882,21 @@ export default function ErgLiveView({
     // A deferred auth response must not reattribute the old screen's summary
     // after an account change. The owner context also covers offline auth failure.
     if (!isCurrentProducer()) return;
-    if (ownerId && user && ownerId !== user.id) return;
+    if (
+      user &&
+      ((ownerId && ownerId !== user.id) ||
+        (claim?.row?.user_id && claim.row.user_id !== user.id))
+    ) {
+      settle('account-error');
+      return;
+    }
     const userId = ownerId ?? user?.id;
     if (!userId) {
-      setSaveState('failed');
+      settle('failed');
       return;
     }
 
-    const row = {
+    const row = claim?.row ?? {
       date: toLogDate(now),
       type: 'erg',
       // Stays English in every language: this is the stored row, not the
@@ -824,29 +904,29 @@ export default function ErgLiveView({
       // UNIQUE(date, label) satisfied for a second session on the same day.
       // Computed once here so it stays stable if the row goes to the offline
       // queue.
-      label: `${todaySession?.label ?? 'Erg Session'} ${hhmm}`,
-      duration: formatElapsed(summary.elapsedTime || 0),
-      srpe,
+      label: `${draft.label ?? 'Erg Session'} ${hhmm}`,
+      duration: formatElapsed(draft.summary.elapsedTime || 0),
+      srpe: draft.srpe,
       // `||` not `??` — the PM5 reports 0 when a field was never measured.
-      distance_m: summary.distance || null,
-      avg_watts: summary.avgWatts || null,
+      distance_m: draft.summary.distance || null,
+      avg_watts: draft.summary.avgWatts || null,
       status: 'logged',
       source: 'bluetooth',
       // Stored data, so English like the label above.
-      exercises: notes ? [{ name: 'Notes', notes }] : [],
+      exercises: draft.notes ? [{ name: 'Notes', notes: draft.notes }] : [],
       user_id: userId,
     };
+    if (claim) claim.row = row;
 
     const queue = () => {
       if (!isCurrentProducer()) return;
       try {
-        if (addToQueue(row) === false) return;
-        setSaveState('queued');
-        markSaved?.('queued');
+        if (addToQueue(row) === false) return settle('failed');
+        settle('queued');
       } catch {
         // localStorage quota exceeded — the row is nowhere. Say so instead of
         // claiming a save.
-        setSaveState('failed');
+        settle('failed');
       }
     };
 
@@ -866,14 +946,14 @@ export default function ErgLiveView({
     if (!isCurrentProducer()) return;
     if (!dbError || isDuplicate(dbError)) {
       invalidateSessionQueries(queryClient);
-      setSaveState('saved');
-      markSaved?.('saved');
+      settle('saved');
     } else {
       queue();
     }
   }
 
   function done() {
+    if (saveState === 'saving') return;
     setSaveState('idle');
     setSessionStarted(false);
     reset();
@@ -892,6 +972,8 @@ export default function ErgLiveView({
     screen = (
       <Suspense fallback={null}>
         <LiveErgPlanner
+          onPreparePiece={preparePiece}
+          onUpdatePreparedWorkout={updatePreparedWorkout}
           onStart={() => setSessionStarted(true)}
           onSimulate={(preset) => {
             setSessionStarted(true);
@@ -952,17 +1034,56 @@ export default function ErgLiveView({
   } else if (status === 'finished' && summary) {
     screen = (
       <SummaryScreen
-        summary={summary}
+        summary={saveDraft?.summary ?? summary}
         onSave={saveSession}
         onDiscard={() => {
+          if (saveState === 'saving') return;
           setSaveState('idle');
           setSessionStarted(false);
           reset();
         }}
         onDone={done}
         saveState={saveState}
+        saveDraft={saveDraft}
         simulated={simulated}
       />
+    );
+  } else if (lifecycle === 'recovery') {
+    screen = (
+      <div
+        role="alert"
+        style={{
+          margin: SPACE.md,
+          padding: SPACE.lg,
+          color: THEME.text,
+          background: THEME.surface,
+          border: `1px solid ${THEME.border}`,
+          borderRadius: RADIUS.md,
+          fontFamily: FONT.sans,
+        }}
+      >
+        <p>
+          {recoveryReason === 'disconnected'
+            ? t`PM5 disconnected.`
+            : t`PM5 readings conflicted.`}
+        </p>
+        <p>
+          {t`Last recorded`}: {metrics?.elapsedStr} · {metrics?.distance} m
+        </p>
+        {splitTracker?.splits?.length > 0 && (
+          <ol>
+            {splitTracker.splits.map((split) => (
+              <li key={split.n}>
+                {split.m} m · {formatElapsed(split.time)}
+              </li>
+            ))}
+          </ol>
+        )}
+        <Button onClick={finish}>{t`End recorded piece`}</Button>
+        {!onExit && (
+          <Button onClick={() => setAskingDisconnect(true)}>{t`Leave`}</Button>
+        )}
+      </div>
     );
   } else {
     const rowing = (
@@ -994,6 +1115,9 @@ export default function ErgLiveView({
           }
           splitTracker={splitTracker}
           setSplitTracker={setSplitTracker}
+          trackerSnapshot={installTracker ? splitTracker : null}
+          onAdvanceClock={advanceClock}
+          onUpdatePreparedWorkout={updatePreparedWorkout}
         />
       </Suspense>
     ) : (
@@ -1009,27 +1133,30 @@ export default function ErgLiveView({
     setSessionStarted(false);
     disconnect();
   };
-  const disconnectRow = linkLive && (
+  const disconnectRow = ((linkLive && lifecycle !== 'recovery') ||
+    askingDisconnect) && (
     <>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          padding: SPACE.sm,
-        }}
-      >
-        <div>
-          <Button
-            onClick={() =>
-              pieceUnderway || sawPiece
-                ? setAskingDisconnect(true)
-                : disconnectNow()
-            }
-          >
-            <Trans>Disconnect</Trans>
-          </Button>
+      {lifecycle !== 'recovery' && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            padding: SPACE.sm,
+          }}
+        >
+          <div>
+            <Button
+              onClick={() =>
+                pieceUnderway || sawPiece
+                  ? setAskingDisconnect(true)
+                  : disconnectNow()
+              }
+            >
+              <Trans>Disconnect</Trans>
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
       {askingDisconnect && (
         <div
           role="alertdialog"
@@ -1046,16 +1173,20 @@ export default function ErgLiveView({
           }}
         >
           <div id="pm5-disconnect-question" style={{ color: THEME.text }}>
-            <Trans comment="Asked before the PM5 disconnects mid-piece; END is how a piece is kept">
-              Disconnect now? This piece is not saved.
-            </Trans>
+            {lifecycle === 'recovery' ? (
+              t`Leave without saving this piece?`
+            ) : (
+              <Trans comment="Asked before the PM5 disconnects mid-piece; END is how a piece is kept">
+                Disconnect now? This piece is not saved.
+              </Trans>
+            )}
           </div>
           <div style={{ display: 'flex', gap: SPACE.sm }}>
             <Button onClick={() => setAskingDisconnect(false)}>
               <Trans>Stay</Trans>
             </Button>
             <Button variant="primary" onClick={disconnectNow}>
-              <Trans>Disconnect</Trans>
+              {lifecycle === 'recovery' ? t`Leave` : t`Disconnect`}
             </Button>
           </div>
         </div>
@@ -1063,10 +1194,52 @@ export default function ErgLiveView({
     </>
   );
 
+  const notices = (
+    <div
+      style={{
+        color: THEME.text,
+        fontFamily: FONT.sans,
+        padding:
+          preparationError ||
+          releaseState === 'pending' ||
+          releaseState === 'failed' ||
+          lifecycle === 'checking' ||
+          lifecycle === 'waiting'
+            ? SPACE.md
+            : 0,
+      }}
+    >
+      {preparationError && (
+        <p role="alert">{t`Could not prepare the session. Try again.`}</p>
+      )}
+      {releaseState === 'pending' && <p role="status">{t`Releasing PM5…`}</p>}
+      {releaseState === 'failed' && (
+        <p role="alert">{t`PM5 release failed. Try connecting again.`}</p>
+      )}
+      {(lifecycle === 'checking' || lifecycle === 'waiting') &&
+        status !== 'finished' && (
+          <div role="status">
+            <p>
+              {checkUnconfirmed
+                ? t`Connection unconfirmed.`
+                : t`Waiting for PM5 readings.`}
+            </p>
+            <p>
+              {t`Last recorded`}: {metrics?.elapsedStr} · {metrics?.distance} m
+            </p>
+            {lifecycle === 'waiting' && checkUnconfirmed && (
+              <Button onClick={checkAgain}>{t`Check again`}</Button>
+            )}
+          </div>
+        )}
+    </div>
+  );
+
   if (!onExit)
     return (
       <>
         {disconnectRow}
+        {notices}
         {screen}
       </>
     );
@@ -1076,21 +1249,28 @@ export default function ErgLiveView({
   const unsaved =
     status === 'finished' && saveState !== 'saved' && saveState !== 'queued';
   let confirm = null;
-  if (status === 'connected' || status === 'rowing')
+  if (status === 'finished') {
+    if (unsaved) confirm = t`Leave without saving this piece?`;
+  } else if (lifecycle === 'recovery')
+    confirm = t`Leave without saving this piece?`;
+  else if (status === 'connected' || status === 'rowing')
     confirm = t`Leave now? The PM5 disconnects and this piece is not saved.`;
-  else if (unsaved) confirm = t`Leave without saving this piece?`;
 
   return (
     <>
       <SessionExitBar
         to={exitTo}
         confirm={confirm}
+        exitDisabled={saveState === 'saving'}
+        exitDisabledReason={saveState === 'saving' ? t`Saving…` : null}
         onExit={() => {
+          if (saveState === 'saving') return;
           disconnect();
           onExit();
         }}
       />
       {disconnectRow}
+      {notices}
       {screen}
     </>
   );

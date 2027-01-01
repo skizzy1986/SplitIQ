@@ -318,7 +318,11 @@ export async function connectToPM5() {
 // Fetch the characteristics from a connected device. Shared by the browser
 // chooser above and the native list (pm5Scan.js), which already holds the
 // server and must not call gatt.connect() again.
-export async function openPM5(device, server) {
+export async function openPM5(
+  device,
+  server,
+  { releaseOnFailure = true } = {}
+) {
   let service;
   let generalStatus;
   try {
@@ -326,7 +330,7 @@ export async function openPM5(device, server) {
     generalStatus = await service.getCharacteristic(ROWING_GENERAL_STATUS);
   } catch (err) {
     // The caller never receives the device, so close the link here.
-    disconnectPM5(device);
+    if (releaseOnFailure) disconnectPM5(device);
     throw err;
   }
   const [add1, add2, summary] = await Promise.allSettled([
@@ -395,6 +399,12 @@ export async function subscribe(characteristic, parser, callback) {
     characteristic.removeEventListener('characteristicvaluechanged', onValue);
     throw err;
   }
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    characteristic.removeEventListener('characteristicvaluechanged', onValue);
+  };
 }
 
 export async function disconnectPM5(device) {

@@ -208,8 +208,12 @@ import { parsePo } from './i18n-review-sheet.mjs';
 // Raised 486 -> 496 KB on 20 Dec 2026 (Scott, #747a S2): 497,238 ->
 // 507,528 B against main aa7e24d6, mostly lazy CSAFE and live-session code.
 // The new limit is the smallest whole KB that fits the measured 495.633 KB.
+// Raised 496 -> 505 KB on 21 Dec 2026 (Scott, at Gate 3, #1002): the
+// Concept2 Logbook push measured 495.6 -> 504.3 KB, about 6 KB of lazy
+// panel, send-control and hook code plus its own lazy English catalog,
+// all behind VITE_CONCEPT2_ENABLED. 505 is the smallest whole KB that fits.
 const MAX_ENTRY_GZIP_KB = 208;
-const MAX_TOTAL_GZIP_KB = 496;
+const MAX_TOTAL_GZIP_KB = 505;
 
 // The dashboard's Spanish catalog. Measured 2026-11-13 (i18n PR-1) at 2.8 KB;
 // +~2 KB, to the nearest whole KB. It grows with every translated view (Phase 2+), each
@@ -247,7 +251,11 @@ const MAX_TOTAL_GZIP_KB = 496;
 // Raised 16.1 -> 16.5 KB on 20 Dec 2026 (Scott, #747a S2): the PM5 send
 // translations measured 16,345 -> 16,874 B. 16.5 KB is the smallest tenth
 // that fits the measured 16.479 KB.
-const MAX_DASH_ES_GZIP_KB = 16.5;
+// Raised 16.5 -> 17.9 KB on 21 Dec 2026 (Scott, at Gate 3, #1002): the
+// lazy concept2 Spanish catalog, 53 messages, measured 16.5 -> 17.8 KB. A
+// separate small catalog compresses less well than the views catalog. 17.9
+// is the smallest tenth that fits.
+const MAX_DASH_ES_GZIP_KB = 17.9;
 const MAX_PRECACHE_FILE_BYTES = 2 * 1024 * 1024;
 
 // Phone and desktop first-load budgets added 2026-11-29 (Scott, #856).
@@ -298,6 +306,8 @@ const DASH_ES_ROOTS = [
   'src/locales/views/es.po',
   'src/locales/coached/es.po',
   'src/locales/story/es.po',
+  // Concept2 Logbook push's lazy catalog (#1002), on the same terms.
+  'src/locales/concept2/es.po',
 ];
 // The views catalog's English rides in the lazy shells' chunk (App.jsx and
 // MobileApp.jsx import src/i18n/views.js). It has no manifest key, so it is
@@ -725,7 +735,7 @@ for (const [label, bytes, budgetKb, advice] of [
     'Total',
     totalBytes,
     MAX_TOTAL_GZIP_KB,
-    'TOTAL is a loose tripwire set at 496 KB (raised from 486 KB for #747a S2, Scott, 20 Dec 2026). A total past 496 KB returns to Scott; do not raise MAX_TOTAL_GZIP_KB in this PR under the old #504 procedure.',
+    'TOTAL is a loose tripwire set at 505 KB (raised from 496 KB for #1002, Scott, 21 Dec 2026). A total past 505 KB returns to Scott; do not raise MAX_TOTAL_GZIP_KB in this PR under the old #504 procedure.',
   ],
   ...movements.flatMap((m) => [
     [

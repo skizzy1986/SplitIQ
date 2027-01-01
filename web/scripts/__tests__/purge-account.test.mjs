@@ -4,7 +4,9 @@
 // dev-only purge of one tester account. CI has no database, so this reads the
 // SQL from disk. The migration's own self-test (SF033) runs on apply, after
 // Scott's yes; it was rehearsed on a local PostgreSQL 16 stub built from dev's
-// catalogue (record in the PR body).
+// catalogue (record in the PR body). 036 (#1002) re-creates the function to
+// cover 035's four concept2 tables; the body and self-test checks read the
+// latest file that defines it.
 //
 // The coverage guard (criterion 3) lives here too: every forward migration is
 // parsed for public tables that hold per-user rows (a user_id column or a
@@ -32,6 +34,10 @@ const ORDER = [
   'strava_sync_state',
   'strava_oauth_state',
   'strava_tokens',
+  'concept2_pushes',
+  'concept2_oauth_state',
+  'concept2_tokens',
+  'concept2_connections',
   'sample_data_rows',
   'sessions',
   'strength_workouts',
@@ -68,18 +74,22 @@ const fnSql = squash(read(latestPurge));
 const fnStart = fnSql.search(definesPurge);
 const fn = fnSql.slice(fnStart, fnSql.indexOf('$fn$;', fnStart));
 const body = fn.slice(fn.indexOf('as $fn$'));
-const selfTest = sql.slice(
-  sql.indexOf('do $selftest$'),
-  sql.indexOf('end $selftest$;')
+// The self-test of the latest purge file: SF033 in 033, SF036 in 036.
+const latestRaw = read(latestPurge);
+const latestNo = latestPurge.slice(0, 3);
+const selfTest = fnSql.slice(
+  fnSql.indexOf('do $selftest$'),
+  fnSql.indexOf('end $selftest$;')
 );
 
 const covered = [
   ...body
     .match(/c_covered constant text\[\] := array\[([^\]]*)\]/)[1]
-    .matchAll(/'([a-z_]+)'/g),
+    .matchAll(/'([a-z0-9_]+)'/g),
 ].map((m) => m[1]);
 
-const DELETE_RE = /delete from public\.([a-z_]+) where user_id = p_user_id;/g;
+const DELETE_RE =
+  /delete from public\.([a-z0-9_]+) where user_id = p_user_id;/g;
 const deletes = [...body.matchAll(DELETE_RE)].map((m) => m[1]);
 
 /** Public tables holding per-user rows after replaying every forward file. */
@@ -150,9 +160,9 @@ describe('033 purge_account: coverage (criterion 3)', () => {
     expect(Object.keys(EXEMPT)).toEqual([]);
   });
 
-  it('c_covered is exactly the delete targets: 20 tables, each deleted once', () => {
-    expect(covered).toHaveLength(20);
-    expect(new Set(covered).size).toBe(20);
+  it('c_covered is exactly the delete targets: 24 tables, each deleted once', () => {
+    expect(covered).toHaveLength(24);
+    expect(new Set(covered).size).toBe(24);
     expect([...deletes].sort()).toEqual([...covered].sort());
     expect(new Set(deletes).size).toBe(deletes.length);
   });
@@ -171,7 +181,7 @@ describe('033 purge_account: function shape', () => {
   it('1. deletes from every table in the spec order, one static statement each', () => {
     expect(deletes).toEqual(ORDER);
     // Every delete is the plain form: no other delete in the body.
-    expect([...body.matchAll(/\bdelete from\b/g)]).toHaveLength(20);
+    expect([...body.matchAll(/\bdelete from\b/g)]).toHaveLength(24);
     expect(body).not.toMatch(/\bexecute\b|format\('delete/);
   });
 
@@ -309,26 +319,33 @@ describe('033 purge_account: migration', () => {
     );
   });
 
-  it('self-test SF033: synthetic users, a row in every covered table, t1-t12, rolled back by a sentinel', () => {
-    expect(selfTest).toContain("'f0330000-0000-4000-8000-00000000000a'");
-    expect(selfTest).toContain("'sf033-a@invalid.example'");
+  it('self-test of the latest purge file: synthetic users, a row in every covered table, t1-t12, rolled back by a sentinel', () => {
+    const sf = `sf${latestNo}`;
+    expect(selfTest).toContain(
+      `'f${latestNo}0000-0000-4000-8000-00000000000a'`
+    );
+    expect(selfTest).toContain(`'${sf}-a@invalid.example'`);
     for (const t of covered)
       expect(selfTest, t).toMatch(new RegExp(`insert into public\\.${t} \\(`));
     expect(selfTest).toContain('insert into public.invite_codes');
     expect(selfTest).toContain("'completed'");
     for (let i = 1; i <= 12; i++)
-      expect(raw).toMatch(new RegExp(`-- t${i}\\. `));
-    expect(selfTest).toContain('create table public.sf033_probe');
-    expect(selfTest).toContain("raise exception using errcode = 'sf033'");
-    expect(sql).toContain(
-      "exception when sqlstate 'sf033' then null; end; end $selftest$;"
+      expect(latestRaw).toMatch(new RegExp(`-- t${i}\\. `));
+    expect(selfTest).toContain(`create table public.${sf}_probe`);
+    expect(selfTest).toContain(`raise exception using errcode = '${sf}'`);
+    expect(fnSql).toContain(
+      `exception when sqlstate '${sf}' then null; end; end $selftest$;`
+    );
+    // Every covered table counted once per user, so the totals follow c_covered.
+    expect(selfTest).toContain(
+      `(select count(*) from jsonb_object_keys(r -> 'counts')) <> ${covered.length}`
     );
     // The cross-owner cases use pairs #935's same-owner keys will not close.
     expect(selfTest).toContain(
-      "update public.strength_workouts set template_id = md5('sf033-template-a')::uuid"
+      `update public.strength_workouts set template_id = md5('${sf}-template-a')::uuid`
     );
     expect(selfTest).toContain(
-      "update public.workout_assignments set workout_id = md5('sf033-workout-a')::uuid"
+      `update public.workout_assignments set workout_id = md5('${sf}-workout-a')::uuid`
     );
   });
 
@@ -383,6 +400,130 @@ describe('033 purge_account: migration', () => {
     );
     expect(entry?.status).toBe('unapplied');
     expect(entry?.issue).toBe(795);
+    expect(entry?.reason).toMatch(/SplitIQ dev only, never production/);
+    expect(entry?.reason).toMatch(/this manifest tracks production/i);
+    expect(entry?.live).toBeUndefined();
+  });
+});
+
+describe('036 purge_account: the concept2 tables (#1002)', () => {
+  const raw036 = read('036_purge_account_concept2.sql');
+  const sql036 = squash(raw036);
+  const rb036Raw = read('036_purge_account_concept2_rollback.sql');
+  const rb036 = squash(rb036Raw);
+  const C2 = [
+    'concept2_pushes',
+    'concept2_oauth_state',
+    'concept2_tokens',
+    'concept2_connections',
+  ];
+  const fnOf = (text, start) =>
+    text.slice(text.indexOf(start), text.indexOf('$fn$;', text.indexOf(start)));
+  const fn033 = fnOf(sql, 'create function public.purge_account(');
+  const fn036 = fnOf(
+    sql036,
+    'create or replace function public.purge_account('
+  );
+
+  it('is the latest definition, so the checks above read it', () => {
+    expect(latestPurge).toBe('036_purge_account_concept2.sql');
+  });
+
+  it("is 033's body word for word, except c_covered and the four concept2 deletes", () => {
+    let stripped = fn036.replace(
+      'create or replace function',
+      'create function'
+    );
+    for (const t of C2) {
+      stripped = stripped
+        .replace(
+          `v_step := '${t}'; delete from public.${t} where user_id = p_user_id; get diagnostics n = row_count; v_counts := v_counts || pg_catalog.jsonb_build_object(v_step, n); `,
+          ''
+        )
+        .replace(`'${t}', `, '');
+    }
+    expect(stripped).toBe(fn033);
+  });
+
+  it('runs the concept2 deletes after strava_tokens and before sample_data_rows, pushes before sessions', () => {
+    const at = (t) => fn036.indexOf(`delete from public.${t} where`);
+    const order = ['strava_tokens', ...C2, 'sample_data_rows', 'sessions'].map(
+      at
+    );
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('a dev-only guard refuses unless 023, 024, 033 and 035 are present', () => {
+    const guardStart = sql036.indexOf('do $$ begin');
+    const guard = sql036.slice(
+      guardStart,
+      sql036.indexOf('end $$;', guardStart)
+    );
+    expect(guardStart).toBeLessThan(sql036.indexOf(fn036));
+    expect(guard).toContain("to_regclass('public.invite_codes') is null");
+    expect(guard).toContain(
+      "to_regprocedure('public.sample_data_clear(uuid)') is null"
+    );
+    expect(guard).toContain(
+      "to_regprocedure('public.purge_account(uuid, text, boolean, boolean)') is null"
+    );
+    for (const t of C2)
+      expect(guard).toContain(`to_regclass('public.${t}') is null`);
+    expect(guard).toContain('never production');
+  });
+
+  it('one transaction; browser roles revoked; ends by re-granting service_role after the self-test', () => {
+    expect(sql036.startsWith('begin;')).toBe(true);
+    expect(sql036.endsWith("notify pgrst, 'reload schema';")).toBe(true);
+    expect(sql036).toContain(
+      'revoke all on function public.purge_account(uuid, text, boolean, boolean) from public, anon, authenticated;'
+    );
+    const grant =
+      'grant execute on function public.purge_account(uuid, text, boolean, boolean) to service_role;';
+    expect(sql036.indexOf(grant)).toBeGreaterThan(
+      sql036.indexOf('end $selftest$;')
+    );
+    expect(sql036).not.toMatch(/to (anon|authenticated)\b/);
+    expect(sql036).toContain('24 per-user public tables');
+  });
+
+  it('header: NOT auto-applied, dev only, never production, #1002, apply after 035', () => {
+    const header = raw036.split('\nbegin;')[0];
+    expect(header).toMatch(/NOT auto-applied/);
+    expect(header).toMatch(/NEVER\s+(--\s+)?production/);
+    expect(header).toMatch(/#1002/);
+    expect(header).toMatch(/035, then 036/);
+    expect(header).toMatch(/WORD FOR WORD/);
+    expect(header).toMatch(
+      /Rollback: 036_purge_account_concept2_rollback\.sql/
+    );
+  });
+
+  it("rollback re-creates 033's body exactly, dev only, NOT auto-applied", () => {
+    expect(rb036Raw).toMatch(/NOT auto-applied/);
+    expect(rb036Raw).toMatch(/NEVER production/);
+    expect(rb036.startsWith('begin;')).toBe(true);
+    expect(rb036.endsWith("notify pgrst, 'reload schema';")).toBe(true);
+    const restored = fnOf(
+      rb036,
+      'create or replace function public.purge_account('
+    ).replace('create or replace function', 'create function');
+    expect(restored).toBe(fn033);
+    expect(rb036).toContain(
+      'grant execute on function public.purge_account(uuid, text, boolean, boolean) to service_role;'
+    );
+    expect(rb036).not.toMatch(
+      /\bcascade\b|insert into|delete from public\.(?!\w+ where user_id = p_user_id)/
+    );
+  });
+
+  it('manifest: unapplied, dev only, never production, #1002', () => {
+    const entry = manifest.files.find(
+      (f) => f.file === '036_purge_account_concept2.sql'
+    );
+    expect(entry?.status).toBe('unapplied');
+    expect(entry?.issue).toBe(1002);
     expect(entry?.reason).toMatch(/SplitIQ dev only, never production/);
     expect(entry?.reason).toMatch(/this manifest tracks production/i);
     expect(entry?.live).toBeUndefined();

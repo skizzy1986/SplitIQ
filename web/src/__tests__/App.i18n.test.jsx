@@ -127,3 +127,32 @@ describe('App in Spanish after a runtime switch', () => {
     expect(await screen.findByTestId('notice')).toBeEmptyDOMElement();
   });
 });
+
+// The Concept2 Logbook return (#1002 AC1) opens Settings; the params stay in
+// the URL for Concept2ConnectPanel, which reads and clears its own.
+describe('the Concept2 OAuth return on desktop', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('lands on Settings with the flag on, leaving the params for the panel', async () => {
+    vi.stubEnv('VITE_CONCEPT2_ENABLED', 'true');
+    window.history.replaceState(
+      null,
+      '',
+      '/?concept2=connected#/today/calendar'
+    );
+    await act(async () => {
+      render(<App />);
+    });
+    expect(await screen.findByTestId('notice')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/settings');
+    expect(window.location.search).toBe('?concept2=connected');
+  });
+
+  it('is ignored with the flag off', async () => {
+    window.history.replaceState(null, '', '/?concept2=connected#/today');
+    await act(async () => {
+      render(<App />);
+    });
+    expect(screen.queryByTestId('notice')).toBeNull();
+  });
+});

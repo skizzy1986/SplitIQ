@@ -339,6 +339,20 @@
       "reason": "Not applied to either project yet; this manifest tracks production. Dev first (SplitIQ dev, niytwgtsclzuhyggvbhd) on Scott's yes; production only on his separate yes, after 022 (#790).",
       "note": "Scopes every sessions write in fn_sync_strength_session and trg_strength_workout_sync to the workout owner (and the Log row aggregate to the owner's sets), then replaces the two link keys with same-owner ones: strength_workouts (session_id, user_id) -> sessions (id, user_id) ON DELETE SET NULL (session_id), and strength_sets (workout_id, user_id) -> strength_workouts (id, user_id) ON DELETE CASCADE, on new UNIQUE (id, user_id) keys. Guards: PostgreSQL 15+, 022 applied, strict md5 of both live bodies, and a boolean pre-check. Grants unchanged. Writes no rows on apply (the self-tests roll back).",
       "issue": 935
+    },
+    {
+      "file": "035_concept2_logbook.sql",
+      "status": "unapplied",
+      "reason": "Not applied to either project yet; this manifest tracks production. Dev first on Scott's yes; production only on his separate yes after Concept2 approval.",
+      "note": "Concept2 Logbook push (#1002): concept2_tokens and concept2_oauth_state (RLS on, no policy, no browser grant, excluded from backup_snapshot()), concept2_connections (owner select and update; authenticated may update weight_class and updated_at only), concept2_pushes (owner select only), and concept2_claim_push(uuid, bigint, integer), SECURITY DEFINER, service_role only. Re-creates backup_snapshot() with 020's body plus the two new exclusions, and grants select on sessions_no_strava to service_role. Writes no rows on apply (the self-test rolls back). On dev, apply 036 straight after.",
+      "issue": 1002
+    },
+    {
+      "file": "036_purge_account_concept2.sql",
+      "status": "unapplied",
+      "reason": "SplitIQ dev only, never production (D32): it re-creates 033's purge_account, which never goes to production, so production stays unapplied by design (#1002). This manifest tracks production. Not applied to dev yet; apply on Scott's yes, straight after 035. Refuses to apply unless 023's invite_codes, 024's sample_data_clear, 033's purge_account and 035's tables are present.",
+      "note": "create or replace purge_account with 033's body word for word except c_covered (20 to 24 tables) and four counted deletes (concept2_pushes, concept2_oauth_state, concept2_tokens, concept2_connections) after strava_tokens. Self-test SF036 puts a row in all 24 tables and rolls back. Writes no rows on apply.",
+      "issue": 1002
     }
   ],
   "liveOnly": [

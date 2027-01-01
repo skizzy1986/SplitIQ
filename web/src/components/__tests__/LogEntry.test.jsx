@@ -355,3 +355,41 @@ it('never offers it when the caller says rating is unavailable', () => {
   fireEvent.click(screen.getByText('Row 1'));
   expect(screen.queryByRole('button', { name: RPE_COPY.en.addRpe })).toBeNull();
 });
+
+// The Concept2 Logbook push (#1002 AC2): the Log hands LogEntry the control
+// as a slot, shown in the expanded body of an erg entry only.
+describe('LogEntry — Concept2 slot', () => {
+  const live = {
+    label: 'Live 5k',
+    date: '12/20/26',
+    type: 'erg',
+    _isErg: true,
+    _id: 41,
+    status: 'logged',
+  };
+  const slot = <div data-testid="c2-slot" />;
+
+  it('shows the slot once an erg entry is expanded', () => {
+    render(<LogEntry entry={live} concept2={slot} />);
+    expect(screen.queryByTestId('c2-slot')).toBeNull();
+    fireEvent.click(screen.getByText('Live 5k'));
+    expect(screen.getByTestId('c2-slot')).toBeInTheDocument();
+  });
+
+  it('shows nothing without the slot', () => {
+    render(<LogEntry entry={live} />);
+    fireEvent.click(screen.getByText('Live 5k'));
+    expect(screen.queryByTestId('c2-slot')).toBeNull();
+  });
+
+  it('never shows the slot on a strength entry', () => {
+    render(
+      <LogEntry
+        entry={{ ...live, label: 'Lift', type: 'strength', _isErg: false }}
+        concept2={slot}
+      />
+    );
+    fireEvent.click(screen.getByText('Lift'));
+    expect(screen.queryByTestId('c2-slot')).toBeNull();
+  });
+});

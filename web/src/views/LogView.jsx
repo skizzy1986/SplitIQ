@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import LogSessionForm from '../components/LogSessionForm.jsx';
 import LogEntry from '../components/LogEntry.jsx';
@@ -6,6 +7,15 @@ import { SRPE_GUIDE_MESSAGES } from '../constants/srpeGuideMessages.js';
 import { THEME } from '../constants/theme.js';
 import ScreenHeader from '../components/ScreenHeader.jsx';
 import { useTrainingSettings } from '../hooks/useTrainingSettings.js';
+import { useConcept2Connection } from '../hooks/useConcept2Connection.js';
+import { useConcept2Pushes } from '../hooks/useConcept2Pushes.js';
+import { isConcept2Enabled } from '../utils/concept2Flag.js';
+
+// Concept2 Logbook push (#1002), loaded with the first expanded erg entry
+// that shows it.
+const Concept2PushControl = lazy(
+  () => import('../components/Concept2PushControl.jsx')
+);
 
 // ── LOG VIEW (session log form + sRPE reference + logged history) ──
 export default function LogView({ logDisplaySessions, isWide, onSaved }) {
@@ -13,6 +23,35 @@ export default function LogView({ logDisplaySessions, isWide, onSaved }) {
   // Rating later needs rate_my_session() from 027, which ships with the
   // training-settings table, so the same check gates it (#819 S6).
   const { available: canRate } = useTrainingSettings();
+  // Concept2 Logbook push (#1002): off unless the build flag is on, and then
+  // only once the user has connected.
+  const concept2On = isConcept2Enabled();
+  const { isConnected: concept2Connected, needsReconnect } =
+    useConcept2Connection({ enabled: concept2On });
+  const { pushes } = useConcept2Pushes({
+    enabled: concept2On && concept2Connected,
+  });
+  const concept2For = (entry) => {
+    const id = entry._id ?? entry.id;
+    if (!concept2On || !concept2Connected || !entry._isErg) return null;
+    if (!Number.isSafeInteger(id)) return null;
+    return (
+      <Suspense fallback={null}>
+        <Concept2PushControl
+          session={{
+            id,
+            isErg: true,
+            source: entry.source,
+            status: entry.status,
+            distance_m: entry.distance_m,
+            duration: entry.duration,
+          }}
+          push={pushes.get(id) ?? null}
+          needsReconnect={needsReconnect}
+        />
+      </Suspense>
+    );
+  };
   return (
     <>
       <ScreenHeader title={<Trans>History</Trans>} />
@@ -140,6 +179,7 @@ export default function LogView({ logDisplaySessions, isWide, onSaved }) {
             key={`${entry.date}-${entry.label}-${i}`}
             entry={entry}
             canRate={canRate}
+            concept2={concept2For(entry)}
           />
         ))}
       </div>

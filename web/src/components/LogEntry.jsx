@@ -21,7 +21,16 @@ import SampleDataBadge from './SampleDataBadge.jsx';
 // only the Log can rate, so the prompt and its writer stay out of their chunks.
 const SessionRpePrompt = lazy(() => import('./SessionRpePrompt.jsx'));
 
-export default function LogEntry({ entry, done = false, canRate = false }) {
+export default function LogEntry({
+  entry,
+  done = false,
+  canRate = false,
+  // concept2 (#1002): null, or the Concept2 Logbook push control the Log
+  // builds for this entry, shown in the expanded body of an erg entry. A slot
+  // rather than an import: the control pulls in its lazy catalog (a .po
+  // file), which the design-sync barrel that re-exports LogEntry cannot bundle.
+  concept2 = null,
+}) {
   const { t, i18n } = useLingui();
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -462,6 +471,7 @@ export default function LogEntry({ entry, done = false, canRate = false }) {
               {rated.hrKept ? rpeCopy.hrKept : rpeCopy.saved}
             </div>
           )}
+          {concept2 && isErg && concept2}
           {rateable && !rated && (
             <div style={{ marginTop: 10 }}>
               {rating ? (

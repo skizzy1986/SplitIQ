@@ -23,6 +23,8 @@ import {
   stravaCallbackMessage,
   clearStravaCallbackFromUrl,
 } from './utils/stravaCallback.js';
+import { readConcept2Callback } from './utils/concept2Return.js';
+import { isConcept2Enabled } from './utils/concept2Flag.js';
 import { tsbBand, calcTrainingLoad } from './utils/trainingLoad.js';
 import { THEME } from './constants/theme.js';
 import { alpha } from './utils/themeCss.js';
@@ -147,8 +149,12 @@ export default function App({ sidebarFoot = null }) {
   const { _ } = useLingui();
   const [initialCallback] = useState(() => readStravaCallback(window.location));
   const [noticeCallback, setNoticeCallback] = useState(initialCallback);
+  // The Concept2 return opens Settings too; its panel reads and clears it.
+  const [concept2Callback] = useState(
+    () => isConcept2Enabled() && readConcept2Callback(window.location)
+  );
   const [route, navigate] = useDesktopRoute(
-    initialCallback ? 'settings' : null
+    initialCallback || concept2Callback ? 'settings' : null
   );
   const view = route.pane === 'history' ? 'log' : route.pane;
   const stravaNotice = stravaCallbackMessage(noticeCallback);

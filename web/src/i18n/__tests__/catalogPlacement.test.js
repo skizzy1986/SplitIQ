@@ -48,6 +48,9 @@ const MACRO_IMPORT = /from\s+['"]@lingui\/(?:core|react)\/macro['"]/;
 // both the boot catalog and the views catalog; otherwise it is still unlisted.
 const COACHED_CATALOG = '<rootDir>/src/locales/coached/{locale}';
 const STORY_CATALOG = '<rootDir>/src/locales/story/{locale}';
+// The lazy Concept2 Logbook catalog (src/locales/concept2, #1002), on the
+// same terms.
+const CONCEPT2_CATALOG = '<rootDir>/src/locales/concept2/{locale}';
 const rooted = (f) => '<rootDir>/' + f;
 function lazyCatalogSources(catalogPath, config = linguiConfig) {
   const { catalogs } = config;
@@ -72,6 +75,8 @@ const coachedSources = (config = linguiConfig) =>
   lazyCatalogSources(COACHED_CATALOG, config);
 const storySources = (config = linguiConfig) =>
   lazyCatalogSources(STORY_CATALOG, config);
+const concept2Sources = (config = linguiConfig) =>
+  lazyCatalogSources(CONCEPT2_CATALOG, config);
 
 // messageFiles: files that import a Lingui macro, so extraction reads them.
 // allFiles: every source file. A VIEWS_SOURCES entry may use Lingui without
@@ -142,7 +147,11 @@ describe('dashboard catalog placement', () => {
         allFiles: files.map((f) => f.path),
         viewsSources: VIEWS_SOURCES,
         bootAllowlist: BOOT_ALLOWLIST,
-        lazySources: [...coachedSources(), ...storySources()],
+        lazySources: [
+          ...coachedSources(),
+          ...storySources(),
+          ...concept2Sources(),
+        ],
       })
     ).toEqual({
       unlisted: [],
@@ -317,5 +326,52 @@ describe('the lazy Story Sessions catalog', () => {
         : c
     );
     expect(storySources({ catalogs })).toEqual([CAPTIONS]);
+  });
+});
+
+describe('the lazy Concept2 Logbook catalog', () => {
+  const PANEL = 'src/components/Concept2ConnectPanel.jsx';
+  const CONTROL = 'src/components/Concept2PushControl.jsx';
+  const CALLBACK = 'src/utils/concept2Callback.js';
+
+  it('places the panel, the push control and the callback messages in the lazy concept2 catalog, not views or boot', () => {
+    expect(concept2Sources()).toEqual([PANEL, CONTROL, CALLBACK]);
+    for (const f of [PANEL, CONTROL, CALLBACK]) {
+      expect(VIEWS_SOURCES).not.toContain(f);
+      expect(BOOT_ALLOWLIST).not.toContain(f);
+    }
+  });
+
+  it('does not place a concept2 source that the boot catalog still extracts', () => {
+    const catalogs = linguiConfig.catalogs.map((c) =>
+      c.path === '<rootDir>/src/locales/{locale}'
+        ? { ...c, exclude: c.exclude.filter((e) => e !== rooted(PANEL)) }
+        : c
+    );
+    expect(concept2Sources({ catalogs })).toEqual([CONTROL, CALLBACK]);
+  });
+
+  it('does not place a concept2 source that the views catalog also extracts', () => {
+    const catalogs = linguiConfig.catalogs.map((c) =>
+      c.path === '<rootDir>/src/locales/views/{locale}'
+        ? { ...c, include: [...c.include, rooted(CONTROL)] }
+        : c
+    );
+    expect(concept2Sources({ catalogs })).toEqual([PANEL, CALLBACK]);
+  });
+
+  // App.jsx and MobileApp.jsx route a Concept2 return to Settings from
+  // first paint; they reach only the message-free URL half.
+  it('keeps the shells on the message-free URL helpers', () => {
+    const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+    for (const shell of ['src/App.jsx', 'src/views/mobile/MobileApp.jsx']) {
+      const text = readFileSync(join(root, shell), 'utf8');
+      expect(text, shell).toContain('utils/concept2Return.js');
+      expect(text, shell).not.toMatch(
+        /concept2Callback\.js|Concept2ConnectPanel|i18n\/concept2/
+      );
+    }
+    const ret = readFileSync(join(root, 'src/utils/concept2Return.js'), 'utf8');
+    expect(MACRO_IMPORT.test(ret)).toBe(false);
   });
 });

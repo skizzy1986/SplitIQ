@@ -36,6 +36,8 @@ import {
   stravaCallbackMessage,
   clearStravaCallbackFromUrl,
 } from '../../utils/stravaCallback.js';
+import { readConcept2Callback } from '../../utils/concept2Return.js';
+import { isConcept2Enabled } from '../../utils/concept2Flag.js';
 import { captureError } from '../../utils/sentry.js';
 
 // Screens the shell shows that are not destinations: no tab of their own, so
@@ -148,9 +150,14 @@ export default function MobileApp() {
   // may discard a memo, and this must not be re-read after the URL is cleaned.
   // While it is present Settings is the first screen painted, as on desktop.
   const [stravaCallback] = useState(() => readStravaCallback(window.location));
+  // The Concept2 return (#1002) opens Settings the same way; its panel reads
+  // and clears its own params.
+  const [concept2Callback] = useState(
+    () => isConcept2Enabled() && readConcept2Callback(window.location)
+  );
   const [route, navigate] = useHashRoute(
     SCREENS,
-    stravaCallback ? 'settings' : null
+    stravaCallback || concept2Callback ? 'settings' : null
   );
   const [stravaNotice, setStravaNotice] = useState(() =>
     stravaCallbackMessage(stravaCallback)
@@ -158,11 +165,11 @@ export default function MobileApp() {
   // Strip the params so a refresh does not replay the outcome, and point the
   // hash at the screen actually showing so a reload stays on it.
   useEffect(() => {
-    if (!stravaCallback) return;
-    clearStravaCallbackFromUrl(window);
+    if (!stravaCallback && !concept2Callback) return;
+    if (stravaCallback) clearStravaCallbackFromUrl(window);
     const { pathname, search } = window.location;
     window.history.replaceState(null, '', `${pathname}${search}#/settings`);
-  }, [stravaCallback]);
+  }, [stravaCallback, concept2Callback]);
   // The notice reports one OAuth return. Once you leave Settings it is spent,
   // so Back then Settings again does not announce "Strava connected" again. Route
   // changes also arrive from hashchange (browser back), so this is adjusted

@@ -22,6 +22,7 @@ export function selectSessionLog(rows = []) {
         distance_m: row.distance_m,
         avg_watts: row.avg_watts,
         avg_hr: row.avg_hr,
+        source: row.source,
         _isErg: raw === 'erg',
         _isCycling: ['cycling', 'bike', 'ride'].includes(raw),
         _fromDb: true,
